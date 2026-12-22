@@ -66,14 +66,6 @@ const PROBES = [
     optional: ['name', 'origin_address', 'return_address', 'is_default'],
   },
   {
-    label: 'Carriers (v2Api credential check)',
-    callers: ['src/lib/shipstation/v2Api.ts → testShipStationV2Credentials'],
-    path: '/v2/carriers',
-    collection: 'carriers',
-    required: [],
-    optional: ['carrier_id', 'carrier_code'],
-  },
-  {
     label: 'Inventory levels (stock sync)',
     callers: [
       'src/lib/shipstation/sync.ts → syncInventoryPage',

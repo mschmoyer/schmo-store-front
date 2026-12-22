@@ -6,6 +6,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { recordAuthEvent, sourceOf } from '@/lib/auth/events';
 import { requireMerchant } from '@/lib/billing/auth';
 import {
   createPaymentAccount,
@@ -30,7 +31,7 @@ export const dynamic = 'force-dynamic';
  * @returns JSON containing the onboarding `url`.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const auth = await requireMerchant(request);
+  const auth = await requireMerchant(request, { stepUp: true });
   if (!auth.ok) {
     return auth.response;
   }
@@ -83,6 +84,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       stripe,
       returnTo
     );
+
+    await recordAuthEvent(merchant.userId, 'stripe_connect_started', sourceOf(request.headers));
 
     return NextResponse.json({
       success: true,

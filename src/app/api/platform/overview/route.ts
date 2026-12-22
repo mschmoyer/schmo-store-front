@@ -29,8 +29,8 @@ import { resolveIncludeDemo } from '@/lib/platform/customers';
 /**
  * Serve the platform overview.
  *
- * @param request - Incoming request; must carry a platform-admin session as a `Bearer` token or
- *                  the `session` cookie. `?days=<1-365>` selects the window, defaulting to 30.
+ * @param request - Incoming request; must carry a platform operator's session.
+ *                  `?days=<1-365>` selects the window, defaulting to 30.
  * @returns `{ success: true, data: PlatformOverview }`, or 401/403 from the guard, or a generic
  *          500 when a query fails.
  */

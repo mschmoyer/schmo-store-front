@@ -418,9 +418,7 @@ previewUrl(slug: string, token: string): string
 HS256 over the app's existing `JWT_SECRET`, with a preview-specific issuer,
 audience and `type` claim so a session token cannot be replayed as a preview
 token. `isPreviewAuthorized` is the single check the store layout must make
-before serving a draft. Uses `jsonwebtoken` (as `src/lib/auth.ts` does) rather
-than `jose`; both produce the same JWTs, and `jsonwebtoken` is CommonJS, which
-keeps this security boundary directly unit-testable.
+before serving a draft. Uses `jsonwebtoken`, which is CommonJS and so directly unit-testable.
 
 The API's `GET /api/admin/storefront-theme` returns a freshly minted token in
 `data.previewToken`, so the customizer does not need to call `mintPreviewToken`
@@ -467,9 +465,7 @@ published row (or the shipped defaults) the first time it is called.
 | `/api/admin/storefront-theme/publish` | `POST` | — | `{ …, publishedAt }` | 401 / 400 |
 | `/api/admin/storefront-theme/reset` | `POST` | `{ preset? }` | the restored draft | 401 / 400 + `fieldErrors` |
 
-All four authenticate with `requireAuth` from `src/lib/auth/session.ts` — the
-app's existing `jose`-signed session, as a `Authorization: Bearer …` header or
-the `session` cookie. The store is taken from the session, never from the
+All four authenticate with `requireAuth` from `src/lib/auth/session.ts`. The store is taken from the session, never from the
 request body, so a caller cannot address someone else's shop.
 
 `fieldErrors` is keyed by dotted path (`theme.brand.color`), ready to render

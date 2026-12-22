@@ -96,8 +96,7 @@ export async function GET(
     
     const response: BlogAPIResponse<null> = {
       success: false,
-      error: 'Failed to fetch blog post',
-      message: error instanceof Error ? error.message : 'Unknown error'
+      error: 'Failed to fetch blog post'
     };
     
     return NextResponse.json(response, { status: 500 });
@@ -191,8 +190,7 @@ export async function PUT(
     
     const response: BlogAPIResponse<null> = {
       success: false,
-      error: 'Failed to update blog post',
-      message: error instanceof Error ? error.message : 'Unknown error'
+      error: 'Failed to update blog post'
     };
     
     return NextResponse.json(response, { status: 500 });
@@ -259,8 +257,7 @@ export async function DELETE(
 
     const response: BlogAPIResponse<null> = {
       success: false,
-      error: 'Failed to delete blog post',
-      message: error instanceof Error ? error.message : 'Unknown error'
+      error: 'Failed to delete blog post'
     };
 
     return NextResponse.json(response, { status: 500 });

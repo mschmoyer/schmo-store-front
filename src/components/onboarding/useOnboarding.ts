@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { fetchWithStepUp } from '@/components/auth/step-up';
 import type { OnboardingState } from './lib/types';
 import { ANONYMOUS_STATE } from './lib/types';
 import type { StepId } from './lib/steps';
@@ -101,7 +102,7 @@ export function useOnboarding(): OnboardingApi {
       setBusy(true);
       setError(null);
       try {
-        const response = await fetch(path, {
+        const response = await fetchWithStepUp(path, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body ?? {}),

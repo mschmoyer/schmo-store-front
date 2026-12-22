@@ -45,8 +45,7 @@ export async function GET(request: NextRequest) {
     
     const response: BlogAPIResponse<null> = {
       success: false,
-      error: 'Failed to fetch blog posts',
-      message: error instanceof Error ? error.message : 'Unknown error'
+      error: 'Failed to fetch blog posts'
     };
     
     return NextResponse.json(response, { status: 500 });

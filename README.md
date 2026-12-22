@@ -21,7 +21,7 @@ their own instruction files at [`src/lib/shipstation/CLAUDE.md`](src/lib/shipsta
 
 ### Backend & APIs
 - **Database**: PostgreSQL with structured migrations
-- **Authentication**: JWT tokens, bcrypt hashing
+- **Authentication**: Google sign-in, revocable sessions, passkeys and authenticator apps for sensitive changes
 - **External APIs**: ShipStation V2 (`api.shipstation.com`), Stripe (pinned API version), OpenAI
 - **Background Jobs**: `job_queue` table drained over HTTP, scheduled by Vercel Cron
 - **File Processing**: Sharp for image optimization
@@ -73,7 +73,9 @@ npm run dev-local -- --fresh   # also re-seed demo data
 npm run dev-local -- --setup   # set up but do not start the server
 ```
 
-**Sign in:** `demo@schmostore.com` / `rebeldev` — every seeded user shares that password.
+**Sign in:** open `/login` and pick an account under *Development only*. `npm run dev:mock` also
+starts an in-memory ShipStation. Production sign-in is Google only: see
+[docs/authentication.md](docs/authentication.md).
 
 ### On a bare container (Claude Code on the web, CI sandboxes)
 
@@ -336,7 +338,7 @@ src/
 │   ├── stripe/            # Stripe SDK singleton, Connect, webhook dispatch
 │   ├── billing/           # Cart pricing, coupons, orders, subscriptions
 │   ├── services/          # Job queue, monitoring, inventory, order status
-│   ├── auth/              # Sessions and JWT
+│   ├── auth/              # Google sign-in, sessions, second factors
 │   └── database/          # Connection and query helpers
 └── styles/               # Global styles and themes
 
@@ -504,7 +506,11 @@ The essentials:
 DATABASE_URL=postgresql://user:password@host:port/database
 
 # Authentication
-JWT_SECRET=your_jwt_secret
+JWT_SECRET=32_or_more_random_characters
+GOOGLE_CLIENT_ID=                         # required to sign in; see docs/authentication.md
+GOOGLE_CLIENT_SECRET=
+RESEND_API_KEY=                           # optional; emails security alerts
+EMAIL_FROM=
 
 # ShipStation — per-store keys live in the database, not here.
 # This one is the AES-256-GCM key those stored credentials are encrypted with,

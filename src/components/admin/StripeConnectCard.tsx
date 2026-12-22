@@ -1,5 +1,6 @@
 'use client';
 
+import { fetchWithStepUp } from '@/components/auth/step-up';
 /**
  * The Stripe card on the integrations page.
  *
@@ -122,7 +123,7 @@ export function StripeConnectCard() {
   const connect = async () => {
     setBusy('connect');
     try {
-      const response = await fetch('/api/connect/onboard', {
+      const response = await fetchWithStepUp('/api/connect/onboard', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         // Come back to this page rather than to billing, which is where the flow used to dump
@@ -212,7 +213,7 @@ export function StripeConnectCard() {
 
     setBusy('disconnect');
     try {
-      const response = await fetch('/api/connect/disconnect', { method: 'DELETE' });
+      const response = await fetchWithStepUp('/api/connect/disconnect', { method: 'DELETE' });
       const payload = (await response.json().catch(() => ({}))) as {
         success?: boolean;
         message?: string;

@@ -104,9 +104,7 @@ test.describe('Admin Login (without fixture)', () => {
     const loginPage = new AdminLoginPage(page);
     
     await loginPage.goto();
-    // The seeded demo merchant. The previous credentials belonged to a user
-    // that exists in no database, so this test could never have passed.
-    await loginPage.login('demo@schmostore.com', 'rebeldev');
+    await loginPage.login('demo@schmostore.com');
     await loginPage.waitForLoginSuccess();
 
     await expect(page).toHaveURL(/\/admin(\?.*)?$/);
@@ -115,18 +113,13 @@ test.describe('Admin Login (without fixture)', () => {
     console.log('✓ Manual login test successful');
   });
   
-  test('should handle invalid credentials', async ({ page }) => {
+  test('an unauthenticated visit to the admin goes to sign-in, and back afterwards', async ({ page }) => {
     const loginPage = new AdminLoginPage(page);
-    
-    await loginPage.goto();
-    await loginPage.login('invalid@email.com', 'wrongpassword');
-    
-    // Should stay on the login page
-    await expect(page).toHaveURL(/\/login/);
-    
-    // No assertion on the error message itself: the login page's error markup is not pinned
-    // down by a contract, so probing for it would be a guess. Staying on /login is the
-    // behaviour that actually matters and is asserted above.
-    console.log('✓ Invalid credentials handled appropriately');
+
+    await page.goto('/admin/orders');
+    await expect(page).toHaveURL(/\/login\?next=%2Fadmin%2Forders/, { timeout: 20000 });
+
+    await loginPage.login('demo@schmostore.com');
+    await expect(page).toHaveURL(/\/admin\/orders/, { timeout: 20000 });
   });
 });

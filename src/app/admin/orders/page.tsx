@@ -25,7 +25,6 @@ import {
   IconTruckDelivery,
 } from '@tabler/icons-react';
 import { useSearchParams } from 'next/navigation';
-import { useAdmin } from '@/contexts/AdminContext';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { OrdersRefreshButton } from '@/components/admin/OrdersRefreshButton';
 import { StatCard, StatGrid } from '@/components/admin/StatCard';
@@ -119,7 +118,6 @@ function formatDate(iso: string): string {
  * @returns The orders route.
  */
 export default function OrdersPage(): React.ReactElement {
-  const { session } = useAdmin();
 
   const [orders, setOrders] = useState<AdminOrderListItem[]>([]);
   const [summary, setSummary] = useState<OrdersSummary>(EMPTY_SUMMARY);
@@ -153,7 +151,6 @@ export default function OrdersPage(): React.ReactElement {
   }, [search]);
 
   const fetchOrders = useCallback(async () => {
-    if (!session?.sessionToken) return;
 
     setLoading(true);
     setError(null);
@@ -164,7 +161,6 @@ export default function OrdersPage(): React.ReactElement {
       if (debouncedSearch) query.set('search', debouncedSearch);
 
       const response = await fetch(`/api/admin/orders?${query.toString()}`, {
-        headers: { Authorization: `Bearer ${session.sessionToken}` },
       });
 
       const result = await response.json().catch(() => null);
@@ -191,7 +187,7 @@ export default function OrdersPage(): React.ReactElement {
     } finally {
       setLoading(false);
     }
-  }, [session?.sessionToken, page, status, debouncedSearch]);
+  }, [page, status, debouncedSearch]);
 
   useEffect(() => {
     void fetchOrders();
@@ -220,7 +216,7 @@ export default function OrdersPage(): React.ReactElement {
         title="Orders"
         description="Everything customers have bought, oldest unshipped first."
         actions={
-          <OrdersRefreshButton sessionToken={session?.sessionToken ?? null} onRefresh={fetchOrders} />
+          <OrdersRefreshButton onRefresh={fetchOrders} />
         }
       />
 

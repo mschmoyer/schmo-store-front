@@ -44,6 +44,7 @@ Other reference docs:
 | Doc | Covers |
 |---|---|
 | `docs/decision-log.md` | Development history, decisions, and the live TODO list. Update it as you work. |
+| `docs/authentication.md` | Sign-in, sessions, second factors, local login, account recovery |
 | `docs/payments.md` | Narrative companion to the Stripe instructions: offer design, cent arithmetic, Stripe CLI walkthrough |
 | `docs/deployment-vercel.md` | Vercel runbook |
 | `docs/design-system.md` | UI primitives and tokens |
@@ -59,6 +60,7 @@ Other reference docs:
 npm run dev-local          # probe Postgres, write .env.local, migrate, seed, start. Idempotent.
 npm run dev-local -- --fresh   # also re-seed demo data
 npm run dev                # dev server (Turbopack)
+npm run dev:mock           # dev server + in-memory ShipStation; what Playwright runs
 npm run dev:log            # dev server, tee'd to dev.log
 npm run build              # production build
 npm run lint               # ESLint
@@ -84,7 +86,9 @@ npm run snapshot:inventory # inventory snapshot CLI entry point
 errors. `npx tsc --noEmit` is the only thing that enforces them, and CI runs it as a separate job.
 Do not treat a green build as a green typecheck.
 
-Sign-in for seeded data: `demo@schmostore.com` / `rebeldev`. Every seeded user shares that password.
+Sign-in is Google only. Locally, `/login` has a *Development only* panel instead: `demo@schmostore.com`
+(merchant), `operator@rebelshops.test` (platform operator). **Read `docs/authentication.md` before
+touching `src/lib/auth/**` or `src/app/api/auth/**`.**
 
 Playwright starts the dev server itself (`webServer` in `playwright.config.js`) and reuses one that
 is already running, so `npm run test:e2e` no longer depends on remembering to start it. The
@@ -146,6 +150,8 @@ Two variables fail closed rather than degrading:
   its money fields are decimal dollars, and that conversion belongs in the ShipStation library.)
 - **Secrets.** Never log an API key, webhook secret, or a fragment of one — not a prefix, not the
   last four characters. Mask for display.
+- **Authentication.** `requireAuth` / `getSessionFromRequest` in every private route; they also refuse
+  cross-site writes. Anything that moves money or replaces a credential also needs `requireStepUp`.
 - **Server truth.** Prices, totals and entitlements are computed server-side from the database. A
   value a client sent is input to validate, never a fact.
 - **Honest results.** Never return `success: true` for work that wrote nothing, and never claim a
@@ -192,7 +198,7 @@ next visit or the daily safety net. Do not add a sub-daily cron without weighing
 
 CI (`.github/workflows/ci.yml`) runs lint, typecheck, unit tests, a migrations job that proves
 re-running is a no-op and the seed is idempotent, a production build with no integration keys, and
-an **end-to-end job** (Chromium; `storefront.spec.js` and `customizer.spec.js`).
+an **end-to-end job** (Chromium; the storefront, customizer, auth and platform-admin specs).
 
 The e2e job exists because a real regression walked through every other job untouched: making
 `JWT_SECRET` fail closed as a module-level `const` broke the customizer's preview pane, because a

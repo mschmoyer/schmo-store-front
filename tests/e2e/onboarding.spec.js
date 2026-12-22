@@ -34,11 +34,9 @@ async function walk(page, until) {
 
   await page.goto('/create-store', { waitUntil: 'domcontentloaded' });
 
-  await page.getByLabel('First name').fill('Case');
-  await page.getByLabel('Last name').fill('Runner');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill('correct-horse-battery');
-  await page.getByRole('button', { name: /^Continue$/ }).click();
+  const dev = page.getByRole('region', { name: 'Development sign-in' });
+  await dev.getByLabel('Any email').fill(email);
+  await dev.getByRole('button', { name: 'Sign in as this email' }).click();
   await expect(page.getByRole('heading', { name: 'Name your store' })).toBeVisible({
     timeout: 30_000,
   });

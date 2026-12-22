@@ -26,6 +26,9 @@ const ROOT = path.join(__dirname, '..');
 const ENV_FILE = path.join(ROOT, '.env.local');
 const DB_NAME = 'rebelshops';
 
+/** `.test` is reserved, so no Google account can ever hold this address. */
+const OPERATOR_EMAIL = 'operator@rebelshops.test';
+
 const args = process.argv.slice(2);
 const FRESH = args.includes('--fresh');
 const SETUP_ONLY = args.includes('--setup');
@@ -258,6 +261,8 @@ function ensureEnvFile(databaseUrl) {
     // and rotating it only invalidates locally stored demo credentials.
     SHIPSTATION_ENCRYPTION_KEY: require('crypto').randomBytes(32).toString('hex'),
     NEXT_PUBLIC_APP_URL: 'http://localhost:3000',
+    // Sign in without a Google OAuth client. Ignored outside `next dev`.
+    ALLOW_DEV_LOGIN: 'true',
   };
 
   const missing = Object.entries(defaults).filter(([k]) => !existing[k]);
@@ -311,6 +316,34 @@ async function countStores(url) {
   }
 }
 
+/**
+ * Creates the local platform operator.
+ *
+ * Here rather than in the seed, which can be pointed at any database: an operator reads every
+ * merchant's data, so this one may only ever exist on this machine.
+ *
+ * @param {string} url - Connection string.
+ * @returns {Promise<void>}
+ */
+async function ensureOperator(url) {
+  if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname)) {
+    warn('database is not local, so no platform operator was created');
+    return;
+  }
+  const client = new Client({ connectionString: url });
+  await client.connect();
+  try {
+    await client.query(
+      `INSERT INTO users (email, first_name, last_name, email_verified, is_active, is_admin)
+       VALUES ($1, 'Local', 'Operator', TRUE, TRUE, TRUE)
+       ON CONFLICT (email) DO UPDATE SET is_admin = TRUE, is_active = TRUE`,
+      [OPERATOR_EMAIL]
+    );
+  } finally {
+    await client.end();
+  }
+}
+
 /** Prints the post-setup banner with credentials and the URLs worth visiting. */
 function banner() {
   const line = '─'.repeat(64);
@@ -318,8 +351,8 @@ function banner() {
 ${C.dim}${line}${C.reset}
   ${C.bold}RebelShops is ready${C.reset}
 
-  ${C.bold}Sign in${C.reset}   ${C.green}demo@schmostore.com${C.reset} / ${C.green}rebeldev${C.reset}
-  ${C.dim}every seeded user shares that password${C.reset}
+  ${C.bold}Sign in${C.reset}   http://localhost:3000/login, then pick an account under "Development only"
+  ${C.dim}merchant: demo@schmostore.com · platform operator: ${OPERATOR_EMAIL}${C.reset}
 
   ${C.bold}Marketing${C.reset}       http://localhost:3000
   ${C.bold}Pricing${C.reset}         http://localhost:3000/pricing
@@ -371,6 +404,8 @@ async function main() {
   } else {
     ok(`demo data present (${storeCount} stores) — use --fresh to re-seed`);
   }
+
+  await ensureOperator(resolved.url);
 
   banner();
 

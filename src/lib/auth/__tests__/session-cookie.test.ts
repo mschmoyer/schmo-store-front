@@ -12,7 +12,11 @@
  */
 
 import { NextResponse } from 'next/server';
-import { SESSION_COOKIE, clearSessionCookie } from '../session-cookie';
+import { clearSessionCookie, readSessionToken, sessionCookieName, setSessionCookie } from '../session-cookie';
+
+beforeAll(() => {
+  process.env.JWT_SECRET = 'unit-test-only-value-long-enough-to-pass';
+});
 
 /**
  * Collect every `Set-Cookie` header on a response.
@@ -28,17 +32,16 @@ describe('clearSessionCookie', () => {
   it('emits a separate Set-Cookie per path rather than overwriting itself', () => {
     const headers = setCookieHeaders(clearSessionCookie(NextResponse.json({})));
 
-    expect(headers).toHaveLength(2);
-    // Both paths the cookie has ever been written to must be cleared. `/` is the one
-    // `/api/onboarding/account` sets and every route reads; `/api/auth` is the legacy default-path
-    // left by the login route before it passed `path`.
-    expect(headers.some((header) => /Path=\/;/.test(header))).toBe(true);
-    expect(headers.some((header) => header.includes('Path=/api/auth'))).toBe(true);
+    // The current cookie, then the old JWT cookie on both paths it was ever written to.
+    expect(headers).toHaveLength(3);
+    expect(headers[0]).toMatch(new RegExp(`^${sessionCookieName()}=;.*Path=/;`));
+    expect(headers[1]).toMatch(/^session=;.*Path=\/;/);
+    expect(headers[2]).toMatch(/^session=;.*Path=\/api\/auth/);
   });
 
   it('expires the cookie rather than setting a value', () => {
     for (const header of setCookieHeaders(clearSessionCookie(NextResponse.json({})))) {
-      expect(header).toContain(`${SESSION_COOKIE}=;`);
+      expect(header).toMatch(/^[\w.-]+=;/);
       expect(header).toContain('Max-Age=0');
       expect(header).toContain('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
       expect(header).toContain('HttpOnly');
@@ -48,5 +51,28 @@ describe('clearSessionCookie', () => {
   it('keeps the response body intact', async () => {
     const response = clearSessionCookie(NextResponse.json({ success: true }));
     await expect(response.json()).resolves.toEqual({ success: true });
+  });
+});
+
+describe('the session cookie', () => {
+  /** The `Cookie` header a browser would send back. */
+  const sentBack = (token: string): string =>
+    setCookieHeaders(setSessionCookie(NextResponse.json({}), token))[0].split(';')[0];
+
+  it('survives a round trip', () => {
+    expect(readSessionToken(new Headers({ cookie: `a=b; ${sentBack('token-1')}; c=d` }))).toBe('token-1');
+  });
+
+  it('is refused when the token or signature was changed', () => {
+    const cookie = sentBack('token-1');
+    expect(readSessionToken(new Headers({ cookie: cookie.replace('token-1', 'token-2') }))).toBeNull();
+    expect(readSessionToken(new Headers({ cookie: `${sessionCookieName()}=token-1` }))).toBeNull();
+    expect(readSessionToken(new Headers({ cookie: `${sessionCookieName()}=%E0%A4%A` }))).toBeNull();
+  });
+
+  it('is out of reach of scripts and cross-site posts', () => {
+    const [header] = setCookieHeaders(setSessionCookie(NextResponse.json({}), 't'));
+    expect(header).toMatch(/HttpOnly/i);
+    expect(header).toMatch(/SameSite=lax/i);
   });
 });

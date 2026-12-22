@@ -18,6 +18,7 @@
  *    testable without touching the network.
  */
 
+import { shipStationBaseUrl } from '@/lib/shipstation/baseUrl';
 import type { ImportProgress } from '@/components/onboarding/lib/types';
 import type { FetchLike } from './shipstation';
 
@@ -49,9 +50,9 @@ export const RATE_LIMIT_FALLBACK_MS = 1_000;
 /** Upper bound on any single rate-limit pause, so a slice cannot be parked. */
 export const RATE_LIMIT_MAX_WAIT_MS = 5_000;
 
-const PRODUCTS_URL = 'https://api.shipstation.com/v2/products';
-const INVENTORY_URL = 'https://api.shipstation.com/v2/inventory';
-const WAREHOUSES_URL = 'https://api.shipstation.com/v2/warehouses';
+const PRODUCTS_URL = `${shipStationBaseUrl()}/v2/products`;
+const INVENTORY_URL = `${shipStationBaseUrl()}/v2/inventory`;
+const WAREHOUSES_URL = `${shipStationBaseUrl()}/v2/warehouses`;
 
 export interface ShipStationProduct {
   product_id?: string;

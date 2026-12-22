@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
+import { isPublicStore } from '@/lib/database/public-store';
 
 export async function GET(
   request: NextRequest,
@@ -9,19 +10,18 @@ export async function GET(
     const { storeId } = await params;
     const { searchParams } = new URL(request.url);
     
-    const page = parseInt(searchParams.get('page') || '1');
-    const pageSize = parseInt(searchParams.get('page_size') || '50');
-    const activeOnly = searchParams.get('active_only') === 'true';
+    if (!(await isPublicStore(storeId))) {
+      return NextResponse.json({ success: false, error: 'Store not found' }, { status: 404 });
+    }
+
+    const page = Math.max(1, parseInt(searchParams.get('page') || '1') || 1);
+    const pageSize = Math.min(100, Math.max(1, parseInt(searchParams.get('page_size') || '50') || 50));
     const offset = (page - 1) * pageSize;
     
-    // Build the WHERE clause
-    let whereClause = 'WHERE store_id = $1';
-    const queryParams: (string | boolean)[] = [storeId];
-    
-    if (activeOnly) {
-      whereClause += ' AND is_active = true';
-    }
-    
+    // Public, so only what the merchant has published.
+    const whereClause = 'WHERE store_id = $1 AND is_active = true';
+    const queryParams = [storeId];
+
     // Get total count
     const countResult = await db.query(`
       SELECT COUNT(*) as total

@@ -157,7 +157,6 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       {
         success: false,
         error: 'Could not confirm this order',
-        message: error instanceof Error ? error.message : 'Unknown error',
       },
       { status: 500 }
     );

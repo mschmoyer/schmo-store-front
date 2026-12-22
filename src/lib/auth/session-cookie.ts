@@ -1,49 +1,118 @@
 /**
- * The session cookie: its name, the paths it can live on, and how to expire it.
+ * The session cookie: its name, how to read and sign it, and how to expire it.
  *
- * Deliberately free of any JWT dependency. Signing lives in `./session`, which pulls in `jose`;
- * this module is pure string work so the routes that only need to *clear* a cookie - and the tests
- * that check they do - never have to load a crypto library to find out.
+ * The format is Better Auth's (`<token>.<base64 HMAC-SHA256>`, URL-encoded). Reading it here rather
+ * than through the library keeps every API route's cold start free of it, and lets `session.ts`
+ * resolve a caller in one query. `__tests__/google-sign-in.test.ts` proves the two agree.
  */
 
+import { createHmac, timingSafeEqual } from 'crypto';
 import type { NextResponse } from 'next/server';
+import { getAuthSecret, usesSecureCookies } from './env';
 
-/** The httpOnly cookie every server route reads the signed-in user from. */
-export const SESSION_COOKIE = 'session';
+/** Shared with the Better Auth config, which names its cookies `<prefix>.<name>`. */
+export const COOKIE_PREFIX = 'rebelshops';
+
+/** Seven days, absolute. Sessions are not extended by use. */
+export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+/** The pre-Google JWT cookie and every path it was ever set on. Never read; only cleared. */
+const LEGACY_COOKIE = { name: 'session', paths: ['/', '/api/auth'] } as const;
 
 /**
- * Paths the session cookie has ever been written to.
+ * The session cookie's name in this environment.
  *
- * A cookie can only be deleted from the exact path it was set on. `/api/auth/login` originally
- * omitted `path`, so browsers stored it under the request's directory - `/api/auth` - while
- * `/api/onboarding/account` set it on `/`. Both must be cleared or a stale one survives logout and
- * silently signs the user back in.
+ * @returns `__Secure-`-prefixed over HTTPS, so a plain-HTTP response cannot overwrite it.
  */
-const SESSION_COOKIE_PATHS = ['/', '/api/auth'] as const;
+export function sessionCookieName(): string {
+  return `${usesSecureCookies() ? '__Secure-' : ''}${COOKIE_PREFIX}.session_token`;
+}
 
 /**
- * Expire the session cookie on every path it could be sitting on.
+ * Sign a session token.
  *
- * Logging out has to work even when the token is already invalid, so this never inspects it.
+ * @param token - The raw token stored in `auth_sessions.token`.
+ * @returns Base64 HMAC-SHA256.
+ */
+function signToken(token: string): string {
+  return createHmac('sha256', getAuthSecret()).update(token).digest('base64');
+}
+
+/**
+ * Read one cookie out of a `Cookie` header.
  *
- * The headers are appended by hand rather than set through `response.cookies`, which is a map
- * keyed by cookie *name*: setting `session` twice there keeps only the last entry, so the `/`
- * deletion would be silently dropped and the cookie that actually matters would survive logout.
- * Two paths need two `Set-Cookie` headers.
+ * @param cookieHeader - The raw header.
+ * @param name - Cookie to find.
+ * @returns The decoded value, or `null`.
+ */
+function readCookie(cookieHeader: string, name: string): string | null {
+  for (const part of cookieHeader.split(';')) {
+    const trimmed = part.trim();
+    if (!trimmed.startsWith(`${name}=`)) continue;
+    try {
+      return decodeURIComponent(trimmed.slice(name.length + 1));
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * Extract the session token from request headers, checking its signature.
  *
- * @param response - The response to attach the deletions to.
- * @returns The same response, for chaining.
+ * @param headers - Request headers.
+ * @returns The raw token, or `null` when absent or tampered with. Says nothing about whether the
+ *   session still exists; only the database knows that.
+ */
+export function readSessionToken(headers: Headers): string | null {
+  const cookieHeader = headers.get('cookie');
+  const value = cookieHeader ? readCookie(cookieHeader, sessionCookieName()) : null;
+  const dot = value?.lastIndexOf('.') ?? -1;
+  if (!value || dot <= 0) return null;
+
+  const token = value.slice(0, dot);
+  const presented = Buffer.from(value.slice(dot + 1));
+  const expected = Buffer.from(signToken(token));
+  return presented.length === expected.length && timingSafeEqual(presented, expected) ? token : null;
+}
+
+/**
+ * Attach a signed session cookie to a response.
+ *
+ * @param response - The response to modify.
+ * @param token - The raw session token.
+ * @returns The same response.
+ */
+export function setSessionCookie(response: NextResponse, token: string): NextResponse {
+  response.cookies.set(sessionCookieName(), `${token}.${signToken(token)}`, {
+    httpOnly: true,
+    secure: usesSecureCookies(),
+    sameSite: 'lax',
+    path: '/',
+    maxAge: SESSION_TTL_SECONDS,
+  });
+  return response;
+}
+
+/**
+ * Expire the session cookie, and the JWT cookie it replaced.
+ *
+ * Appended by hand because `response.cookies` is keyed by name: clearing `session` on two paths
+ * through it silently keeps only the last.
+ *
+ * @param response - The response to modify.
+ * @returns The same response.
  */
 export function clearSessionCookie(response: NextResponse): NextResponse {
-  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-
-  for (const path of SESSION_COOKIE_PATHS) {
+  const secure = usesSecureCookies() ? '; Secure' : '';
+  const expire = (name: string, path: string): void =>
     response.headers.append(
       'Set-Cookie',
-      `${SESSION_COOKIE}=; Path=${path}; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; ` +
-        `HttpOnly; SameSite=Lax${secure}`
+      `${name}=; Path=${path}; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; HttpOnly; SameSite=Lax${secure}`
     );
-  }
 
+  expire(sessionCookieName(), '/');
+  for (const path of LEGACY_COOKIE.paths) expire(LEGACY_COOKIE.name, path);
   return response;
 }

@@ -17,8 +17,8 @@ npm run test:e2e -- --project=chromium
 `.claude/hooks/session-start.sh`, so in a fresh session those first two lines
 are usually already done.
 
-Sign in as `demo@schmostore.com` / `rebeldev` — every seeded user shares that
-password.
+Sign in from the *Development only* panel on `/login`: `demo@schmostore.com` is a merchant,
+`operator@rebelshops.test` a platform operator. See `docs/authentication.md`.
 
 ## Why there is no Docker here
 

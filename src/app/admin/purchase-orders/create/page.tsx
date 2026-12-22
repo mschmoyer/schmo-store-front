@@ -105,7 +105,7 @@ interface CreatePurchaseOrderForm {
  */
 export default function CreatePurchaseOrderPage() {
   const router = useRouter();
-  const { session, isAuthenticated } = useAdmin();
+  const { isAuthenticated } = useAdmin();
   
   // State management
   const [products, setProducts] = useState<Product[]>([]);
@@ -148,10 +148,8 @@ export default function CreatePurchaseOrderPage() {
    * — this page used to collect a name as free text, which is why it could never submit.
    */
   const fetchSuppliers = useCallback(async () => {
-    if (!session?.sessionToken) return;
     try {
       const response = await fetch('/api/admin/suppliers?active_only=true', {
-        headers: { Authorization: `Bearer ${session.sessionToken}` }
       });
       const payload = await response.json();
       const rows = payload?.data?.suppliers ?? payload?.suppliers ?? payload?.data ?? [];
@@ -159,21 +157,15 @@ export default function CreatePurchaseOrderPage() {
     } catch {
       setSuppliers([]);
     }
-  }, [session?.sessionToken]);
+  }, []);
 
   const fetchProducts = useCallback(async () => {
     setLoading(true);
     setError(null);
     
     try {
-      if (!session?.sessionToken) {
-        throw new Error('No authentication token available');
-      }
 
       const response = await fetch('/api/admin/products?limit=100', {
-        headers: {
-          'Authorization': `Bearer ${session.sessionToken}`
-        }
       });
       
       if (!response.ok) {
@@ -196,7 +188,7 @@ export default function CreatePurchaseOrderPage() {
     } finally {
       setLoading(false);
     }
-  }, [session?.sessionToken]);
+  }, []);
   
   /**
    * Filter products based on search query
@@ -324,9 +316,6 @@ export default function CreatePurchaseOrderPage() {
     setSubmitting(true);
     
     try {
-      if (!session?.sessionToken) {
-        throw new Error('No authentication token available');
-      }
 
       /* The shape the route actually accepts. It was posting `supplier` where `supplier_id` is
        * required, and lines with no SKU where a SKU is required — two independent contract
@@ -348,8 +337,7 @@ export default function CreatePurchaseOrderPage() {
       const response = await fetch('/api/admin/purchase-orders', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.sessionToken}`
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify(requestBody)
       });
@@ -398,11 +386,11 @@ export default function CreatePurchaseOrderPage() {
   
   // Fetch products on component mount
   useEffect(() => {
-    if (isAuthenticated && session?.sessionToken) {
+    if (isAuthenticated) {
       fetchProducts();
       fetchSuppliers();
     }
-  }, [isAuthenticated, session?.sessionToken, fetchProducts]);
+  }, [isAuthenticated, fetchProducts]);
   
   const totals = calculateTotals();
   

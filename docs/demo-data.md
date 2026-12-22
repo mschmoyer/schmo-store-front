@@ -20,8 +20,8 @@ coupons, 3 published blog posts, 20–28 orders with line items spread over the 
 (mixed `completed` / `shipped` / `processing` / `pending` / `cancelled`), ~90 days of `visitors`
 rows and ~60–110 `search_tracking` rows, and 30 days of `store_analytics_summary`. Owner users and
 their IDs are unchanged from the original seed (`demo@schmostore.com`, `store.owner@example.com`,
-`another.user@example.com`), sharing the same pre-existing dev bcrypt fixture hash the original
-seed used — this script doesn't know or assert what the underlying plaintext password is.
+`another.user@example.com`). They have no
+passwords; see [Signing in locally](authentication.md#signing-in-locally).
 
 Product SKUs use a per-store prefix so they sort together: `BCA-*` (Basecamp Audio), `FWG-*`
 (Fernwood Goods), `IFT-*` (Ironline Fitness). Full product list, prices, copy, weights and
@@ -181,7 +181,7 @@ item per store shows a disabled "Out of Stock" state.
 
 ## Signing in
 
-Every seeded user shares the password **`rebeldev`**. The most useful account is
+No seeded user has a password: sign in from the *Development only* panel on `/login`. The most useful account is
 `demo@schmostore.com`, which owns **Basecamp Audio** (`/store/demo-electronics`).
 
 Previously the seed carried a bcrypt hash copied from the original `development.sql`

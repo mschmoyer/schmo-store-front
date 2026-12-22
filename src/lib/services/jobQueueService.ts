@@ -824,11 +824,12 @@ export class JobQueueService {
   }
 
   /**
-   * Get job statistics
+   * Get one store's job statistics
+   * @param storeId - Whose jobs. The queue is shared by every tenant.
    * @param timeRange - Time range in hours
    * @returns Promise<JobStats>
    */
-  async getJobStats(timeRange: number = 24): Promise<{
+  async getJobStats(storeId: UUID, timeRange: number = 24): Promise<{
     total: number;
     pending: number;
     processing: number;
@@ -857,9 +858,9 @@ export class JobQueueService {
             COUNT(*) OVER (PARTITION BY job_type) as type_count,
             COUNT(*) OVER (PARTITION BY priority) as priority_count
           FROM job_queue 
-          WHERE created_at >= $1
+          WHERE created_at >= $1 AND store_id = $2
         ) stats
-      `, [cutoffTime]);
+      `, [cutoffTime, storeId]);
 
       const stats = result.rows[0];
       
@@ -890,19 +891,20 @@ export class JobQueueService {
   }
 
   /**
-   * Clean up old completed/failed jobs
+   * Clean up one store's old completed/failed jobs
+   * @param storeId - Whose jobs
    * @param olderThanDays - Remove jobs older than specified days
    * @returns Promise<number> - Number of jobs removed
    */
-  async cleanupOldJobs(olderThanDays: number = 30): Promise<number> {
+  async cleanupOldJobs(storeId: UUID, olderThanDays: number = 30): Promise<number> {
     try {
       const cutoffTime = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000);
 
       const result = await db.query(`
         DELETE FROM job_queue 
         WHERE status IN ('completed', 'failed') 
-          AND completed_at < $1
-      `, [cutoffTime]);
+          AND completed_at < $1 AND store_id = $2
+      `, [cutoffTime, storeId]);
 
       const deletedCount = result.rowCount || 0;
       console.log(`Cleaned up ${deletedCount} old jobs (older than ${olderThanDays} days)`);
@@ -916,18 +918,19 @@ export class JobQueueService {
   }
 
   /**
-   * Get failed jobs for manual inspection
+   * Get one store's failed jobs for manual inspection
+   * @param storeId - Whose jobs
    * @param limit - Maximum number of jobs to return
    * @returns Promise<JobQueueRow[]>
    */
-  async getFailedJobs(limit: number = 100): Promise<JobQueueRow[]> {
+  async getFailedJobs(storeId: UUID, limit: number = 100): Promise<JobQueueRow[]> {
     try {
       const result = await db.query<JobQueueRow>(`
         SELECT * FROM job_queue 
-        WHERE status = 'failed'
+        WHERE status = 'failed' AND store_id = $2
         ORDER BY updated_at DESC
         LIMIT $1
-      `, [limit]);
+      `, [limit, storeId]);
 
       return result.rows;
 
@@ -938,11 +941,12 @@ export class JobQueueService {
   }
 
   /**
-   * Retry a failed job
+   * Retry one of a store's failed jobs
+   * @param storeId - Whose job
    * @param jobId - Job UUID
    * @returns Promise<boolean> - Success status
    */
-  async retryJob(jobId: UUID): Promise<boolean> {
+  async retryJob(storeId: UUID, jobId: UUID): Promise<boolean> {
     try {
       const result = await db.query(`
         UPDATE job_queue 
@@ -952,8 +956,8 @@ export class JobQueueService {
           error_message = NULL,
           scheduled_at = NOW(),
           updated_at = NOW()
-        WHERE id = $1 AND status = 'failed'
-      `, [jobId]);
+        WHERE id = $1 AND status = 'failed' AND store_id = $2
+      `, [jobId, storeId]);
 
       const updated = (result.rowCount || 0) > 0;
       

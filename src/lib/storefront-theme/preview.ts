@@ -9,11 +9,8 @@
  * Tokens are short-lived, HS256-signed with the app's existing `JWT_SECRET`, and
  * scoped to a single store id. A token minted for store A cannot preview store B.
  *
- * Implementation note: this uses `jsonwebtoken` (the library `src/lib/auth.ts`
- * uses) rather than `jose` (which `src/lib/auth/session.ts` uses). Both ship the
- * same HS256 JWTs over the same secret; `jsonwebtoken` is CommonJS, so this
- * module is directly unit-testable under the repo's Jest setup, which for a
- * security boundary is worth more than library symmetry.
+ * Implementation note: this uses `jsonwebtoken`, which is CommonJS and so directly unit-testable
+ * under the repo's Jest setup.
  *
  * The exported functions are async so the implementation can move to a
  * WebCrypto-based signer (and therefore the Edge runtime) without a breaking

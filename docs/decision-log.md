@@ -1,5 +1,46 @@
 # Decision Log
 
+## 2026-12-22
+
+### Google-only sign-in, second factors, and closing what the audit found
+
+**Problem**: an audit found that `POST /api/orders` let anyone create a completed, "paid" order;
+`POST /api/stores/create` made accounts with one-letter passwords; logins were never throttled; and a
+session was a seven-day JWT in `localStorage` that outlived sign-out and deactivation.
+
+**Decision**: remove passwords rather than secure them. Google signs people in; we own sessions and a
+second step before money or credentials move. See `docs/authentication.md`.
+
+- [x] Removed `/api/orders`, `/api/stores/create`, password login, and the dead auth code
+- [x] Google sign-in through Better Auth, with only its Google callback routed
+- [x] Revocable database sessions, cookie only; no bearer tokens, nothing in `localStorage`
+- [x] Passkeys, authenticator apps and backup codes; required for Stripe, ShipStation and `/platform`
+- [x] `/admin/security`: factors, signed-in devices, activity; optional email alerts through Resend
+- [x] CSP enforced everywhere, including `/store/*` (`CSP_REPORT_ONLY=true` to back out)
+- [x] ShipStation keys: every write path encrypts, every read path decrypts, no fragments in logs;
+      `v2Api.ts` deleted
+- [x] Unauthenticated inventory, search-tracking and slug routes removed; `/api/health` no longer names
+      the database host; checkout and coupon checks are throttled per address
+- [x] An independent review of the result found cross-tenant holes older than this change: any merchant
+      could read, retry and delete other stores' queued jobs, and start a ShipStation sync for any store.
+      Fixed, with unpublished products and private stores being publicly readable; pinned in
+      `src/lib/auth/__tests__/tenant-boundaries.test.ts`
+- [x] Next.js 16.4.6, sharp 0.35.6 and other vulnerable dependencies upgraded
+- [ ] Dependency advisories left: zod 4, openai 7 and critters need major upgrades; Playwright is
+      development-only
+- [ ] About 30 admin routes still return raw `error.message` in a 500; move them to `adminErrorResponse`
+- [x] Development sign-in, local operator account and mock ShipStation (`npm run dev:mock`)
+- [ ] Set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in Vercel **before** deploying
+- [ ] Run `scripts/audit-production-accounts.js` against production
+- [ ] Drop `users.password_hash` and the reset columns once this has settled
+- [ ] Per-request CSP nonces, to remove `'unsafe-inline'` from `script-src`
+- [ ] Outside penetration test before significant payment volume
+
+**Trade-offs, accepted knowingly**: someone locked out of Google is locked out of their store, hence the
+recovery runbook. Preview deployments cannot sign in. The second step is our own module over
+`@simplewebauthn/server` and `otpauth`, because Better Auth's plugin guards password sign-ins, not
+individual actions.
+
 ## 2026-10-21
 
 ### Refresh on visit: stop keeping Neon awake for stores nobody visits
@@ -3415,7 +3456,7 @@ Open — the capability tranche, in the order the reviewers ranked it:
       `/collections/new`, which 404s
 - [ ] Dead buttons: `/api/admin/products/bulk`, `/api/admin/products/import` and
       `/api/admin/products/export` are all called by the products page and none exist
-- [ ] No CSP on `/store/*` — the one surface rendering merchant-authored content. The header rule
+- [x] No CSP on `/store/*` — the one surface rendering merchant-authored content. The header rule
       excludes it (`next.config.ts`), and the CSP elsewhere is Report-Only with `unsafe-inline`
 - [ ] The customizer preview iframe is `allow-same-origin allow-scripts`, which is no isolation.
       A separate origin for merchant-authored execution is the prerequisite for any custom scripting

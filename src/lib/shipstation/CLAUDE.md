@@ -45,7 +45,6 @@ These are not style preferences. Each one closes a defect that reached productio
    `shipStationFetch` (`client.ts`). It is the only place with retry, jittered backoff,
    `Retry-After` handling and a 429 policy. A hand-rolled `fetch` reintroduces P1-1, where a 429
    aborted one loop and was read as "no more pages" by another in the same function.
-   The one remaining exception is `v2Api.ts`, which is legacy — see [Known gaps](#known-gaps).
 2. **Never read credentials from a row yourself.** `credentials.ts` is the only module that
    decrypts. No `Buffer.from(key, 'base64')`, anywhere, ever — that was P0-9.
 3. **Never log the API key, the webhook secret, or a fragment of either.** Not a prefix, not the
@@ -145,12 +144,12 @@ one.
 | `webhookSecurity.ts` | Inbound auth: path token → store, shared-secret header, optional body HMAC. | Trust anything in the payload to identify the tenant. |
 | `webhookRegistration.ts` | `POST`/`DELETE /v2/environment/webhooks`. Idempotent by URL. | Register without the secret header. |
 | `webhookPayload.ts` | Parsing/validating the inbound notification body. | Assume fields exist. |
-| `v2Api.ts` | Legacy shipment creation + credential read. **Deprecated**, see Known gaps. | Add call sites. |
 | `utils.ts` | Date, status-map, money and validation helpers. | Put network or DB code here. |
 
 ## Outbound API surface (ShipStation V2)
 
-Base: `https://api.shipstation.com`. Auth header: `api-key: <key>` (lowercase, per the OpenAPI contract).
+Base: `shipStationBaseUrl()` — `https://api.shipstation.com`, or `npm run dev:mock`'s in-memory stand-in
+under `next dev`. Never hard-code the host. Auth header: `api-key: <key>` (lowercase, per the OpenAPI contract).
 The contract lives at `docs/shipstation-api-openapi.yaml`.
 
 | Method | Path | Called from | Notes |
@@ -160,8 +159,7 @@ The contract lives at `docs/shipstation-api-openapi.yaml`.
 | GET | `/v2/inventory?page&page_size` | `sync.syncInventoryPage`, probe | Stock levels by SKU. |
 | GET | `/v2/inventory_warehouses?page&page_size` | `sync.syncInventoryWarehousesPage`, probe | |
 | GET | `/v2/inventory_locations?page&page_size` | `sync.syncInventoryLocationsPage`, probe | |
-| GET | `/v2/carriers` | `v2Api.testShipStationV2Credentials`, probe | Legacy credential test. |
-| POST | `/v2/shipments` | `orderPush.pushOrderToShipStation`, `v2Api.createShipment` | `create_sales_order: true`. Money fields are **decimal dollars**, not cents — no `/100`. Not covered by the probe (it would create real records). |
+| POST | `/v2/shipments` | `orderPush.pushOrderToShipStation` | `create_sales_order: true`. Money fields are **decimal dollars**, not cents — no `/100`. Not covered by the probe (it would create real records). |
 | GET | `/v2/environment/webhooks` | `webhookRegistration`, probe | Used to make registration idempotent. |
 | POST | `/v2/environment/webhooks` | `webhookRegistration.registerStoreWebhook` | Carries `headers: [{ x-rebelshops-webhook-secret }]`. Not probed. |
 | DELETE | `/v2/environment/webhooks/{id}` | `webhookRegistration.unregisterStoreWebhook` | Not probed. |
@@ -331,13 +329,8 @@ Live at the time of writing. Confirm against `docs/decision-log.md` before actin
   sync pages chain through visits, the enqueuing request's `after()` drain, and one daily cron. A
   long catalogue sync on a store with one visit a day can take days to finish. Acceptable while
   traffic is near zero; revisit with real traffic.
-- **`v2Api.ts` is not held to the rules on this page.** It bypasses `shipStationFetch` (no retry,
-  no backoff), reads credentials with raw `Buffer.from(..., 'base64')`, and logs
-  `first_6_chars` / `last_4_chars` of the key (`v2Api.ts:288`, `:446`) plus the full shipment
-  payload including customer names and addresses. Prefer `orderPush.ts` + `credentials.ts`; do not
-  add call sites to `v2Api.ts`.
-- **`src/app/api/warehouses/route.ts` also reads the key as raw base64** (`:25`), bypassing
-  `credentials.ts`. Same defect class as above.
+- **`src/app/api/warehouses/route.ts` and `src/app/api/inventory/route.ts` call `fetch` directly**
+  instead of `shipStationFetch`, so they have no retry or rate-limit handling.
 - **`src/app/api/admin/integrations/test/route.ts` calls `fetch` directly** (`:85`) instead of
   `shipStationFetch`, so it has no retry or rate-limit handling. It does make a real call, so it
   is honest — just not hardened. Prefer `/api/admin/integrations/shipstation/test`.

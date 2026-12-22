@@ -114,6 +114,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { label: 'Integrations', icon: IconPlug, href: '/admin/integrations', enabled: true },
       { label: 'Billing', icon: IconCreditCard, href: '/admin/billing', enabled: true },
+      { label: 'Security', icon: IconShieldLock, href: '/admin/security', enabled: true },
       { label: 'Profile', icon: IconUser, href: '/admin/account', enabled: false },
       { label: 'Settings', icon: IconSettings, href: '/admin/settings', enabled: false },
     ],

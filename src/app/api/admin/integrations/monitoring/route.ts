@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { monitoringService } from '@/lib/services/monitoringService';
 import { jobQueueService } from '@/lib/services/jobQueueService';
 import { inventoryService } from '@/lib/services/inventoryService';
+import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse } from '@/lib/api/adminError';
 
@@ -56,7 +57,7 @@ export async function GET(request: NextRequest) {
         return await getPerformanceTrends(integrationType, daysBack, storeId || undefined);
       
       case 'job-stats':
-        return await getJobStats(hoursBack);
+        return await getJobStats(storeId, hoursBack);
       
       case 'inventory-summary':
         if (!storeId) {
@@ -68,7 +69,7 @@ export async function GET(request: NextRequest) {
         return await getInventorySummary(storeId);
       
       default:
-        return await getOverallStatus(integrationType, storeId || undefined);
+        return await getOverallStatus(integrationType, storeId);
     }
 
   } catch (error) {
@@ -249,10 +250,10 @@ async function getPerformanceTrends(
 /**
  * Get job queue statistics
  */
-async function getJobStats(hoursBack: number) {
+async function getJobStats(storeId: string, hoursBack: number) {
   try {
-    const stats = await jobQueueService.getJobStats(hoursBack);
-    const failedJobs = await jobQueueService.getFailedJobs(20);
+    const stats = await jobQueueService.getJobStats(storeId, hoursBack);
+    const failedJobs = await jobQueueService.getFailedJobs(storeId, 20);
 
     return NextResponse.json({
       success: true,
@@ -299,12 +300,12 @@ async function getInventorySummary(storeId: string) {
 /**
  * Get overall integration status
  */
-async function getOverallStatus(integrationType: string, storeId?: string) {
+async function getOverallStatus(integrationType: string, storeId: string) {
   try {
     const [metrics, health, jobStats] = await Promise.all([
       monitoringService.getIntegrationMetrics(integrationType, 24, storeId),
       monitoringService.getIntegrationHealth(integrationType, storeId),
-      jobQueueService.getJobStats(24)
+      jobQueueService.getJobStats(storeId, 24)
     ]);
 
     const overallStatus = health.status === 'healthy' && metrics.error_rate < 0.05 
@@ -384,21 +385,21 @@ async function triggerHealthCheck(data: { integration_type?: string; store_id?: 
 /**
  * Retry failed jobs
  */
-async function retryFailedJobs(data: { job_ids?: string[]; retry_all?: boolean; maxRetries?: number; batchSize?: number }) {
+async function retryFailedJobs(data: { storeId: string; job_ids?: string[]; retry_all?: boolean; maxRetries?: number; batchSize?: number }) {
   try {
     const { job_ids, retry_all = false } = data;
     
     let retriedCount = 0;
     
     if (retry_all) {
-      const failedJobs = await jobQueueService.getFailedJobs(100);
+      const failedJobs = await jobQueueService.getFailedJobs(data.storeId, 100);
       for (const job of failedJobs) {
-        const success = await jobQueueService.retryJob(job.id);
+        const success = await jobQueueService.retryJob(data.storeId, job.id);
         if (success) retriedCount++;
       }
     } else if (job_ids && Array.isArray(job_ids)) {
       for (const jobId of job_ids) {
-        const success = await jobQueueService.retryJob(jobId);
+        const success = await jobQueueService.retryJob(data.storeId, jobId);
         if (success) retriedCount++;
       }
     }
@@ -419,11 +420,14 @@ async function retryFailedJobs(data: { job_ids?: string[]; retry_all?: boolean; 
 /**
  * Cleanup old jobs
  */
-async function cleanupOldJobs(data: { older_than_days?: number; daysOld?: number }) {
+async function cleanupOldJobs(data: { storeId: string; older_than_days?: number; daysOld?: number }) {
   try {
     const { older_than_days = 30 } = data;
-    
-    const deletedCount = await jobQueueService.cleanupOldJobs(older_than_days);
+    if (!Number.isInteger(older_than_days) || older_than_days < 1) {
+      return NextResponse.json({ error: 'older_than_days must be a whole number of at least 1' }, { status: 400 });
+    }
+
+    const deletedCount = await jobQueueService.cleanupOldJobs(data.storeId, older_than_days);
 
     return NextResponse.json({
       success: true,
@@ -441,7 +445,7 @@ async function cleanupOldJobs(data: { older_than_days?: number; daysOld?: number
 /**
  * Test notification system
  */
-async function testNotification(data: { order_id?: string; notification_type?: string; orderId?: string; notificationType?: string }) {
+async function testNotification(data: { storeId: string; order_id?: string; notification_type?: string; orderId?: string; notificationType?: string }) {
   try {
     const { order_id, notification_type = 'shipped' } = data;
     
@@ -450,6 +454,14 @@ async function testNotification(data: { order_id?: string; notification_type?: s
         { error: 'order_id is required for notification test' },
         { status: 400 }
       );
+    }
+
+    const owned = await db.query('SELECT 1 FROM orders WHERE id::text = $1 AND store_id = $2', [
+      order_id,
+      data.storeId,
+    ]);
+    if (owned.rows.length === 0) {
+      return NextResponse.json({ error: 'Order not found' }, { status: 404 });
     }
 
     // Queue test notification
@@ -462,7 +474,9 @@ async function testNotification(data: { order_id?: string; notification_type?: s
         tracking_number: 'TEST123456789',
         carrier: 'TEST_CARRIER'
       },
-      'high'
+      'high',
+      undefined,
+      { storeId: data.storeId }
     );
 
     return NextResponse.json({

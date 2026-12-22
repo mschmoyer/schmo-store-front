@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
+import { isPublicStore } from '@/lib/database/public-store';
 
 export async function GET(
   request: NextRequest,
@@ -7,6 +8,12 @@ export async function GET(
 ) {
   try {
     const { storeId, productId } = await params;
+    if (!(await isPublicStore(storeId))) {
+      return NextResponse.json(
+        { success: false, error: 'Product not found', code: 'PRODUCT_NOT_FOUND' },
+        { status: 404 }
+      );
+    }
     
     // Get the product by ID or SKU
     let productQuery = '';
@@ -156,7 +163,6 @@ export async function GET(
     return NextResponse.json({
       success: false,
       error: 'Failed to fetch product',
-      message: error instanceof Error ? error.message : 'Unknown error occurred',
       code: 'FETCH_ERROR'
     }, { status: 500 });
   }

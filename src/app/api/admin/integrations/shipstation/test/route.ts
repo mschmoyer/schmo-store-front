@@ -190,7 +190,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const user = await requireAuth(request);
 
     const storeResult = await db.query<{ id: string }>(
-      'SELECT id FROM stores WHERE owner_id = $1 LIMIT 1',
+      'SELECT id FROM stores WHERE owner_id = $1 ORDER BY created_at, id LIMIT 1',
       [user.userId]
     );
     const storeId = storeResult.rows[0]?.id;

@@ -24,8 +24,6 @@ import { notifications } from '@mantine/notifications';
 import { IconRefresh } from '@tabler/icons-react';
 
 export interface OrdersRefreshButtonProps {
-  /** Admin session bearer token. `null` while the session is still resolving. */
-  sessionToken: string | null;
   /** Reload the list. Awaited, so the button stays busy until the rows land. */
   onRefresh: () => Promise<void>;
 }
@@ -47,14 +45,13 @@ type ShipmentPull =
 /**
  * Pull shipments back from ShipStation for the caller's store.
  *
- * @param sessionToken - Admin session bearer token.
  * @returns What happened, distinguishing a store with no integration from a
  *   sync that ran and failed.
  */
-async function pullShipments(sessionToken: string): Promise<ShipmentPull> {
+async function pullShipments(): Promise<ShipmentPull> {
   const response = await fetch('/api/admin/sync/shipments', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionToken}` },
+    headers: { 'Content-Type': 'application/json' },
     body: '{}',
   });
 
@@ -84,7 +81,6 @@ async function pullShipments(sessionToken: string): Promise<ShipmentPull> {
  * @returns The refresh button.
  */
 export function OrdersRefreshButton({
-  sessionToken,
   onRefresh,
 }: OrdersRefreshButtonProps): React.ReactElement {
   const [refreshing, setRefreshing] = useState(false);
@@ -100,11 +96,11 @@ export function OrdersRefreshButton({
     setRefreshing(true);
 
     try {
-      const shipments = sessionToken ? await pullShipments(sessionToken) : null;
+      const shipments = await pullShipments();
 
       await onRefresh();
 
-      if (shipments?.outcome === 'failed') {
+      if (shipments.outcome === 'failed') {
         notifications.show({
           title: 'Orders reloaded, ShipStation did not answer',
           message: shipments.error,
@@ -116,7 +112,7 @@ export function OrdersRefreshButton({
       notifications.show({
         title: 'Orders refreshed',
         message:
-          shipments?.outcome === 'synced'
+          shipments.outcome === 'synced'
             ? shipments.updated > 0
               ? `${shipments.updated} order${shipments.updated === 1 ? '' : 's'} updated from ShipStation.`
               : 'No new shipment updates from ShipStation.'
@@ -147,7 +143,6 @@ export function OrdersRefreshButton({
         variant="default"
         onClick={() => void refresh()}
         loading={refreshing}
-        disabled={!sessionToken}
       >
         Refresh
       </Button>

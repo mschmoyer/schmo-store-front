@@ -543,10 +543,7 @@ export async function recordStorefrontClick(
  * are small enough for it to dominate them — that is the single largest source of fake traffic.
  *
  * The check is cheap by construction. No session cookie means no work at all, which is the shopper
- * case and therefore the overwhelming majority of storefront traffic. A session whose JWT already
- * names this store is answered from the token. Only a signed-in user whose token predates their
- * store — the onboarding wizard mints the session before the store row exists — pays one indexed
- * primary-key read.
+ * case and therefore the overwhelming majority of storefront traffic.
  *
  * Any failure is treated as "not the owner": the cost of a false negative is one inflated click,
  * and the cost of a false positive is a storefront that silently under-reports its traffic.
@@ -563,21 +560,9 @@ export async function isMerchantSelfView(storeId: string): Promise<boolean> {
   try {
     // Imported lazily: `next/headers` is only resolvable inside a request scope, and this module's
     // pure half is unit-tested outside one.
-    const { cookies } = await import('next/headers');
-    const token = (await cookies()).get('session')?.value;
-    if (!token) return false;
-
-    const { verifySession } = await import('@/lib/auth/session');
-    const session = await verifySession(token);
-    if (!session?.userId) return false;
-    if (session.storeId === storeId) return true;
-
-    const { db } = await import('@/lib/database/connection');
-    const owner = await db.query<{ owner_id: string }>(
-      'SELECT owner_id FROM stores WHERE id = $1 LIMIT 1',
-      [storeId],
-    );
-    return owner.rows[0]?.owner_id === session.userId;
+    const { headers } = await import('next/headers');
+    const { isStoreOwner } = await import('@/lib/auth/session');
+    return await isStoreOwner(await headers(), storeId);
   } catch {
     return false;
   }

@@ -8,39 +8,6 @@ import {
   MIN_STORE_SLUG_LENGTH 
 } from '@/types/store';
 
-// Authentication validation schemas
-export const loginSchema = z.object({
-  email: z
-    .string()
-    .min(1, 'Email is required')
-    .email('Invalid email format')
-    .toLowerCase(),
-  password: z
-    .string()
-    .min(1, 'Password is required')
-    .min(6, 'Password must be at least 6 characters'),
-});
-
-export const registerSchema = z.object({
-  email: z
-    .string()
-    .min(1, 'Email is required')
-    .email('Invalid email format')
-    .toLowerCase(),
-  password: z
-    .string()
-    .min(1, 'Password is required')
-    .min(8, 'Password must be at least 8 characters')
-    .regex(
-      /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/,
-      'Password must contain at least one uppercase letter, one lowercase letter, and one number'
-    ),
-  confirmPassword: z.string().min(1, 'Password confirmation is required'),
-}).refine((data) => data.password === data.confirmPassword, {
-  message: 'Passwords do not match',
-  path: ['confirmPassword'],
-});
-
 // Store validation schemas
 export const storeSlugSchema = z
   .string()
@@ -111,16 +78,6 @@ export const storeUpdateSchema = z.object({
   isPublic: z.boolean().optional(),
 });
 
-// Wizard validation schemas
-export const accountStepSchema = registerSchema;
-
-export const storeStepSchema = storeConfigSchema;
-
-export const wizardDataSchema = z.object({
-  account: accountStepSchema,
-  store: storeStepSchema,
-});
-
 // Slug generation validation
 export const slugGenerationSchema = z.object({
   title: z
@@ -158,51 +115,10 @@ export const contactFormSchema = z.object({
     .trim(),
 });
 
-// Password reset validation
-export const passwordResetRequestSchema = z.object({
-  email: z
-    .string()
-    .min(1, 'Email is required')
-    .email('Invalid email format')
-    .toLowerCase(),
-});
-
-export const passwordResetConfirmSchema = z.object({
-  token: z.string().min(1, 'Reset token is required'),
-  newPassword: z
-    .string()
-    .min(8, 'Password must be at least 8 characters')
-    .regex(
-      /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/,
-      'Password must contain at least one uppercase letter, one lowercase letter, and one number'
-    ),
-  confirmPassword: z.string().min(1, 'Password confirmation is required'),
-}).refine((data) => data.newPassword === data.confirmPassword, {
-  message: 'Passwords do not match',
-  path: ['confirmPassword'],
-});
-
-// Email verification validation
-export const emailVerificationSchema = z.object({
-  token: z.string().min(1, 'Verification token is required'),
-});
-
 // Utility functions for validation
 export function validateEmail(email: string): boolean {
   try {
     z.string().email().parse(email);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function validatePassword(password: string): boolean {
-  try {
-    z.string()
-      .min(8)
-      .regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
-      .parse(password);
     return true;
   } catch {
     return false;
@@ -248,47 +164,6 @@ export function isReservedSlug(slug: string): boolean {
   return RESERVED_SLUGS.includes(slug.toLowerCase());
 }
 
-export function getPasswordStrength(password: string): {
-  score: number;
-  feedback: string[];
-} {
-  const feedback: string[] = [];
-  let score = 0;
-
-  if (password.length >= 8) {
-    score += 1;
-  } else {
-    feedback.push('Use at least 8 characters');
-  }
-
-  if (/[a-z]/.test(password)) {
-    score += 1;
-  } else {
-    feedback.push('Include lowercase letters');
-  }
-
-  if (/[A-Z]/.test(password)) {
-    score += 1;
-  } else {
-    feedback.push('Include uppercase letters');
-  }
-
-  if (/\d/.test(password)) {
-    score += 1;
-  } else {
-    feedback.push('Include numbers');
-  }
-
-  if (/[^a-zA-Z0-9]/.test(password)) {
-    score += 1;
-    feedback.pop(); // Remove one negative feedback for special chars
-  } else {
-    feedback.push('Include special characters');
-  }
-
-  return { score, feedback };
-}
-
 export function sanitizeStoreTitle(title: string): string {
   return title
     .trim()
@@ -325,17 +200,9 @@ export function normalizeEmail(email: string): string {
 }
 
 // Type exports for use in components
-export type LoginFormData = z.infer<typeof loginSchema>;
-export type RegisterFormData = z.infer<typeof registerSchema>;
 export type StoreConfigFormData = z.infer<typeof storeConfigSchema>;
 export type StoreCreationFormData = z.infer<typeof storeCreationSchema>;
 export type StoreUpdateFormData = z.infer<typeof storeUpdateSchema>;
-export type AccountStepFormData = z.infer<typeof accountStepSchema>;
-export type StoreStepFormData = z.infer<typeof storeStepSchema>;
-export type WizardFormData = z.infer<typeof wizardDataSchema>;
 export type ContactFormData = z.infer<typeof contactFormSchema>;
-export type PasswordResetRequestFormData = z.infer<typeof passwordResetRequestSchema>;
-export type PasswordResetConfirmFormData = z.infer<typeof passwordResetConfirmSchema>;
-export type EmailVerificationFormData = z.infer<typeof emailVerificationSchema>;
 export type SlugGenerationFormData = z.infer<typeof slugGenerationSchema>;
 export type SlugAvailabilityFormData = z.infer<typeof slugAvailabilitySchema>;

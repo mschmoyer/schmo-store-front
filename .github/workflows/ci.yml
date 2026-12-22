@@ -185,6 +185,16 @@ jobs:
       - run: npm ci
       - run: node database/migrate.js
       - run: npm run build
+      # The development login must not exist in a build, whatever its variables say.
+      - name: Development login is absent
+        env:
+          ALLOW_DEV_LOGIN: 'true'
+        run: |
+          npx next start -p 3100 &
+          for _ in $(seq 30); do curl -sf localhost:3100/login -o /dev/null && break; sleep 1; done
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:3100/api/auth/dev-login \
+            -H 'Origin: http://localhost:3100' -H 'Content-Type: application/json' -d '{"email":"a@example.com"}')
+          test "$code" = 404 || { echo "::error::dev-login answered $code in a production build"; exit 1; }
 
   # End-to-end. Added because a real regression walked straight through every
   # other job in this file: making JWT_SECRET fail closed as a module-level
@@ -193,11 +203,12 @@ jobs:
   # has no environment. Lint, typecheck, 922 unit tests and the production
   # build were all green; six Playwright tests were red. Nothing here ran them.
   #
-  # Chromium only, matching what a session container can run, and the two specs
-  # that cover the surfaces a merchant and a shopper actually touch.
+  # Chromium only, matching what a session container can run, and the specs that
+  # cover what a merchant, a shopper and an operator touch.
   e2e:
     name: End-to-end
-    runs-on: ubuntu-latest
+    # Pinned: this Playwright version has no Chromium for Ubuntu 26.04, which `ubuntu-latest` now is.
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16
@@ -226,9 +237,9 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: node database/migrate.js
-      - run: node scripts/seed-demo.js
+      - run: node scripts/dev-local.js --setup
       # `playwright.config.js` starts (or reuses) the dev server itself.
-      - run: npx playwright test tests/e2e/storefront.spec.js tests/e2e/customizer.spec.js --project=chromium
+      - run: npx playwright test tests/e2e/storefront.spec.js tests/e2e/customizer.spec.js tests/e2e/auth.spec.js tests/e2e/platform-admin.spec.ts --project=chromium
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

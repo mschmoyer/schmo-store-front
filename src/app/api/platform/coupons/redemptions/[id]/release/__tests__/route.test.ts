@@ -10,7 +10,7 @@
  * itself, which `coupon-claims.test.ts` already covers.
  *
  * `@/lib/auth/session` and `@/lib/database/connection` are stubbed so `requirePlatformAdmin`'s real
- * logic runs (the admin-flag re-read, the 401-vs-403 split) against fakes rather than a live
+ * logic runs (the admin and second-factor checks, the 401-vs-403 split) against fakes rather than a live
  * database. Paths are relative — `next/jest` does not map the `@/` alias for `jest.mock`
  * specifiers, only for imports (see `join/[code]/__tests__/route.test.ts`).
  */
@@ -21,7 +21,6 @@ jest.mock('../../../../../../../../lib/database/connection', () => ({
 }));
 jest.mock('../../../../../../../../lib/auth/session', () => ({
   getSessionFromRequest: jest.fn(),
-  getSessionFromCookies: jest.fn(),
 }));
 
 import { NextRequest } from 'next/server';
@@ -35,6 +34,10 @@ const ADMIN_SESSION = {
   email: 'admin@rebelshops.com',
   firstName: 'Ada',
   lastName: 'Min',
+  sessionId: 'session-1',
+  isAdmin: true,
+  signedInAt: new Date(),
+  mfaVerifiedAt: new Date(),
 };
 
 /** A `platform_coupon_redemptions` row, `attributed` unless overridden. */
@@ -94,12 +97,25 @@ describe('auth gating, exactly like the sibling coupon routes', () => {
   });
 
   it('403s a signed-in caller who is not a platform admin', async () => {
-    mockedGetSession.mockResolvedValueOnce({ ...ADMIN_SESSION });
-    mockedDb.query.mockResolvedValueOnce({ rows: [{ is_admin: false }] });
+    mockedGetSession.mockResolvedValueOnce({ ...ADMIN_SESSION, isAdmin: false });
 
     const response = await POST(request(), params());
 
     expect(response.status).toBe(403);
+    expect(mockedDb.transaction).not.toHaveBeenCalled();
+  });
+
+  it('403s an admin whose second factor is older than twelve hours', async () => {
+    mockedGetSession.mockResolvedValueOnce({
+      ...ADMIN_SESSION,
+      mfaVerifiedAt: new Date(Date.now() - 13 * 60 * 60 * 1000),
+    });
+    mockedDb.query.mockResolvedValueOnce({ rows: [{ enrolled: true }] });
+
+    const response = await POST(request(), params());
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({ code: 'MFA_REQUIRED' });
     expect(mockedDb.transaction).not.toHaveBeenCalled();
   });
 });
@@ -107,7 +123,6 @@ describe('auth gating, exactly like the sibling coupon routes', () => {
 describe('as a platform admin', () => {
   beforeEach(() => {
     mockedGetSession.mockResolvedValue({ ...ADMIN_SESSION });
-    mockedDb.query.mockResolvedValue({ rows: [{ is_admin: true }] });
   });
 
   it('400s a malformed id before touching the database', async () => {

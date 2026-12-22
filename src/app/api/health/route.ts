@@ -28,8 +28,6 @@ interface DatabaseHealth {
   status: HealthStatus;
   latencyMs: number | null;
   driver?: string;
-  host?: string;
-  database?: string;
   ssl?: boolean;
   pool?: { total: number; idle: number; waiting: number };
   error?: string;
@@ -66,19 +64,18 @@ async function checkDatabase(): Promise<DatabaseHealth> {
       status: latencyMs > SLOW_QUERY_MS ? 'degraded' : 'ok',
       latencyMs,
       driver: info.driver,
-      host: info.host,
-      database: info.database,
       ssl: info.ssl,
       pool: stats
         ? { total: stats.totalCount, idle: stats.idleCount, waiting: stats.waitingCount }
         : undefined,
     };
   } catch (error) {
+    console.error('[health] database check failed:', error);
     return {
       status: 'error',
       latencyMs: Date.now() - startedAt,
-      // The driver's message can name the host but never the password.
-      error: error instanceof Error ? error.message : 'Unknown database error',
+      // Public endpoint: the driver's message can name the host, so it goes to the log.
+      error: 'Database unreachable',
     };
   }
 }
@@ -126,12 +123,13 @@ async function checkMigrations(): Promise<MigrationHealth> {
       appliedAt: row?.applied_at ? new Date(row.applied_at).toISOString() : null,
     };
   } catch (error) {
+    console.error('[health] migration check failed:', error);
     return {
       status: 'degraded',
       applied: null,
       latest: null,
       appliedAt: null,
-      error: error instanceof Error ? error.message : 'Unknown migration check error',
+      error: 'Migration check failed',
     };
   }
 }

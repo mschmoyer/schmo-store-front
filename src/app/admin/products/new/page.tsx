@@ -37,7 +37,6 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { IconAlertTriangle, IconArrowLeft } from '@tabler/icons-react';
-import { useAdmin } from '@/contexts/AdminContext';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 
 /**
@@ -47,8 +46,6 @@ import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
  */
 export default function NewProductPage(): React.ReactElement {
   const router = useRouter();
-  const { session } = useAdmin();
-  const token = session?.sessionToken;
 
   const [name, setName] = useState('');
   const [sku, setSku] = useState('');
@@ -64,12 +61,11 @@ export default function NewProductPage(): React.ReactElement {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!token) return;
-    fetch('/api/admin/categories', { headers: { Authorization: `Bearer ${token}` } })
+    fetch('/api/admin/categories')
       .then((response) => response.json())
       .then((payload) => setCategories(payload.options ?? []))
       .catch(() => setCategories([]));
-  }, [token]);
+  }, []);
 
   const save = useCallback(
     async (openAfter: boolean) => {
@@ -91,8 +87,7 @@ export default function NewProductPage(): React.ReactElement {
         const response = await fetch('/api/admin/products', {
           method: 'POST',
           headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`
+            'Content-Type': 'application/json'
           },
           body: JSON.stringify({
             name: name.trim(),
@@ -136,7 +131,7 @@ export default function NewProductPage(): React.ReactElement {
         setSaving(false);
       }
     },
-    [categoryId, cost, description, name, price, publish, router, sku, stock, token]
+    [categoryId, cost, description, name, price, publish, router, sku, stock]
   );
 
   return (

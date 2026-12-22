@@ -1,11 +1,10 @@
-import { cookies } from 'next/headers';
+import { headers } from 'next/headers';
 
 import { StorefrontShell } from '@/components/store/StorefrontShell';
 import { SectionList } from '@/components/store/sections';
 import { EmptyCatalogue } from '@/components/store/states/EmptyStates';
 import { SectionHeading, StoreBand, StoreContainer } from '@/components/store/ui';
-import { verifySession } from '@/lib/auth/session';
-import { db } from '@/lib/database/connection';
+import { isStoreOwner } from '@/lib/auth/session';
 
 import { loadStorefront, type SearchParams } from '../_lib/load';
 import { countActiveProducts } from '../_lib/queries';
@@ -13,44 +12,6 @@ import { countActiveProducts } from '../_lib/queries';
 interface StorePageProps {
   params: Promise<{ storeSlug: string }>;
   searchParams: Promise<SearchParams>;
-}
-
-/**
- * Whether this request is the shop's own owner looking at it.
- *
- * The merchant-facing troubleshooting block ("Open your dashboard and go to
- * Products…", plus a *Manage products* button) is useful advice for exactly one
- * person, and internal noise on the public web for everybody else. Gating it on
- * "the shop is empty" published it to shoppers; gating it on identity does not.
- *
- * Any failure to read the cookie is treated as "not the owner". The cost of a
- * false negative is a merchant seeing the same polite line a shopper sees; the
- * cost of a false positive is admin instructions on a public URL, which is the
- * defect this exists to close.
- *
- * @param storeId - The store being rendered
- * @returns True only for an authenticated owner of this store
- */
-async function isStoreOwner(storeId: string): Promise<boolean> {
-  try {
-    const token = (await cookies()).get('session')?.value;
-    if (!token) return false;
-    const session = await verifySession(token);
-    if (!session?.userId) return false;
-
-    // The fast path. The slow path exists because the session JWT is minted
-    // during onboarding *before* the store is created, so a merchant who has
-    // just finished the wizard is carrying a token with no `storeId` in it.
-    if (session.storeId === storeId) return true;
-
-    const owner = await db.query<{ owner_id: string }>(
-      'SELECT owner_id FROM stores WHERE id = $1 LIMIT 1',
-      [storeId],
-    );
-    return owner.rows[0]?.owner_id === session.userId;
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -92,7 +53,7 @@ export default async function StoreHomePage({ params, searchParams }: StorePageP
   // so it counts as the merchant looking at their own shop. Only asked when the
   // shop is empty, which is the only case that renders anything owner-specific.
   const isOwner =
-    productCount === 0 ? isPreview || (await isStoreOwner(store.id)) : false;
+    productCount === 0 ? isPreview || (await isStoreOwner(await headers(), store.id)) : false;
 
   // The default sections and `footer.showNewsletter` are both on out of the
   // box, which would stack two identical email forms at the bottom of the page.

@@ -1,10 +1,7 @@
 /**
  * Shared helpers for the storefront-theme admin routes.
  *
- * Authentication reuses the app's existing session mechanism
- * (`src/lib/auth/session.ts`): a `jose`-signed JWT carried either as a Bearer
- * token or in the `session` cookie, exactly as `/api/admin/store-config` does.
- * No new auth scheme is introduced here.
+ * Authentication is the app's ordinary session (`src/lib/auth/session.ts`).
  */
 
 import { NextResponse } from 'next/server';

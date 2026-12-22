@@ -8,7 +8,7 @@
  */
 
 import { db } from '@/lib/database/connection';
-import { SESSION_COOKIE, verifySession, type UserSession } from '@/lib/auth/session';
+import { getSessionFromRequest, type UserSession } from '@/lib/auth/session';
 import {
   asStepId,
   completeStep as advance,
@@ -32,9 +32,6 @@ import {
 } from '@/lib/billing/platform-coupons';
 import { attributeCoupon } from '@/lib/billing/coupon-claims';
 import { PLATFORM_COUPON_COOKIE } from './coupon-cookie';
-
-/** Cookie the login route already sets. Onboarding reuses it verbatim. */
-export { SESSION_COOKIE };
 
 // Re-exported for existing importers; lives in its own module — see coupon-cookie.ts.
 export { PLATFORM_COUPON_COOKIE } from './coupon-cookie';
@@ -208,25 +205,6 @@ export interface OnboardingContext {
   row: SessionRow;
 }
 
-/**
- * Read the signed-in user from the request's session cookie.
- *
- * @param request - Incoming request
- * @returns The session, or null when signed out
- */
-export async function readSession(request: Request): Promise<UserSession | null> {
-  const header = request.headers.get('cookie');
-  if (!header) return null;
-  const match = header
-    .split(';')
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(`${SESSION_COOKIE}=`));
-  if (!match) return null;
-  const token = decodeURIComponent(match.slice(SESSION_COOKIE.length + 1));
-  if (!token) return null;
-  return verifySession(token);
-}
-
 const DEFAULT_IMPORT: ImportProgress = {
   status: 'idle',
   found: 0,
@@ -324,7 +302,7 @@ export async function loadOrCreateRow(session: UserSession): Promise<SessionRow>
  * @returns The context, or null when signed out
  */
 export async function requireOnboarding(request: Request): Promise<OnboardingContext | null> {
-  const session = await readSession(request);
+  const session = await getSessionFromRequest(request);
   if (!session) return null;
   const row = await loadOrCreateRow(session);
   return { session, row };

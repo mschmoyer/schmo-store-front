@@ -5,6 +5,7 @@ import { AppShell } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useRouter } from 'next/navigation';
 import { IconRefresh, IconShieldLock } from '@tabler/icons-react';
+import { StepUpPrompt } from '@/components/auth';
 import { Button } from '@/components/ui';
 import {
   PlatformHeader,
@@ -57,7 +58,7 @@ export function PlatformConsoleShell({ children }: { children: React.ReactNode }
 
   useEffect(() => {
     if (status === 'signed-out') {
-      router.replace('/login');
+      router.replace('/login?next=/platform');
     }
   }, [status, router]);
 
@@ -85,6 +86,34 @@ export function PlatformConsoleShell({ children }: { children: React.ReactNode }
           <div className={styles.gateActions}>
             <Button href="/admin">Back to my store</Button>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Same courtesy as above: every `/api/platform/*` route makes this check itself.
+  if (user?.platformMfa) {
+    const enroll = user.platformMfa === 'MFA_ENROLL_REQUIRED';
+    return (
+      <div className={styles.gate}>
+        <div className={styles.gateCard}>
+          <span className={styles.gateMark} aria-hidden="true">
+            <IconShieldLock size={20} stroke={1.6} />
+          </span>
+          <h1 className={styles.gateTitle}>
+            {enroll ? 'Two-step verification required' : 'Confirm it’s you'}
+          </h1>
+          <p className={styles.gateBody}>
+            The console reads every merchant&rsquo;s data, so it asks for a second step once every
+            twelve hours.
+          </p>
+          {enroll ? (
+            <div className={styles.gateActions}>
+              <Button href="/admin/security?next=/platform">Set it up</Button>
+            </div>
+          ) : (
+            <StepUpPrompt onVerified={recheck} />
+          )}
         </div>
       </div>
     );

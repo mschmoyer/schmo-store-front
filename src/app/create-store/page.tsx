@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { isDevLoginEnabled } from '@/lib/auth/env';
 import OnboardingWizard from '@/components/onboarding/OnboardingWizard';
 
 export const metadata: Metadata = {
@@ -17,5 +18,5 @@ export const metadata: Metadata = {
  * @returns The onboarding wizard page
  */
 export default function CreateStorePage() {
-  return <OnboardingWizard />;
+  return <OnboardingWizard devLogin={isDevLoginEnabled()} />;
 }

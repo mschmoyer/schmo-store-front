@@ -19,26 +19,7 @@ const { test, expect } = require('@playwright/test');
  * Requires the dev server on :3000 and the seeded demo account.
  */
 
-const EMAIL = 'demo@schmostore.com';
-const PASSWORD = 'rebeldev';
-
-/**
- * Sign in over the API and seed the token the admin shell reads.
- *
- * @param {import('@playwright/test').Page} page - The page to authenticate
- */
-async function signIn(page) {
-  const response = await page.request.post('/api/admin/auth/login', {
-    data: { email: EMAIL, password: PASSWORD },
-  });
-  expect(response.ok()).toBeTruthy();
-  const token = (await response.json())?.data?.session?.sessionToken;
-  expect(token).toBeTruthy();
-  await page.addInitScript((value) => {
-    localStorage.setItem('admin_token', value);
-    localStorage.setItem('adminToken', value);
-  }, token);
-}
+const { signIn } = require('../fixtures/sign-in');
 
 /**
  * Open the customizer and wait for the preview to complete its handshake.

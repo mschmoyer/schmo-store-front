@@ -43,7 +43,7 @@ export const STEPS: Record<StepId, StepDefinition> = {
     id: 'account',
     number: 1,
     title: 'Create your account',
-    helper: 'Email and a password. Two minutes, and nothing syncs yet.',
+    helper: 'Sign in with Google. No new password, and nothing syncs yet.',
     primaryLabel: 'Continue',
     shortLabel: 'Account',
     skippable: false,

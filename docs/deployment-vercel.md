@@ -162,9 +162,10 @@ is the authoritative, commented list; this table is the deployment view.
 | `MIGRATION_DATABASE_URL`             | Neon **direct** URL                              | required at build time |
 | `NEXT_PUBLIC_APP_URL`                | `https://rebelshops.com`                         | required |
 | `NEXT_PUBLIC_BASE_URL`               | `https://rebelshops.com`                         | required |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | [Set up Google sign-in](authentication.md#setting-up-google-sign-in) | required: nobody can sign in without them |
 | `JWT_SECRET`                         | `openssl rand -base64 48`                        | required |
 | `CRON_SECRET`                        | `openssl rand -hex 32`                           | required |
-| `SYNC_AUTH_TOKEN`                    | long-lived admin session JWT — see §6.2          | required for sync |
+| `SYNC_AUTH_TOKEN`                    | legacy operator bearer for `/api/cron/*`         | optional |
 | `STRIPE_SECRET_KEY`                  | live key                                          | |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | live key                                          | |
 | `STRIPE_WEBHOOK_SECRET`              | from the live webhook endpoint                    | |
@@ -283,12 +284,8 @@ invocation. The routes verify it with a constant-time comparison and:
 - return **503** if neither `CRON_SECRET` nor `SYNC_AUTH_TOKEN` is configured —
   they never default open.
 
-`SYNC_AUTH_TOKEN` is a separate concern: the sync job calls back into
-`/api/admin/sync/*`, and those routes authenticate with `requireAuth`, meaning
-`SYNC_AUTH_TOKEN` must be a **valid signed session JWT for a store admin**, not
-an arbitrary random string. Mint one with `createSession()` from
-`src/lib/auth/session.ts` using the same `JWT_SECRET` as the environment, and
-note that it expires after 7 days unless reissued.
+`SYNC_AUTH_TOKEN` is an older name for the same thing, still accepted. No bearer token signs in as a
+user: sessions are cookie-only.
 
 ### 6.3 Triggering by hand
 
@@ -522,12 +519,11 @@ changing it.
 **Cron returns 503** — neither `CRON_SECRET` nor `SYNC_AUTH_TOKEN` is set.
 
 **Sync completes with 0 operations** — no store has an active ShipStation
-integration row, or `SYNC_AUTH_TOKEN` is not a valid admin session JWT.
+integration row.
 
 **`db.transaction(...)` throws about WebSocket** — the function is running on
 Node 20. Set the project's Node.js version to 22.x and redeploy.
 
-**Stripe Elements or Mantine styling breaks after enabling `CSP_ENFORCE`** —
-unset it. The policy ships as `Content-Security-Policy-Report-Only`; collect
-violations from the browser console, widen the policy in `next.config.ts`, then
-enforce.
+**Something is blocked by the Content-Security-Policy** — it is enforced. Set
+`CSP_REPORT_ONLY=true` to unblock the deployment, read the violation in the browser console, widen the
+policy in `next.config.ts`, then remove the variable.

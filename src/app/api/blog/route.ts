@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isPublicStore } from '@/lib/database/public-store';
 import { blogUtils } from '@/lib/blog';
 import { BlogFilters, BlogAPIResponse, BlogPostResponse } from '@/types/blog';
 import { requireAuth, getSessionFromRequest } from '@/lib/auth/session';
@@ -34,6 +35,8 @@ export async function GET(request: NextRequest) {
           { status: 400 }
         );
       }
+    } else if (!(await isPublicStore(storeId))) {
+      return NextResponse.json({ success: false, error: 'Store not found' }, { status: 404 });
     }
     
     // Get blog posts
@@ -50,8 +53,7 @@ export async function GET(request: NextRequest) {
     
     const response: BlogAPIResponse<null> = {
       success: false,
-      error: 'Failed to fetch blog posts',
-      message: error instanceof Error ? error.message : 'Unknown error'
+      error: 'Failed to fetch blog posts'
     };
     
     return NextResponse.json(response, { status: 500 });
@@ -88,8 +90,7 @@ export async function POST(request: NextRequest) {
     
     const response: BlogAPIResponse<null> = {
       success: false,
-      error: 'Failed to create blog post',
-      message: error instanceof Error ? error.message : 'Unknown error'
+      error: 'Failed to create blog post'
     };
     
     return NextResponse.json(response, { status: 500 });

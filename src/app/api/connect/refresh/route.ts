@@ -4,13 +4,14 @@
  * Stripe redirects here when an Account Link expires or is reused. Account Links are single-use, so
  * the fix is to mint a new one and send the merchant straight back into onboarding.
  *
- * Like `/api/connect/return`, this is a browser navigation and cannot rely on the bearer token the
- * admin UI holds in localStorage. It only acts on an account id that already exists in
- * `payment_accounts`; anything else falls through to the billing screen.
+ * The link it mints opens a merchant's payout details, so it is held to the same bar as
+ * `/api/connect/onboard`: signed in, second factor recent, and the account must be this store's own.
+ * Anyone short of that lands back on the page with the Connect button, which asks for what is missing.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { getPaymentAccountByStripeId } from '@/lib/billing/payment-accounts';
+import { requireMerchant } from '@/lib/billing/auth';
+import { getPaymentAccountForStore } from '@/lib/billing/payment-accounts';
 import { getAppBaseUrl, tryGetStripe } from '@/lib/stripe/client';
 import { createOnboardingLink, resolveConnectReturnPath } from '@/lib/stripe/connect';
 
@@ -30,7 +31,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   if (accountId) {
     try {
-      const known = await getPaymentAccountByStripeId(accountId);
+      const auth = await requireMerchant(request, { stepUp: true });
+      const own = auth.ok ? await getPaymentAccountForStore(auth.merchant.storeId) : null;
+      const known = own?.stripeAccountId === accountId;
       const stripe = known ? tryGetStripe('connect refresh') : null;
 
       if (known && stripe) {

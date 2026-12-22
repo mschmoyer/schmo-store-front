@@ -20,7 +20,8 @@
  * unit-tested for real instead of being mocked away.
  */
 
-export const SHIPSTATION_API_BASE = 'https://api.shipstation.com';
+import { shipStationBaseUrl } from './baseUrl';
+
 
 /** Options accepted by {@link shipStationFetch}. */
 export interface ShipStationFetchOptions {
@@ -195,7 +196,7 @@ export async function shipStationFetch<T = unknown>(
     };
   }
 
-  const url = path.startsWith('http') ? path : `${SHIPSTATION_API_BASE}${path}`;
+  const url = path.startsWith('http') ? path : `${shipStationBaseUrl()}${path}`;
   const label = operation ?? `${method} ${path}`;
 
   let lastFailure: ShipStationFailure = {
