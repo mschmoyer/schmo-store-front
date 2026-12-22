@@ -2,10 +2,9 @@
  * Operator-console chrome — top bar, sidebar, and the skeletons that stand in for both.
  *
  * Not one hex literal, same as `AdminChrome.module.css`. The console's whole visual departure from
- * the merchant admin is two token swaps — a `--surface-sunken` rail instead of a white one, and an
- * `--surface-2` tag in the header — because §2 allows exactly one inverted block in the product and
- * app chrome is not it. A grey rail is enough to say "different place"; a black one would have said
- * "different product".
+ * the merchant admin is its light frame — a `--surface-sunken` rail and an `--surface-2` tag in the
+ * header — where the merchant's is dark. An operator with a store of their own must never mistake
+ * one for the other.
  */
 
 /* ============================================================== Header ==== */
@@ -80,7 +79,7 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-  /* The console's ground. The merchant rail is `--surface`; this one is sunken. */
+  /* The console's ground. The merchant rail is dark; this one is sunken. */
   background: var(--surface-sunken);
   border-right: 1px solid var(--border);
 }

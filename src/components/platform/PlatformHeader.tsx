@@ -18,13 +18,12 @@ export interface PlatformHeaderProps {
 /**
  * The console's top bar.
  *
- * Same mark, same white ground, same hairline as the merchant header — and then one word that
- * changes everything: an **Operator console** eyebrow sitting where the merchant bar puts the store
+ * Same mark and layout as the merchant header, but light where that one is dark, with an **Operator console** eyebrow sitting where the merchant bar puts the store
  * name. That is the whole differentiation strategy, and it is deliberate. Somebody who administers
  * their own store and the platform sees both bars in the same session; if the console looked like a
  * different product they would have to re-learn it, and if it looked identical they could act on
- * every tenant's data thinking they were in their own store. One eyebrow and a grey rail is the
- * smallest change that makes the second mistake impossible.
+ * every tenant's data thinking they were in their own store. The light frame
+ * and the eyebrow make the second mistake hard.
  *
  * @param props - {@link PlatformHeaderProps}
  * @returns The header row rendered inside `AppShell.Header`.

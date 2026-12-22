@@ -127,7 +127,7 @@ const ICON_PROPS = { size: 18, stroke: 1.6 } as const;
  * The admin sidebar.
  *
  * §2's discipline, applied: **an active item is weight, a `--surface-2` fill
- * and an ink left rule — never a colour.** The previous nav carried three
+ * and a `--text` left rule — never a colour.** The previous nav carried three
  * off-palette accents in the same 600px column: purple for "View Store", blue
  * for the active Dashboard state and red for "Logout". The red was the worst of
  * the three, because destructive red is a promise that something will be
@@ -156,7 +156,7 @@ export function AdminNav({ onNavClick }: AdminNavProps) {
     href === '/admin' ? pathname === '/admin' : Boolean(pathname?.startsWith(href));
 
   return (
-    <div className={styles.nav}>
+    <div className={styles.nav} data-chrome="dark">
       <ScrollArea className={styles.navScroll} scrollbarSize={6}>
         <Stack gap={22} p="md">
           {NAV_GROUPS.map((group) => {

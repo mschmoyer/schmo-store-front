@@ -459,6 +459,28 @@
 }
 
 /*
+ * Dark app chrome: the merchant admin's top bar and sidebar. It rebinds the semantic tokens, so the
+ * components inside need no dark variants. Derived tokens are listed too, because an alias declared
+ * on :root has already resolved there. Raw ink steps keep it the same in either colour scheme.
+ */
+[data-chrome="dark"] {
+  color-scheme: dark;
+
+  --surface: var(--ink-900);
+  --surface-inset: var(--ink-800);
+  --surface-2: var(--ink-700);
+  --border: var(--ink-700);
+  --text: #ffffff;
+  --text-primary: #ffffff;
+  --text-secondary: var(--ink-300);
+  --text-quaternary: var(--ink-400);
+  --accent-text: #ffffff;
+  --focus-ring: 0 0 0 2px var(--ink-900), 0 0 0 4px var(--focus-ring-on-accent);
+  --skeleton-base: var(--ink-700);
+  --skeleton-sheen: rgba(255, 255, 255, 0.07);
+}
+
+/*
  * Dark. Every one of the eight surface/border tokens resolves to a DIFFERENT
  * value — the previous version collapsed four of them onto #171A20, which made
  * card dividers 1.00:1 and left ghost buttons with no hover state.

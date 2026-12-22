@@ -17,12 +17,12 @@ import styles from './AdminSkeletons.module.css';
 export function AdminShellSkeleton(): React.ReactElement {
   return (
     <div className={styles.shell} aria-busy="true" aria-label="Loading the admin">
-      <div className={styles.shellHeader}>
+      <div className={styles.shellHeader} data-chrome="dark">
         <Skeleton width={140} height={22} />
         <Skeleton width={180} height={14} />
       </div>
       <div className={styles.shellBody}>
-        <div className={styles.shellNav}>
+        <div className={styles.shellNav} data-chrome="dark">
           {[72, 96, 84, 110, 90, 78].map((width, index) => (
             <Skeleton key={index} width={width} height={14} />
           ))}

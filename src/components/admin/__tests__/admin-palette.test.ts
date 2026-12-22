@@ -187,7 +187,7 @@ describe('admin — the chrome the owner rejected, by name', () => {
   );
 
   it('uses the real RebelShops mark, not the old red cart', () => {
-    expect(header).toContain('/brand/logo-horizontal.svg');
+    expect(header).toContain('/brand/logo-horizontal-inverse.svg');
     // Comments stripped: the header's own docblock names what it replaced.
     expect(stripComments(header)).not.toContain('RebelShopLogo');
   });
@@ -200,7 +200,9 @@ describe('admin — the chrome the owner rejected, by name', () => {
     }
   });
 
-  it('paints the top bar on the page ground', () => {
+  it('frames the admin in the dark chrome tokens, header and sidebar alike', () => {
+    expect(header).toContain('data-chrome="dark"');
+    expect(nav).toContain('data-chrome="dark"');
     expect(chromeCss).toContain('background: var(--surface)');
   });
 

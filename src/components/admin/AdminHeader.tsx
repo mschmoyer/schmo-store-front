@@ -24,16 +24,11 @@ interface AdminHeaderProps {
 /**
  * The admin top bar.
  *
- * Rebuilt onto the design system. What it used to be, and why each part is
- * gone:
+ * Dark, with the sidebar, so the frame scans apart from the white work area. `data-chrome="dark"`
+ * rebinds the tokens; nothing here names a colour. What the earlier header had, and why it is gone:
  *
- * - A `linear-gradient(135deg, #4a4a4a, #3a3a3a, #2a2a2a)` slab. That single
- *   declaration is most of what the owner saw as "black background throughout":
- *   the tallest, widest element on every admin screen was near-black on a
- *   product whose ground is `#FFFFFF`. §2 permits exactly one inverted block in
- *   the product, and it is the marketing pricing section — not app chrome.
  * - A hand-drawn red shopping-cart SVG (`RebelShopLogo`, hard-coded `#dc2626`).
- *   The mark is now `public/brand/logo-horizontal.svg`, the real one.
+ *   The mark is now the real one, from `public/brand/`.
  * - The name "RebelShop" and the tagline "Take Back Your Margins". The product
  *   is **RebelShops**; the tagline is retired.
  *
@@ -48,19 +43,20 @@ export function AdminHeader({
   onLogout, // eslint-disable-line @typescript-eslint/no-unused-vars
 }: AdminHeaderProps) {
   return (
-    <div className={styles.header}>
+    <div className={styles.header} data-chrome="dark">
       <Group gap="md" wrap="nowrap" className={styles.headerLeft}>
         <Burger
           opened={menuOpened}
           onClick={onMenuToggle}
           hiddenFrom="sm"
           size="sm"
+          color="var(--text-primary)"
           aria-label="Toggle navigation"
         />
 
         <Link href="/admin" className={styles.brand} aria-label="RebelShops admin home">
           <Image
-            src="/brand/logo-horizontal.svg"
+            src="/brand/logo-horizontal-inverse.svg"
             alt="RebelShops"
             width={158}
             height={26}
@@ -104,7 +100,7 @@ export function AdminHeader({
         </div>
       </Group>
 
-      <Text size="xs" c="dimmed" visibleFrom="md" className={styles.headerUser}>
+      <Text size="xs" visibleFrom="md" className={styles.headerUser}>
         {user.email}
       </Text>
     </div>
