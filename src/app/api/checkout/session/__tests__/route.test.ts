@@ -33,7 +33,7 @@ import { getStripe } from '@/lib/stripe/client';
 import { POST } from '../route';
 
 type Mock = ReturnType<typeof jest.fn>;
-const createSession = jest.fn();
+const createSession = jest.fn() as unknown as Mock;
 
 /** A re-priced one-item cart costing `cents`. */
 function pricedCart(cents: number) {
@@ -97,10 +97,14 @@ describe('POST /api/checkout/session — settlement', () => {
     });
 
     expect((await checkout()).status).toBe(200);
-    expect(createSession.mock.calls[0][0].payment_intent_data).toMatchObject({
-      on_behalf_of: 'acct_1',
-      transfer_data: { destination: 'acct_1' },
-    });
+    expect(createSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payment_intent_data: expect.objectContaining({
+          on_behalf_of: 'acct_1',
+          transfer_data: { destination: 'acct_1' },
+        }),
+      })
+    );
   });
 
   it('still places a free order for an unconnected store', async () => {
