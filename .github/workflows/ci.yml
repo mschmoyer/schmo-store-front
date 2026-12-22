@@ -207,7 +207,8 @@ jobs:
   # cover what a merchant, a shopper and an operator touch.
   e2e:
     name: End-to-end
-    runs-on: ubuntu-latest
+    # Pinned: this Playwright version has no Chromium for Ubuntu 26.04, which `ubuntu-latest` now is.
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16
