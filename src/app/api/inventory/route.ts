@@ -1,29 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth/session';
-import { db } from '@/lib/database/connection';
+import { shipStationBaseUrl } from '@/lib/shipstation/baseUrl';
+import { getIntegration } from '@/lib/shipstation/credentials';
 
 export async function GET(request: NextRequest) {
   try {
     const user = await requireAuth(request);
     const { searchParams } = new URL(request.url);
     
-    // Get ShipEngine integration from database
-    const integrationResult = await db.query(`
-      SELECT api_key_encrypted, is_active
-      FROM store_integrations 
-      WHERE store_id = $1 AND integration_type = 'shipstation'
-    `, [user.storeId]);
-    
-    if (integrationResult.rows.length === 0 || !integrationResult.rows[0].is_active) {
+    const integration = user.storeId ? await getIntegration(user.storeId, { activeOnly: true }) : null;
+    if (!integration?.apiKey) {
       return NextResponse.json({
-        error: 'ShipEngine integration not found or inactive',
-        message: 'Please configure ShipEngine integration in your store settings',
+        error: 'ShipStation is not connected',
+        message: 'Connect ShipStation under Integrations first.',
         code: 'MISSING_INTEGRATION'
       }, { status: 400 });
     }
-    
-    const encryptedApiKey = String(integrationResult.rows[0].api_key_encrypted);
-    const apiKey = Buffer.from(encryptedApiKey, 'base64').toString('utf-8');
+    const { apiKey } = integration;
     
     // Forward query parameters to ShipStation API
     const query = new URLSearchParams();
@@ -48,10 +41,8 @@ export async function GET(request: NextRequest) {
     }
     
     const queryString = query.toString();
-    const url = `https://api.shipstation.com/v2/inventory?${queryString}`;
+    const url = `${shipStationBaseUrl()}/v2/inventory?${queryString}`;
     
-    console.log('Inventory API: Making request to:', url);
-    console.log('Inventory API: Query params:', Object.fromEntries(query));
 
     const response = await fetch(url, {
       method: 'GET',
@@ -95,7 +86,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       { 
         error: 'Failed to fetch inventory',
-        message: error instanceof Error ? error.message : 'Unknown error occurred',
         code: 'FETCH_ERROR'
       }, 
       { status: 500 }

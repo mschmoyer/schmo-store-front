@@ -9,6 +9,8 @@ export interface AdminUser {
    * re-checks `users.is_admin` server-side on each request.
    */
   isAdmin?: boolean;
+  /** What an operator must still do before `/platform` answers; `null` when nothing. */
+  platformMfa?: 'MFA_REQUIRED' | 'MFA_ENROLL_REQUIRED' | 'REAUTH_REQUIRED' | null;
   store: {
     id: string;
     name: string;
@@ -18,28 +20,7 @@ export interface AdminUser {
   };
 }
 
-export interface AdminSession {
-  id: string;
-  storeId: string;
-  sessionToken: string;
-  expiresAt: Date;
-  createdAt: Date;
-}
-
-export interface AdminAuthResponse {
-  success: boolean;
-  user?: AdminUser;
-  session?: AdminSession;
-  error?: string;
-}
-
-/**
- * JSON body returned by `GET|POST /api/admin/auth/verify`.
- *
- * Modelled separately from {@link AdminAuthResponse} because verify is the only endpoint that
- * reports `user.isAdmin` — it re-reads `users.is_admin` from the database on every call, so the
- * flag can change inside the life of an already-signed session token.
- */
+/** JSON body returned by `GET /api/admin/auth/verify`. */
 export interface AdminVerifyResponse {
   success: boolean;
   data?: {
@@ -48,24 +29,11 @@ export interface AdminVerifyResponse {
   error?: string;
 }
 
-export interface AdminLoginRequest {
-  email: string;
-  password: string;
-}
-
-export interface AdminVerifyRequest {
-  sessionToken: string;
-}
-
 export interface AdminContext {
   user: AdminUser | null;
-  session: AdminSession | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (credentials: AdminLoginRequest) => Promise<boolean>;
   logout: () => Promise<void>;
-  verify: () => Promise<boolean>;
-  forceLogout: () => void;
 }
 
 export interface AdminDashboardStats {

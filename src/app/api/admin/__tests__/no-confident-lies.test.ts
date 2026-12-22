@@ -356,10 +356,10 @@ describe('the nav', () => {
     expect(nav).toContain("href: '/admin/orders'");
   });
 
-  it('shows ten items to a small merchant, not eleven', () => {
+  it('shows a small merchant no more than it has justified', () => {
     const enabled = nav.match(/enabled: true/g) ?? [];
     // Dashboard, Orders, Products, Inventory, Analytics, Page Design, Pages,
-    // Blog, Integrations, Billing.
+    // Blog, Integrations, Billing, Security.
     //
     // The critic's target was nine, down from eleven, and this is the one item
     // added back since. It earns its place: a merchant with no way to reach
@@ -368,9 +368,13 @@ describe('the nav', () => {
     // *find* what they need — not that fewer things should exist. It sits next
     // to Page Design, which is the same mental category.
     //
-    // Ten is the ceiling. The next thing that wants a nav item should take
-    // this comment as a reason to justify itself, not as permission.
-    expect(enabled.length).toBe(10);
+    // Security is the eleventh. Stripe and ShipStation changes stop dead until a
+    // second factor exists, and "is someone else signed in as me?" is not a
+    // question to answer with a page nobody can find.
+    //
+    // The next thing that wants a nav item should take this comment as a reason
+    // to justify itself, not as permission.
+    expect(enabled.length).toBe(11);
   });
 
   it('keeps the merged routes reachable rather than deleting them', () => {

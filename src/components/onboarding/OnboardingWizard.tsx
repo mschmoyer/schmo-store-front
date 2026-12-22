@@ -5,6 +5,7 @@ import { Banner, WizardContainer } from '@/components/wizard';
 import { useOnboarding } from './useOnboarding';
 import { STEP_IDS, type StepId } from './lib/steps';
 import type { OnboardingCoupon, OnboardingCouponErrorReason } from './lib/types';
+import { DevLogin, StepUpHost } from '@/components/auth';
 import AccountStep from './steps/AccountStep';
 import StoreStep from './steps/StoreStep';
 import ShipStationStep from './steps/ShipStationStep';
@@ -158,6 +159,11 @@ function CouponBanner({ coupon }: { coupon: OnboardingCoupon }): React.ReactElem
   return null;
 }
 
+interface OnboardingWizardProps {
+  /** Offer the development sign-in on step 1. Decided on the server. @default false */
+  devLogin?: boolean;
+}
+
 /**
  * The signup wizard.
  *
@@ -166,9 +172,10 @@ function CouponBanner({ coupon }: { coupon: OnboardingCoupon }): React.ReactElem
  * loading `/create-store` with a session cookie lands you exactly where you left
  * off, including mid-import.
  *
+ * @param props - {@link OnboardingWizardProps}
  * @returns The wizard
  */
-export default function OnboardingWizard(): React.ReactElement {
+export default function OnboardingWizard({ devLogin = false }: OnboardingWizardProps): React.ReactElement {
   const api = useOnboarding();
   useStepHistory(api.state.currentStep, api.navigate, api.loading);
 
@@ -222,13 +229,13 @@ export default function OnboardingWizard(): React.ReactElement {
       }}
       onNavigate={(step) => void api.navigate(step)}
       busy={api.busy}
-      exitHref={
-        api.state.status === 'completed' ? null : api.state.authenticated ? '/login' : '/'
-      }
+      exitHref={api.state.status === 'completed' ? null : '/'}
       exitLabel={api.state.authenticated ? 'Save and finish later' : 'Back to site'}
     >
       <CouponBanner coupon={api.state.coupon} />
       <Step api={api} />
+      {devLogin && api.state.currentStep === 'account' ? <DevLogin next="/api/onboarding/account" /> : null}
+      <StepUpHost />
     </WizardContainer>
   );
 }

@@ -1,9 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { limitByIp } from '@/lib/auth/public-limit';
 import { db } from '@/lib/database/connection';
+import { isPublicStore } from '@/lib/database/public-store';
 
 export async function POST(request: NextRequest) {
   try {
+    const limited = await limitByIp(request, 'visitors', 300);
+    if (limited) return limited;
+
     const { storeId, pagePath } = await request.json();
+    if (!(await isPublicStore(storeId))) {
+      return NextResponse.json({ success: false }, { status: 404 });
+    }
     
     // Get IP address from request
     const forwarded = request.headers.get('x-forwarded-for');

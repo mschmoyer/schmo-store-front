@@ -48,7 +48,6 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { EmptyState } from '@/components/ui';
-import { useAdmin } from '@/contexts/AdminContext';
 
 /** One image as `/api/admin/media` returns it. */
 interface UploadedMedia {
@@ -107,7 +106,6 @@ export default function ImageGalleryManager({
   const [imageTitle, setImageTitle] = useState('');
   const [imageAlt, setImageAlt] = useState('');
   const [uploading, setUploading] = useState(false);
-  const { session } = useAdmin();
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -177,14 +175,6 @@ export default function ImageGalleryManager({
   const handleFileUpload = async () => {
     if (!uploadFiles.length) return;
 
-    if (!session?.sessionToken) {
-      notifications.show({
-        title: 'Not signed in',
-        message: 'Your session has expired. Sign in again to upload images.',
-        color: 'red'
-      });
-      return;
-    }
 
     setUploading(true);
     try {
@@ -213,7 +203,6 @@ export default function ImageGalleryManager({
 
       const response = await fetch('/api/admin/media', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${session.sessionToken}` },
         body: form
       });
       const payload = await response.json();
@@ -345,12 +334,11 @@ export default function ImageGalleryManager({
      */
     const mediaId = mediaIdFromUrl(selectedImage.url);
 
-    if (mediaId && session?.sessionToken) {
+    if (mediaId) {
       try {
         const response = await fetch(`/api/admin/media/${mediaId}`, {
           method: 'PATCH',
           headers: {
-            Authorization: `Bearer ${session.sessionToken}`,
             'Content-Type': 'application/json'
           },
           body: JSON.stringify({ alt_text: imageAlt })

@@ -22,7 +22,6 @@ import {
   NumberFormatter,
   Paper
 } from '@mantine/core';
-import { useAdmin } from '@/contexts/AdminContext';
 import { DatePickerInput } from '@mantine/dates';
 import {
   IconTrendingUp,
@@ -165,7 +164,6 @@ interface StockValuationReportProps {
  * @returns JSX.Element
  */
 export default function StockValuationReport({ }: StockValuationReportProps) {
-  const { session } = useAdmin();
   // Mantine v8 date inputs work with 'yyyy-MM-dd' strings rather than Date objects.
   const [dateRange, setDateRange] = useState<[string | null, string | null]>([
     format(startOfDay(subDays(new Date(), 30)), 'yyyy-MM-dd'),
@@ -181,7 +179,6 @@ export default function StockValuationReport({ }: StockValuationReportProps) {
   // Fetch valuation data
   const fetchValuationData = useCallback(async (isRefresh = false) => {
     if (!dateRange[0] || !dateRange[1]) return;
-    if (!session?.sessionToken) return;
 
     setLoading(!isRefresh);
     setRefreshing(isRefresh);
@@ -197,8 +194,7 @@ export default function StockValuationReport({ }: StockValuationReportProps) {
       const response = await fetch(`/api/admin/inventory/reports/valuation?${params}`, {
         method: 'GET',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.sessionToken}`
+          'Content-Type': 'application/json'
         }
       });
 
@@ -221,14 +217,14 @@ export default function StockValuationReport({ }: StockValuationReportProps) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [dateRange, comparePrevious, session?.sessionToken]);
+  }, [dateRange, comparePrevious]);
 
   // Initial load
   useEffect(() => {
-    if (dateRange[0] && dateRange[1] && session?.sessionToken) {
+    if (dateRange[0] && dateRange[1]) {
       fetchValuationData();
     }
-  }, [dateRange, comparePrevious, fetchValuationData, session?.sessionToken]);
+  }, [dateRange, comparePrevious, fetchValuationData]);
 
   // Export to CSV
   const exportToCSV = () => {

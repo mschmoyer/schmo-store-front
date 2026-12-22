@@ -32,7 +32,6 @@ import {
   IconInfoCircle
 } from '@tabler/icons-react';
 import { useRouter } from 'next/navigation';
-import { useAdmin } from '@/contexts/AdminContext';
 import { attentionLabel } from '@/lib/catalog/attention';
 import ProductEditForm from '@/components/admin/ProductEditForm';
 import ProductAnalytics from '@/components/admin/ProductAnalytics';
@@ -111,7 +110,6 @@ interface ProductEditPageProps {
  */
 export default function ProductEditPage({ params }: ProductEditPageProps) {
   const router = useRouter();
-  const { session } = useAdmin();
   
   // State management
   const [product, setProduct] = useState<EnhancedProduct | null>(null);
@@ -134,14 +132,8 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
     setError(null);
     
     try {
-      if (!session?.sessionToken) {
-        throw new Error('No authentication token available');
-      }
 
       const response = await fetch(`/api/admin/products/${id}`, {
-        headers: {
-          'Authorization': `Bearer ${session.sessionToken}`
-        }
       });
       
       if (!response.ok) {
@@ -170,22 +162,15 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
     } finally {
       setLoading(false);
     }
-  }, [session?.sessionToken]);
+  }, []);
 
   /**
    * Fetch categories for form dropdown
    */
   const fetchCategories = useCallback(async () => {
     try {
-      if (!session?.sessionToken) {
-        console.error('No authentication token available for categories');
-        return;
-      }
 
       const response = await fetch('/api/admin/categories', {
-        headers: {
-          'Authorization': `Bearer ${session.sessionToken}`
-        }
       });
       if (response.ok) {
         const result = await response.json();
@@ -196,7 +181,7 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
     } catch (err) {
       console.error('Error fetching categories:', err);
     }
-  }, [session?.sessionToken]);
+  }, []);
 
   /**
    * Save product changes
@@ -208,15 +193,11 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
     setFormErrors({});
     
     try {
-      if (!session?.sessionToken) {
-        throw new Error('No authentication token available');
-      }
 
       const response = await fetch(`/api/admin/products/${productId}`, {
         method: 'PUT',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.sessionToken}`
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify(updatedProduct)
       });
@@ -271,15 +252,9 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
     if (!productId) return;
     
     try {
-      if (!session?.sessionToken) {
-        throw new Error('No authentication token available');
-      }
 
       const response = await fetch(`/api/admin/products/${productId}`, {
         method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${session.sessionToken}`
-        }
       });
       
       if (!response.ok) {

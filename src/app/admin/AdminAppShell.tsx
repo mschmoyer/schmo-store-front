@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { AppShell } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { AdminProvider, useAdmin } from '@/contexts/AdminContext';
+import { StepUpHost } from '@/components/auth';
 import { AdminNav } from '@/components/admin/AdminNav';
 import { AdminHeader } from '@/components/admin/AdminHeader';
 import { AdminShellSkeleton } from '@/components/admin/AdminSkeletons';
@@ -76,8 +77,8 @@ function AdminLayoutContent({ children }: AdminLayoutContentProps) {
   const pathname = usePathname();
 
   useEffect(() => {
-    if (!isLoading && !isAuthenticated && pathname !== '/login') {
-      router.push('/login');
+    if (!isLoading && !isAuthenticated) {
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     }
   }, [isAuthenticated, isLoading, pathname, router]);
 
@@ -87,12 +88,8 @@ function AdminLayoutContent({ children }: AdminLayoutContentProps) {
    * whole admin flashed an empty page with a dot in the middle of it on every
    * cold load before the shell appeared.
    */
-  if (isLoading) {
+  if (isLoading || !isAuthenticated) {
     return <AdminShellSkeleton />;
-  }
-
-  if (!isAuthenticated) {
-    return <>{children}</>;
   }
 
   return (
@@ -120,6 +117,7 @@ function AdminLayoutContent({ children }: AdminLayoutContentProps) {
 
       <AppShell.Main>
         <div className={styles.page}>{children}</div>
+        <StepUpHost />
       </AppShell.Main>
     </AppShell>
   );

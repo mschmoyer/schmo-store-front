@@ -24,7 +24,9 @@
 import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import type Stripe from 'stripe';
+import { limitByIp } from '@/lib/auth/public-limit';
 import { db } from '@/lib/database/connection';
+import { PUBLIC_STORE_SQL } from '@/lib/database/public-store';
 import { repriceCart } from '@/lib/billing/cart';
 import {
   assertStripeAmountMatches,
@@ -114,7 +116,7 @@ async function loadStore(
     `SELECT id, store_name, store_slug, COALESCE(currency, 'USD') AS currency
        FROM stores
       WHERE (id::text = $1 OR store_slug = $1)
-        AND is_active = true
+        AND ${PUBLIC_STORE_SQL}
       LIMIT 1`,
     [identifier]
   );
@@ -234,6 +236,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   try {
+    const limited = await limitByIp(request, 'checkout', 40);
+    if (limited) return limited;
+
     const store = await loadStore(body);
     if (!store) {
       return NextResponse.json(
@@ -492,7 +497,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       {
         success: false,
         error: 'Could not start checkout',
-        message: error instanceof Error ? error.message : 'Unknown error',
       },
       { status: 500 }
     );

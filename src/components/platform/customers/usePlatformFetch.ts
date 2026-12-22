@@ -120,13 +120,10 @@ export function usePlatformFetch<T>(url: string | null): PlatformFetchState<T> {
 
     const run = async (): Promise<void> => {
       try {
-        const token =
-          typeof window === 'undefined' ? null : window.localStorage.getItem('admin_token');
 
         const response = await fetch(url, {
           credentials: 'include',
           signal: controller.signal,
-          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         });
 
         /* A missing route handler answers with Next's HTML 404 page, so the

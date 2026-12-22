@@ -27,7 +27,6 @@ import {
   List,
   Divider
 } from '@mantine/core';
-import { useAdmin } from '@/contexts/AdminContext';
 import {
   IconAlertTriangle,
   IconDownload,
@@ -138,7 +137,6 @@ interface DeadStockAnalysisReportProps {
  * @returns JSX.Element
  */
 export default function DeadStockAnalysisReport({ }: DeadStockAnalysisReportProps) {
-  const { session } = useAdmin();
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -164,7 +162,6 @@ export default function DeadStockAnalysisReport({ }: DeadStockAnalysisReportProp
 
   // Fetch dead stock data
   const fetchDeadStockData = useCallback(async (isRefresh = false) => {
-    if (!session?.sessionToken) return;
     setLoading(!isRefresh);
     setRefreshing(isRefresh);
     setError(null);
@@ -180,8 +177,7 @@ export default function DeadStockAnalysisReport({ }: DeadStockAnalysisReportProp
       const response = await fetch(`/api/admin/inventory/reports/dead-stock?${params}`, {
         method: 'GET',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session?.sessionToken}`
+          'Content-Type': 'application/json'
         }
       });
 
@@ -207,14 +203,12 @@ export default function DeadStockAnalysisReport({ }: DeadStockAnalysisReportProp
       setLoading(false);
       setRefreshing(false);
     }
-  }, [threshold60Days, threshold90Days, threshold180Days, threshold365Days, customThreshold, session?.sessionToken]);
+  }, [threshold60Days, threshold90Days, threshold180Days, threshold365Days, customThreshold]);
 
   // Initial load and threshold changes
   useEffect(() => {
-    if (session?.sessionToken) {
-      fetchDeadStockData();
-    }
-  }, [threshold60Days, threshold90Days, threshold180Days, threshold365Days, customThreshold, fetchDeadStockData, session?.sessionToken]);
+    fetchDeadStockData();
+  }, [threshold60Days, threshold90Days, threshold180Days, threshold365Days, customThreshold, fetchDeadStockData]);
 
   // Filter and sort data
   const filteredAndSortedData = useMemo(() => {

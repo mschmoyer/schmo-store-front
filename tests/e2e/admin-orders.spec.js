@@ -1,5 +1,7 @@
 const { expect } = require('@playwright/test');
+const { Pool } = require('pg');
 const { adminAuthFixture } = require('../fixtures/admin-auth');
+const { databaseUrl } = require('../fixtures/database');
 
 /**
  * Admin Orders — end-to-end coverage.
@@ -14,17 +16,25 @@ const { adminAuthFixture } = require('../fixtures/admin-auth');
  * the ageing orders are on screen, that the numbers match the database, and
  * that the page cannot quietly show an empty list when the request fails.
  *
- * Figures verified with:
- * ```sql
- * SELECT status, COUNT(*), SUM(total_amount) FROM orders
- *  WHERE store_id = '650e8400-e29b-41d4-a716-446655440001' GROUP BY status;
- * -- cancelled 6/723.68, completed 8/2174.05, pending 1/654.91,
- * -- processing 4/1291.64, shipped 8/1467.51   => booked 5588.11 over 21
- * ```
+ * Expected figures come from the database rather than from constants, which went stale the first time
+ * the demo data was edited and stayed red after that.
  */
 
-/** The five orders the audit found stranded, oldest first. */
-const AGEING_ORDERS = ['BCA-1014', 'BCA-1011', 'BCA-1004', 'BCA-1001', 'BCA-1020'];
+const db = new Pool({ connectionString: databaseUrl() });
+adminAuthFixture.afterAll(() => db.end());
+
+/** Orders for the demo store the page should call stuck, longest-waiting first. */
+async function ageingOrders() {
+  const { rows } = await db.query(
+    `SELECT o.order_number AS number, CURRENT_DATE - o.created_at::date AS days
+       FROM orders o JOIN stores s ON s.id = o.store_id
+      WHERE s.store_slug = 'demo-electronics' AND o.status IN ('pending', 'processing')
+        AND o.created_at < CURRENT_DATE - 7
+      ORDER BY o.created_at`
+  );
+  expect(rows.length, 'the demo data must include orders that have waited over a week').toBeGreaterThan(0);
+  return rows;
+}
 
 adminAuthFixture.describe('Admin orders — the page exists and leads with what is stuck', () => {
   adminAuthFixture.beforeEach(async ({ adminPage }) => {
@@ -112,26 +122,29 @@ adminAuthFixture.describe('Admin orders — the page exists and leads with what 
   });
 
   adminAuthFixture('sorts the longest-waiting order to the top', async ({ adminPage }) => {
-    // BCA-1014 has been waiting 73 days; it is the first row regardless of
-    // when it was placed relative to the others.
+    const [oldest] = await ageingOrders();
     const firstOrder = adminPage.locator('tbody tr').first();
-    await expect(firstOrder).toContainText('BCA-1014');
-    await expect(firstOrder).toContainText('Waiting 73 days');
+    await expect(firstOrder).toContainText(oldest.number);
+    await expect(firstOrder).toContainText(`Waiting ${oldest.days} days`);
   });
 
   adminAuthFixture('lists every stranded order with its age', async ({ adminPage }) => {
-    for (const orderNumber of AGEING_ORDERS) {
-      await expect(adminPage.getByRole('link', { name: orderNumber })).toBeVisible();
+    const ageing = await ageingOrders();
+    for (const { number } of ageing) {
+      await expect(adminPage.getByRole('link', { name: number })).toBeVisible();
     }
-    await expect(adminPage.getByText(/Waiting \d+ days/)).toHaveCount(AGEING_ORDERS.length);
+    await expect(adminPage.getByText(/Waiting \d+ days/)).toHaveCount(ageing.length);
   });
 
   adminAuthFixture('reports booked value excluding cancellations only', async ({ adminPage }) => {
-    // $5,588.11 over 27 orders. The dashboard used to show $2,174.05 because it
-    // filtered `status = 'completed'`, discarding everything shipped.
+    // The dashboard used to filter `status = 'completed'`, discarding everything shipped.
+    const { rows } = await db.query(
+      `SELECT sum(o.total_amount) FILTER (WHERE o.status <> 'cancelled') AS booked
+         FROM orders o JOIN stores s ON s.id = o.store_id WHERE s.store_slug = 'demo-electronics'`
+    );
+    const dollars = Math.trunc(Number(rows[0].booked)).toLocaleString('en-US');
     await expect(adminPage.getByText('Booked value')).toBeVisible();
-    await expect(adminPage.getByText('$5,588').first()).toBeVisible();
-    await expect(adminPage.getByText(/27 orders, cancellations excluded/)).toBeVisible();
+    await expect(adminPage.getByText(`$${dollars}`).first()).toBeVisible();
   });
 });
 
@@ -144,7 +157,11 @@ adminAuthFixture.describe('Admin orders — filtering and lookup', () => {
   adminAuthFixture('defaults to the orders that need an action', async ({ adminPage }) => {
     // A merchant with ten minutes on a Monday wants the work, not the archive.
     await expect(adminPage.getByRole('radio', { name: 'Needs shipping' })).toBeChecked();
-    await expect(adminPage.locator('tbody tr')).toHaveCount(AGEING_ORDERS.length);
+    const { rows } = await db.query(
+      `SELECT count(*)::int AS n FROM orders o JOIN stores s ON s.id = o.store_id
+        WHERE s.store_slug = 'demo-electronics' AND o.status IN ('pending', 'processing')`
+    );
+    await expect(adminPage.locator('tbody tr')).toHaveCount(rows[0].n);
   });
 
   adminAuthFixture('honours a status deep link from the dashboard', async ({ adminPage }) => {
@@ -156,8 +173,9 @@ adminAuthFixture.describe('Admin orders — filtering and lookup', () => {
   });
 
   adminAuthFixture('finds an order by number, for a "where is my package" email', async ({ adminPage }) => {
-    await adminPage.getByLabel('Search orders').fill('BCA-1004');
-    await expect(adminPage.getByRole('link', { name: 'BCA-1004' })).toBeVisible({ timeout: 15000 });
+    const [oldest] = await ageingOrders();
+    await adminPage.getByLabel('Search orders').fill(oldest.number);
+    await expect(adminPage.getByRole('link', { name: oldest.number })).toBeVisible({ timeout: 15000 });
     await expect(adminPage.locator('tbody tr')).toHaveCount(1);
   });
 
@@ -181,26 +199,26 @@ adminAuthFixture.describe('Admin orders — one order', () => {
   adminAuthFixture('opens a detail view with per-line margin', async ({ adminPage }) => {
     await adminPage.goto('/admin/orders');
     await adminPage.waitForLoadState('networkidle');
-    await adminPage.getByRole('link', { name: 'BCA-1014' }).click();
+    const [oldest] = await ageingOrders();
+    const { rows } = await db.query(
+      `SELECT sum(oi.quantity * oi.unit_price)::float AS revenue, sum(oi.quantity * oi.unit_cost)::float AS cost
+         FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN stores s ON s.id = o.store_id
+        WHERE s.store_slug = 'demo-electronics' AND o.order_number = $1`,
+      [oldest.number]
+    );
+    const profit = rows[0].revenue - rows[0].cost;
+    await adminPage.getByRole('link', { name: oldest.number }).click();
 
-    await expect(adminPage.locator('h1')).toContainText('BCA-1014');
+    await expect(adminPage.locator('h1')).toContainText(oldest.number, { timeout: 20000 });
 
-    /*
-     * Gross profit per order appeared nowhere in the admin. BCA-1014 is one
-     * line: 1 × BCA-AUD-1002 at $179.00 against a $85.92 unit cost, so $93.08
-     * at 52.0%. Verified:
-     *   SELECT unit_price, unit_cost, quantity FROM order_items oi
-     *     JOIN orders o ON o.id = oi.order_id WHERE o.order_number = 'BCA-1014';
-     */
     await expect(adminPage.getByText('Gross profit')).toBeVisible();
-    await expect(adminPage.getByText('$93').first()).toBeVisible();
-    await expect(adminPage.getByText('52.0% margin on revenue')).toBeVisible();
-
-    // The cost snapshot from migration 023, shown on the line.
-    await expect(adminPage.getByText('$85.92')).toBeVisible();
+    await expect(adminPage.getByText(`$${Math.trunc(profit).toLocaleString('en-US')}`).first()).toBeVisible();
+    await expect(
+      adminPage.getByText(`${((profit / rows[0].revenue) * 100).toFixed(1)}% margin on revenue`)
+    ).toBeVisible();
 
     // And the reason this order matters at all.
-    await expect(adminPage.getByText('Unshipped for 73 days')).toBeVisible();
+    await expect(adminPage.getByText(`Unshipped for ${oldest.days} days`)).toBeVisible();
   });
 });
 

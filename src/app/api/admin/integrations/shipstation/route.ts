@@ -15,6 +15,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { recordAuthEvent, sourceOf } from '@/lib/auth/events';
+import { requireStepUp } from '@/lib/auth/mfa/policy';
 import { requireAuth } from '@/lib/auth/session';
 import { db } from '@/lib/database/connection';
 import { ShipStationKeyError, isEncryptionConfigured } from '@/lib/shipstation/crypto';
@@ -57,7 +59,7 @@ function resolveBaseUrl(request: NextRequest): string {
  */
 async function resolveStoreId(userId: string): Promise<string | null> {
   const result = await db.query<{ id: string }>(
-    'SELECT id FROM stores WHERE owner_id = $1 LIMIT 1',
+    'SELECT id FROM stores WHERE owner_id = $1 ORDER BY created_at, id LIMIT 1',
     [userId]
   );
   return result.rows[0]?.id ?? null;
@@ -129,6 +131,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     const user = await requireAuth(request);
+    const denied = await requireStepUp(user);
+    if (denied) return denied;
     const storeId = await resolveStoreId(user.userId);
 
     if (!storeId) {
@@ -162,6 +166,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       configuration: body.shipFromAddress ? { shipFromAddress: body.shipFromAddress } : undefined
     });
 
+    await recordAuthEvent(user.userId, 'shipstation_credentials_changed', sourceOf(request.headers));
+
     // Provision the webhook secret eagerly so the merchant's URL is usable the moment it is shown.
     await getOrCreateWebhookSecret(storeId);
 
@@ -194,6 +200,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 export async function DELETE(request: NextRequest): Promise<NextResponse> {
   try {
     const user = await requireAuth(request);
+    const denied = await requireStepUp(user);
+    if (denied) return denied;
     const storeId = await resolveStoreId(user.userId);
 
     if (!storeId) {
@@ -207,6 +215,7 @@ export async function DELETE(request: NextRequest): Promise<NextResponse> {
     }
 
     await deleteIntegration(storeId);
+    await recordAuthEvent(user.userId, 'shipstation_disconnected', sourceOf(request.headers));
 
     return NextResponse.json({ success: true, message: 'ShipStation integration removed.' });
   } catch (error) {

@@ -94,7 +94,7 @@ test.describe('Admin inventory', () => {
   test.beforeEach(async ({ page }) => {
     const login = new AdminLoginPage(page);
     await login.goto();
-    await login.login('demo@schmostore.com', 'rebeldev');
+    await login.login('demo@schmostore.com');
     await login.waitForLoginSuccess();
     await gotoInventory(page);
   });

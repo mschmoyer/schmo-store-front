@@ -15,6 +15,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { recordAuthEvent, sourceOf } from '@/lib/auth/events';
 import { requireMerchant } from '@/lib/billing/auth';
 import { db } from '@/lib/database';
 
@@ -28,7 +29,7 @@ export const dynamic = 'force-dynamic';
  * @returns JSON reporting whether a link was removed.
  */
 export async function DELETE(request: NextRequest): Promise<NextResponse> {
-  const auth = await requireMerchant(request);
+  const auth = await requireMerchant(request, { stepUp: true });
   if (!auth.ok) {
     return auth.response;
   }
@@ -48,6 +49,8 @@ export async function DELETE(request: NextRequest): Promise<NextResponse> {
         { status: 404 }
       );
     }
+
+    await recordAuthEvent(auth.merchant.userId, 'stripe_disconnected', sourceOf(request.headers));
 
     return NextResponse.json({
       success: true,

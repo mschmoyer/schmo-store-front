@@ -1,19 +1,14 @@
 /**
- * POST /api/auth/logout
+ * `POST /api/auth/logout` — end this session.
  *
- * Ends the browser's session by expiring the `session` cookie.
- *
- * This route did not exist before, which is the whole reason logging out did not log you out:
- * `/api/admin/auth/logout` only dropped the `admin_token` from `localStorage`, and the httpOnly
- * `session` cookie - the one every server route actually reads - stayed valid for its full seven
- * days. `/create-store` resumes from that cookie by design, so a signed-out visitor was handed
- * their previous store's half-finished wizard instead of a blank one.
- *
- * It always succeeds. A logout that can fail leaves the user stuck signed in, so nothing here
- * verifies the token first: an expired, forged or absent cookie gets the same expiry response.
+ * Deletes the row, so a copy of the cookie dies with it, then clears the cookie. Always clears the
+ * cookie, but reports a failed delete: a copy of that cookie would still work.
  */
 
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { db } from '@/lib/database/connection';
+import { recordAuthEvent, sourceOf } from '@/lib/auth/events';
+import { getSessionFromRequest } from '@/lib/auth/session';
 import { clearSessionCookie } from '@/lib/auth/session-cookie';
 
 export const runtime = 'nodejs';
@@ -22,10 +17,24 @@ export const dynamic = 'force-dynamic';
 /**
  * Sign the browser out.
  *
- * @returns JSON confirming the session cookie has been expired.
+ * @param request - The inbound request.
+ * @returns JSON confirming it, or a 503 when the session row could not be deleted.
  */
-export async function POST(): Promise<NextResponse> {
-  return clearSessionCookie(
-    NextResponse.json({ success: true, message: 'Signed out' })
-  );
+export async function POST(request: NextRequest): Promise<NextResponse> {
+  try {
+    const session = await getSessionFromRequest(request);
+    if (session) {
+      await db.query('DELETE FROM auth_sessions WHERE id = $1 AND user_id = $2', [
+        session.sessionId,
+        session.userId,
+      ]);
+      await recordAuthEvent(session.userId, 'signed_out', sourceOf(request.headers));
+    }
+  } catch (error) {
+    console.error('[auth] could not revoke session on logout:', error);
+    return clearSessionCookie(
+      NextResponse.json({ success: false, error: 'Signed out here, but the session could not be ended.' }, { status: 503 })
+    );
+  }
+  return clearSessionCookie(NextResponse.json({ success: true, message: 'Signed out' }));
 }

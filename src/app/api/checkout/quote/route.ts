@@ -9,7 +9,9 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { limitByIp } from '@/lib/auth/public-limit';
 import { db } from '@/lib/database/connection';
+import { PUBLIC_STORE_SQL } from '@/lib/database/public-store';
 import { repriceCart } from '@/lib/billing/cart';
 import { SHIPPING_OPTIONS } from '@/lib/billing/cart-pricing';
 import { formatMoney } from '@/lib/billing/money';
@@ -54,10 +56,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
 
   try {
+    // Quoting a code says whether it exists, which makes this a place to guess them.
+    const limited = body.couponCode ? await limitByIp(request, 'coupon', 120) : null;
+    if (limited) return limited;
+
     const storeResult = await db.query<{ id: string; currency: string }>(
       `SELECT id, COALESCE(currency, 'USD') AS currency
          FROM stores
-        WHERE (id::text = $1 OR store_slug = $1) AND is_active = true
+        WHERE (id::text = $1 OR store_slug = $1) AND ${PUBLIC_STORE_SQL}
         LIMIT 1`,
       [identifier]
     );
@@ -140,7 +146,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       {
         success: false,
         error: 'Could not price your cart',
-        message: error instanceof Error ? error.message : 'Unknown error',
       },
       { status: 500 }
     );

@@ -159,7 +159,7 @@ const STATUS_LABELS: Record<PurchaseOrderStatus, string> = {
 export default function PurchaseOrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: purchaseOrderId } = React.use(params);
   const router = useRouter();
-  const { session, isAuthenticated } = useAdmin();
+  const { isAuthenticated } = useAdmin();
   
   // State management
   const [purchaseOrder, setPurchaseOrder] = useState<PurchaseOrder | null>(null);
@@ -202,14 +202,8 @@ export default function PurchaseOrderDetailPage({ params }: { params: Promise<{ 
     setError(null);
     
     try {
-      if (!session?.sessionToken) {
-        throw new Error('No authentication token available');
-      }
 
       const response = await fetch(`/api/admin/purchase-orders/${purchaseOrderId}`, {
-        headers: {
-          'Authorization': `Bearer ${session.sessionToken}`
-        }
       });
       
       if (!response.ok) {
@@ -249,7 +243,7 @@ export default function PurchaseOrderDetailPage({ params }: { params: Promise<{ 
     } finally {
       setLoading(false);
     }
-  }, [purchaseOrderId, session?.sessionToken]);
+  }, [purchaseOrderId]);
   
   /**
    * Update purchase order
@@ -260,15 +254,11 @@ export default function PurchaseOrderDetailPage({ params }: { params: Promise<{ 
     setSaving(true);
     
     try {
-      if (!session?.sessionToken) {
-        throw new Error('No authentication token available');
-      }
 
       const response = await fetch(`/api/admin/purchase-orders/${purchaseOrder.id}`, {
         method: 'PUT',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.sessionToken}`
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify(formData)
       });
@@ -311,15 +301,11 @@ export default function PurchaseOrderDetailPage({ params }: { params: Promise<{ 
     if (!purchaseOrder) return;
     
     try {
-      if (!session?.sessionToken) {
-        throw new Error('No authentication token available');
-      }
 
       const response = await fetch(`/api/admin/purchase-orders/${purchaseOrder.id}`, {
         method: 'PATCH',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.sessionToken}`
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({ status })
       });
@@ -377,9 +363,6 @@ export default function PurchaseOrderDetailPage({ params }: { params: Promise<{ 
     }
     
     try {
-      if (!session?.sessionToken) {
-        throw new Error('No authentication token available');
-      }
 
       /*
        * The real receive endpoint, which posts to the stock ledger.
@@ -398,8 +381,7 @@ export default function PurchaseOrderDetailPage({ params }: { params: Promise<{ 
       const response = await fetch(`/api/admin/purchase-orders/${purchaseOrder.id}/receive`, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.sessionToken}`
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({
           items: itemsToReceive.map((line) => ({ ...line, location_id: receiveLocationId })),
@@ -465,15 +447,9 @@ export default function PurchaseOrderDetailPage({ params }: { params: Promise<{ 
     if (!purchaseOrder) return;
     
     try {
-      if (!session?.sessionToken) {
-        throw new Error('No authentication token available');
-      }
 
       const response = await fetch(`/api/admin/purchase-orders/${purchaseOrder.id}`, {
         method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${session.sessionToken}`
-        }
       });
       
       if (!response.ok) {
@@ -526,16 +502,14 @@ export default function PurchaseOrderDetailPage({ params }: { params: Promise<{ 
   
   // Fetch data on component mount
   useEffect(() => {
-    if (isAuthenticated && session?.sessionToken) {
+    if (isAuthenticated) {
       fetchPurchaseOrder();
     }
-  }, [isAuthenticated, session?.sessionToken, fetchPurchaseOrder]);
+  }, [isAuthenticated, fetchPurchaseOrder]);
 
   /* The store's stock locations, so a delivery can be received into the right one. */
   useEffect(() => {
-    if (!session?.sessionToken) return;
     fetch('/api/admin/inventory/locations', {
-      headers: { Authorization: `Bearer ${session.sessionToken}` }
     })
       .then((response) => (response.ok ? response.json() : null))
       .then((payload) => {
@@ -552,7 +526,7 @@ export default function PurchaseOrderDetailPage({ params }: { params: Promise<{ 
         );
       })
       .catch(() => setLocations([]));
-  }, [session?.sessionToken]);
+  }, []);
   
   if (loading) {
     return (

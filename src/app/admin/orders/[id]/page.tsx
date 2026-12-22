@@ -15,7 +15,6 @@ import {
   Text,
 } from '@mantine/core';
 import { IconAlertTriangle, IconArrowLeft } from '@tabler/icons-react';
-import { useAdmin } from '@/contexts/AdminContext';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StatCard, StatGrid } from '@/components/admin/StatCard';
 import { Badge, Price } from '@/components/ui';
@@ -100,7 +99,6 @@ const money = (value: number) =>
  * @returns The order detail route.
  */
 export default function OrderDetailPage(): React.ReactElement {
-  const { session } = useAdmin();
   const params = useParams<{ id: string }>();
   const orderId = params?.id;
 
@@ -112,14 +110,13 @@ export default function OrderDetailPage(): React.ReactElement {
   const [error, setError] = useState<string | null>(null);
 
   const fetchOrder = useCallback(async () => {
-    if (!session?.sessionToken || !orderId) return;
+    if (!orderId) return;
 
     setLoading(true);
     setError(null);
 
     try {
       const response = await fetch(`/api/admin/orders/${orderId}`, {
-        headers: { Authorization: `Bearer ${session.sessionToken}` },
       });
       const result = await response.json().catch(() => null);
 
@@ -139,7 +136,7 @@ export default function OrderDetailPage(): React.ReactElement {
     } finally {
       setLoading(false);
     }
-  }, [session?.sessionToken, orderId]);
+  }, [orderId]);
 
   useEffect(() => {
     void fetchOrder();

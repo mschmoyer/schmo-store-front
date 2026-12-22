@@ -18,7 +18,11 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { recordAuthEvent, sourceOf } from '@/lib/auth/events';
+import { requireStepUp } from '@/lib/auth/mfa/policy';
 import { db } from '@/lib/database/connection';
+import { getIntegration, saveCredentials } from '@/lib/shipstation/credentials';
+import { ShipStationKeyError } from '@/lib/shipstation/crypto';
 import { buildState, originOf, persist, requireOnboarding } from '../_lib/state';
 import { maskKey, validateShipStationKey, type FetchLike } from '../_lib/shipstation';
 
@@ -33,6 +37,22 @@ interface ShipStationRequest {
  * hook exists for route-level integration tests.
  */
 export const __testHooks: { fetchImpl?: FetchLike } = {};
+
+/**
+ * Whether a store is past signing up: it has a key, has gone live, or has taken an order.
+ *
+ * @param storeId - The caller's own store.
+ * @returns True when connecting ShipStation should need a second step.
+ */
+async function isEstablished(storeId: string): Promise<boolean> {
+  if ((await getIntegration(storeId))?.apiKey) return true;
+  const result = await db.query<{ live: boolean }>(
+    `SELECT is_public OR EXISTS (SELECT 1 FROM orders WHERE store_id = stores.id) AS live
+       FROM stores WHERE id = $1`,
+    [storeId]
+  );
+  return result.rows[0]?.live !== false;
+}
 
 /**
  * Validate and store the merchant's ShipStation key, or record a deliberate skip.
@@ -87,6 +107,13 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // The first key, during signup, needs no second step. Anything later is the same act as doing it
+    // from the admin, and must not be a way around the check there: orders go to whoever's key this is.
+    if (context.row.status === 'completed' || (await isEstablished(context.row.store_id))) {
+      const denied = await requireStepUp(context.session);
+      if (denied) return denied;
+    }
+
     const apiKey = (body.apiKey ?? '').trim();
     const result = await validateShipStationKey(apiKey, { fetchImpl: __testHooks.fetchImpl });
 
@@ -106,39 +133,27 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // TODO(audit P0-9): `api_key_encrypted` is base64, not encryption. Every
-    // existing reader (every sync route) does
-    // `Buffer.from(value, 'base64')`, so writing anything else here would break
-    // the sync that this step exists to enable. Fixing the storage format is a
-    // cross-cutting change that has to land in `src/lib/shipstation/**` and all
-    // its readers at once; encoding it differently only here would be worse.
-    const encoded = Buffer.from(apiKey, 'utf-8').toString('base64');
     const masked = maskKey(apiKey);
     const checkedAt = new Date().toISOString();
 
-    await db.query(
-      `INSERT INTO store_integrations (
-          store_id, integration_type, api_key_encrypted, configuration,
-          is_active, auto_sync_enabled, auto_sync_interval, sync_status
-       ) VALUES ($1, 'shipstation', $2, $3::jsonb, true, true, '1hour', 'pending')
-       ON CONFLICT (store_id, integration_type) DO UPDATE
-          SET api_key_encrypted = EXCLUDED.api_key_encrypted,
-              configuration     = store_integrations.configuration || EXCLUDED.configuration,
-              is_active         = true,
-              sync_error_message = NULL,
-              updated_at        = NOW()`,
-      [
-        context.row.store_id,
-        encoded,
-        JSON.stringify({
-          apiKeyMasked: masked,
-          connectedVia: 'onboarding',
-          verifiedAt: checkedAt,
-          verifiedAgainst: 'GET https://api.shipstation.com/v2/warehouses',
-          planLimited: result.status === 'plan_limited',
-          warehouseCount: result.warehouseCount ?? null,
-        }),
-      ]
+    await saveCredentials({
+      storeId: context.row.store_id,
+      apiKey,
+      isActive: true,
+      autoSyncEnabled: true,
+      autoSyncInterval: '1hour',
+      configuration: {
+        connectedVia: 'onboarding',
+        verifiedAt: checkedAt,
+        verifiedAgainst: 'GET https://api.shipstation.com/v2/warehouses',
+        planLimited: result.status === 'plan_limited',
+        warehouseCount: result.warehouseCount ?? null,
+      },
+    });
+    await recordAuthEvent(
+      context.session.userId,
+      'shipstation_credentials_changed',
+      sourceOf(request.headers)
     );
 
     const row = await persist(context.row, {

@@ -143,17 +143,6 @@ const STORE_AGE_DAYS = [240, 165, 96];
 /** Owners sign up shortly before they create their store, never after it. */
 const OWNER_SIGNUP_LEAD_DAYS = [6, 3, 9];
 
-// Every seeded demo user shares this password. The plaintext is 'rebeldev',
-// documented in README.md and docs/demo-data.md.
-//
-// The previous value was a bcrypt hash carried over from the original seed
-// file whose plaintext nobody knew, so a fresh `npm run db:seed-demo`
-// produced demo accounts that could not be logged into at all — local setup
-// looked complete and then dead-ended at the sign-in screen.
-//
-// Dev fixture only. Never used outside seeded demo data.
-const PASSWORD_HASH = '$2b$10$.K2LwaD0LLZ4WS9CKxsCXek4Nqu9fr.q4PPCGF3FW9bRMNqBmFt06';
-
 // ---------------------------------------------------------------------------
 // Store / catalog data
 // ---------------------------------------------------------------------------
@@ -956,9 +945,9 @@ async function seed() {
     for (const [index, u] of USERS.entries()) {
       const signedUpDaysAgo = (STORE_AGE_DAYS[index] ?? 90) + (OWNER_SIGNUP_LEAD_DAYS[index] ?? 5);
       await client.query(
-        `INSERT INTO public.users (id, email, password_hash, first_name, last_name, email_verified, is_active, created_at)
-         VALUES ($1, $2, $3, $4, $5, true, true, $6)`,
-        [u.id, u.email, PASSWORD_HASH, u.first_name, u.last_name, daysAgo(signedUpDaysAgo, false)]
+        `INSERT INTO public.users (id, email, first_name, last_name, email_verified, is_active, created_at)
+         VALUES ($1, $2, $3, $4, true, true, $5)`,
+        [u.id, u.email, u.first_name, u.last_name, daysAgo(signedUpDaysAgo, false)]
       );
       if (adminFlags.get(u.id) === true) {
         await client.query('UPDATE public.users SET is_admin = TRUE WHERE id = $1', [u.id]);
@@ -1390,7 +1379,14 @@ async function dumpDevelopmentSql() {
     out.push('');
   }
 
-  await dumpTable('users', 'SELECT * FROM public.users WHERE id = ANY($1::uuid[]) ORDER BY id', [userIds]);
+  // Named columns: `SELECT *` wrote whatever `is_admin` was on the machine that ran this into a file
+  // that then made every database loading it an operator's.
+  await dumpTable(
+    'users',
+    `SELECT id, email, first_name, last_name, email_verified, is_active, created_at
+       FROM public.users WHERE id = ANY($1::uuid[]) ORDER BY id`,
+    [userIds]
+  );
   out.push('-- Inserting a store fires trigger_initialize_store(), which seeds default');
   out.push("-- store_config rows and an 'all-products' catch-all category. The store_config");
   out.push('-- dump below upserts over those defaults; the stray category is dropped here.');

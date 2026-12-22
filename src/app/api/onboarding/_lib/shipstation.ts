@@ -23,8 +23,10 @@
  * network is.
  */
 
+import { shipStationBaseUrl } from '@/lib/shipstation/baseUrl';
+
 /** ShipStation V2 endpoint we probe. Cheapest authenticated GET in the API. */
-export const SHIPSTATION_PROBE_URL = 'https://api.shipstation.com/v2/warehouses';
+export const SHIPSTATION_PROBE_URL = `${shipStationBaseUrl()}/v2/warehouses`;
 
 /** How long we wait before calling it a timeout. Longer than ShipStation's
  *  p99 and shorter than any sane HTTP proxy's idle cut-off. */

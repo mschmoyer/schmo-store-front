@@ -11,6 +11,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
+import { getIntegration } from '@/lib/shipstation/credentials';
 import { buildState, originOf, persist, readImportProgress, requireOnboarding } from '../_lib/state';
 import { runImportSlice, startedProgress } from '../_lib/import';
 import { upsertProduct } from '../_lib/import-writer';
@@ -71,13 +72,8 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const integration = await db.query<{ api_key_encrypted: string | null }>(
-      `SELECT api_key_encrypted FROM store_integrations
-        WHERE store_id = $1 AND integration_type = 'shipstation' AND is_active = true`,
-      [context.row.store_id]
-    );
-    const encoded = integration.rows[0]?.api_key_encrypted;
-    if (!encoded) {
+    const integration = await getIntegration(context.row.store_id, { activeOnly: true });
+    if (!integration?.apiKey) {
       return NextResponse.json(
         {
           message:
@@ -87,7 +83,6 @@ export async function POST(request: NextRequest) {
         { status: 409 }
       );
     }
-    const apiKey = Buffer.from(encoded, 'base64').toString('utf-8');
 
     const stored = readImportProgress(context.row.import_state);
     const shouldRestart =
@@ -96,7 +91,7 @@ export async function POST(request: NextRequest) {
 
     const next = await runImportSlice({
       storeId: context.row.store_id,
-      apiKey,
+      apiKey: integration.apiKey,
       progress,
       writeProduct: upsertProduct,
       fetchImpl: __testHooks.fetchImpl,

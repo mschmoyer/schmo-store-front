@@ -7,6 +7,7 @@
  */
 
 import { NextResponse } from 'next/server';
+import { purgeExpiredAuth } from '@/lib/auth/purge';
 import { cronContext, verifyCronRequest } from '../_lib/cron-auth';
 import { runCouponSweepJob } from '../_lib/coupon-sweep-job';
 
@@ -32,12 +33,15 @@ async function handle(request: Request): Promise<NextResponse> {
 
   try {
     const summary = await runCouponSweepJob();
+    // Shares this run rather than waking the database at another hour of its own.
+    const authRowsPurged = await purgeExpiredAuth();
 
     return NextResponse.json({
       success: true,
       job: 'coupon-sweep',
       ...context,
       summary,
+      authRowsPurged,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';

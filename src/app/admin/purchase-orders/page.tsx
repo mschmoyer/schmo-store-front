@@ -63,7 +63,7 @@ interface PurchaseOrderListItem {
  * - Link to create new purchase orders
  */
 export default function PurchaseOrdersPage() {
-  const { session } = useAdmin();
+  const { user } = useAdmin();
   const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrderListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +91,7 @@ export default function PurchaseOrdersPage() {
    * — "avoid using mocks unless explicitly requested".
    */
   const fetchPurchaseOrders = useCallback(async () => {
-    if (!session?.sessionToken || !session?.storeId) return;
+    if (!user?.storeId) return;
 
     try {
       setLoading(true);
@@ -100,12 +100,11 @@ export default function PurchaseOrdersPage() {
       const query = new URLSearchParams({
         page: String(page),
         limit: '10',
-        store_id: session.storeId,
+        store_id: user.storeId,
       });
       if (statusFilter) query.set('status', statusFilter);
 
       const response = await fetch(`/api/admin/purchase-orders?${query.toString()}`, {
-        headers: { Authorization: `Bearer ${session.sessionToken}` },
       });
 
       const result = await response.json().catch(() => null);
@@ -138,7 +137,7 @@ export default function PurchaseOrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [session?.sessionToken, session?.storeId, page, statusFilter, searchTerm]);
+  }, [user?.storeId, page, statusFilter, searchTerm]);
 
   useEffect(() => {
     void fetchPurchaseOrders();

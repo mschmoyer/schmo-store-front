@@ -1,5 +1,6 @@
 'use client';
 
+import { fetchWithStepUp } from '@/components/auth/step-up';
 import React, { useEffect, useState } from 'react';
 import { 
   Stack, 
@@ -46,14 +47,8 @@ export default function IntegrationsPage() {
    */
   const fetchIntegrations = React.useCallback(async () => {
       try {
-        const token = localStorage.getItem('admin_token');
-        if (!token) return;
         
-        const response = await fetch('/api/admin/integrations', {
-          headers: {
-            'Authorization': `Bearer ${token}`
-          }
-        });
+        const response = await fetch('/api/admin/integrations');
         
         if (response.ok) {
           const data = await response.json();
@@ -146,14 +141,11 @@ export default function IntegrationsPage() {
     setError(null);
     
     try {
-      const token = localStorage.getItem('admin_token');
-      if (!token) return;
       
-      const response = await fetch('/api/admin/integrations', {
+      const response = await fetchWithStepUp('/api/admin/integrations', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({
           integrationType,
@@ -178,7 +170,8 @@ export default function IntegrationsPage() {
           throw new Error(responseData.error || 'Failed to update integration');
         }
       } else {
-        throw new Error('Failed to update integration');
+        const failure = await response.json().catch(() => null);
+        throw new Error(failure?.error ?? 'Failed to update integration');
       }
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'An error occurred while updating integration';

@@ -88,8 +88,8 @@ const FIXTURE = {
    */
   async store(client) {
     const owner = await client.query(
-      `INSERT INTO users (email, password_hash, first_name, last_name)
-       VALUES ('invariant-' || gen_random_uuid() || '@example.test', 'x', 'In', 'Variant')
+      `INSERT INTO users (email, first_name, last_name)
+       VALUES ('invariant-' || gen_random_uuid() || '@example.test', 'In', 'Variant')
        RETURNING id`,
     );
     const store = await client.query(
@@ -128,8 +128,8 @@ const FIXTURE = {
    */
   async user(client) {
     const result = await client.query(
-      `INSERT INTO users (email, password_hash, first_name, last_name)
-       VALUES ('invariant-' || gen_random_uuid() || '@example.test', 'x', 'In', 'Variant')
+      `INSERT INTO users (email, first_name, last_name)
+       VALUES ('invariant-' || gen_random_uuid() || '@example.test', 'In', 'Variant')
        RETURNING id`,
     );
     return result.rows[0].id;

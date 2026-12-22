@@ -6,24 +6,12 @@ import { getSessionFromRequest } from '@/lib/auth/session';
 // GET /api/blog/stats - Get blog statistics
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url);
-    
-    // Try to get storeId from query params first (for public access)
-    let storeId = searchParams.get('storeId');
-    
-    // If no storeId in params, try to get from authenticated user session
+    // The editor's own data, drafts included, so only ever the session's store.
+    const storeId = (await getSessionFromRequest(request))?.storeId;
     if (!storeId) {
-      const user = await getSessionFromRequest(request);
-      if (user?.storeId) {
-        storeId = user.storeId;
-      } else {
-        return NextResponse.json(
-          { success: false, error: 'Store ID required. Provide storeId parameter or authenticate.' },
-          { status: 400 }
-        );
-      }
+      return NextResponse.json({ success: false, error: 'Authentication required' }, { status: 401 });
     }
-    
+
     const stats = await blogUtils.getBlogStats(storeId);
     
     const response: BlogAPIResponse<BlogStats> = {
@@ -37,8 +25,7 @@ export async function GET(request: NextRequest) {
     
     const response: BlogAPIResponse<null> = {
       success: false,
-      error: 'Failed to fetch blog statistics',
-      message: error instanceof Error ? error.message : 'Unknown error'
+      error: 'Failed to fetch blog statistics'
     };
     
     return NextResponse.json(response, { status: 500 });

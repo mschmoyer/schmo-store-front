@@ -217,33 +217,14 @@ export async function POST(request: NextRequest) {
 
     console.log('🔄 Manual sync triggered by admin');
     
-    // Parse request body for any options
-    const body = await request.json();
-    const { storeId = null } = body;
-    
-    const syncService = new BackgroundSyncService();
-    
-    if (storeId) {
-      // Sync specific store
-      const store = { id: storeId, name: `Store ${storeId}` };
-      const results = await syncService.syncStore(store);
-      
-      return NextResponse.json({
-        success: true,
-        message: `Manual sync completed for store ${storeId}`,
-        results: results
-      });
-    } else {
-      // Full sync
-      const summary = await syncService.runFullSync();
-      
-      return NextResponse.json({
-        success: true,
-        message: 'Manual sync completed',
-        summary: summary
-      });
-    }
-    
+    // Always the session's store. This used to take a `storeId` from the body, and synced every store
+    // on the platform when there was none.
+    const results = await new BackgroundSyncService().syncStore({
+      id: user.storeId,
+      name: `Store ${user.storeId}`,
+    });
+
+    return NextResponse.json({ success: true, message: 'Manual sync completed', results });
   } catch (error) {
     console.error('Manual sync failed:', error);
     return NextResponse.json({

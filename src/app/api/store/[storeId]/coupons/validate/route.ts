@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { limitByIp } from '@/lib/auth/public-limit';
 import { db } from '@/lib/database/connection';
 import { CouponRow, ProductRow } from '@/lib/types/db-rows';
 
@@ -33,6 +34,9 @@ export async function POST(
 ) {
   try {
     await db.initialize();
+    const limited = await limitByIp(request, 'coupon', 120);
+    if (limited) return limited;
+
     const { storeId } = await params;
     const body = await request.json();
     const { couponCode, cartItems, orderTotal } = body;
@@ -242,8 +246,7 @@ export async function POST(
     
     return NextResponse.json({
       success: false,
-      error: 'Internal server error',
-      message: error instanceof Error ? error.message : 'Unknown error'
+      error: 'Internal server error'
     }, { status: 500 });
   }
 }

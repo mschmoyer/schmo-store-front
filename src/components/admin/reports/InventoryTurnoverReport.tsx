@@ -23,7 +23,6 @@ import {
   ScrollArea,
   Box
 } from '@mantine/core';
-import { useAdmin } from '@/contexts/AdminContext';
 import { DatePickerInput } from '@mantine/dates';
 import {
   IconTrendingUp,
@@ -112,7 +111,6 @@ interface InventoryTurnoverReportProps {
  * @returns JSX.Element
  */
 export default function InventoryTurnoverReport({ }: InventoryTurnoverReportProps) {
-  const { session } = useAdmin();
   // Mantine v8 date inputs work with 'yyyy-MM-dd' strings rather than Date objects.
   const [dateRange, setDateRange] = useState<[string | null, string | null]>([
     format(startOfDay(subDays(new Date(), 30)), 'yyyy-MM-dd'),
@@ -133,7 +131,6 @@ export default function InventoryTurnoverReport({ }: InventoryTurnoverReportProp
   // Fetch turnover data
   const fetchTurnoverData = useCallback(async (isRefresh = false) => {
     if (!dateRange[0] || !dateRange[1]) return;
-    if (!session?.sessionToken) return;
 
     setLoading(!isRefresh);
     setRefreshing(isRefresh);
@@ -148,8 +145,7 @@ export default function InventoryTurnoverReport({ }: InventoryTurnoverReportProp
       const response = await fetch(`/api/admin/inventory/reports/turnover?${params}`, {
         method: 'GET',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.sessionToken}`
+          'Content-Type': 'application/json'
         }
       });
 
@@ -173,14 +169,14 @@ export default function InventoryTurnoverReport({ }: InventoryTurnoverReportProp
       setLoading(false);
       setRefreshing(false);
     }
-  }, [dateRange, session?.sessionToken]);
+  }, [dateRange]);
 
   // Initial load
   useEffect(() => {
-    if (dateRange[0] && dateRange[1] && session?.sessionToken) {
+    if (dateRange[0] && dateRange[1]) {
       fetchTurnoverData();
     }
-  }, [dateRange, fetchTurnoverData, session?.sessionToken]);
+  }, [dateRange, fetchTurnoverData]);
 
   // Filter and sort data
   const filteredAndSortedData = useMemo(() => {

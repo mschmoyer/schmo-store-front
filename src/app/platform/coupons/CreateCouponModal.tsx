@@ -238,13 +238,11 @@ export function CreateCouponModal({ opened, onClose, onCreated }: CreateCouponMo
       setSubmitting(true);
 
       try {
-        const token = typeof window === 'undefined' ? null : window.localStorage.getItem('admin_token');
         const response = await fetch('/api/platform/coupons', {
           method: 'POST',
           credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
           body: JSON.stringify(validation.payload),
         });

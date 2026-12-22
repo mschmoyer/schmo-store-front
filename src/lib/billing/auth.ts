@@ -1,14 +1,10 @@
 /**
- * Authentication helpers for the billing API routes.
- *
- * These wrap the application's existing session mechanism (`src/lib/auth/session.ts`, a JOSE JWT
- * sent either as `Authorization: Bearer <token>` or in a `session` cookie). No new auth scheme is
- * introduced here.
+ * Authentication helpers for the billing API routes, over `src/lib/auth/session.ts`.
  */
 
 import { NextResponse } from 'next/server';
-import { db } from '@/lib/database/connection';
-import { getSessionFromCookies, getSessionFromRequest, type UserSession } from '@/lib/auth/session';
+import { requireStepUp } from '@/lib/auth/mfa/policy';
+import { getSessionFromRequest, type UserSession } from '@/lib/auth/session';
 
 /** A signed-in merchant plus the store they own. */
 export interface MerchantContext {
@@ -27,23 +23,13 @@ export type MerchantResult =
   | { readonly ok: false; readonly response: NextResponse };
 
 /**
- * Resolve the signed-in user from a request, checking the bearer token then the cookie.
+ * Resolve the signed-in user from a request, from its cookie.
  *
  * @param request - The inbound request.
  * @returns The user session, or `null` when unauthenticated.
  */
 export async function getUserSession(request: Request): Promise<UserSession | null> {
-  const fromHeader = await getSessionFromRequest(request);
-  if (fromHeader) {
-    return fromHeader;
-  }
-
-  const cookieHeader = request.headers.get('cookie');
-  if (!cookieHeader) {
-    return null;
-  }
-
-  return await getSessionFromCookies(cookieHeader);
+  return getSessionFromRequest(request);
 }
 
 /**
@@ -53,9 +39,13 @@ export async function getUserSession(request: Request): Promise<UserSession | nu
  * valid but carries no store.
  *
  * @param request - The inbound request.
+ * @param options - `stepUp` also requires a recent second factor, for anything touching payouts.
  * @returns A {@link MerchantResult}.
  */
-export async function requireMerchant(request: Request): Promise<MerchantResult> {
+export async function requireMerchant(
+  request: Request,
+  options: { stepUp?: boolean } = {}
+): Promise<MerchantResult> {
   let session: UserSession | null = null;
 
   try {
@@ -74,27 +64,7 @@ export async function requireMerchant(request: Request): Promise<MerchantResult>
     };
   }
 
-  let storeId = session.storeId ?? null;
-  let storeSlug = session.storeSlug ?? '';
-  let storeName = session.storeName ?? '';
-
-  // Older tokens may predate store details being embedded in the session.
-  if (!storeId) {
-    try {
-      const result = await db.query<{ id: string; store_slug: string; store_name: string }>(
-        `SELECT id, store_slug, store_name FROM stores WHERE owner_id = $1 ORDER BY created_at LIMIT 1`,
-        [session.userId]
-      );
-      const row = result.rows[0];
-      if (row) {
-        storeId = row.id;
-        storeSlug = row.store_slug;
-        storeName = row.store_name;
-      }
-    } catch {
-      storeId = null;
-    }
-  }
+  const { storeId, storeSlug = '', storeName = '' } = session;
 
   if (!storeId) {
     return {
@@ -104,6 +74,11 @@ export async function requireMerchant(request: Request): Promise<MerchantResult>
         { status: 403 }
       ),
     };
+  }
+
+  if (options.stepUp) {
+    const denied = await requireStepUp(session);
+    if (denied) return { ok: false, response: denied };
   }
 
   return {

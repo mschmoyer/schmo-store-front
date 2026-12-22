@@ -1,5 +1,6 @@
 'use client';
 
+import { fetchWithStepUp } from '@/components/auth/step-up';
 import React, { useEffect, useState, useCallback } from 'react';
 import { 
   Stack, 
@@ -108,14 +109,8 @@ export default function ShipStationIntegrationPage() {
 
   const fetchConfig = useCallback(async () => {
     try {
-      const token = localStorage.getItem('admin_token');
-      if (!token) return;
       
-      const response = await fetch('/api/admin/integrations/shipstation', {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
+      const response = await fetch('/api/admin/integrations/shipstation');
       
       if (response.ok) {
         const data = await response.json();
@@ -207,14 +202,11 @@ export default function ShipStationIntegrationPage() {
     setTestResult(null);
     
     try {
-      const token = localStorage.getItem('admin_token');
-      if (!token) return;
       
       const response = await fetch('/api/admin/integrations/shipstation/test', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({
           username: form.values.username,
@@ -265,14 +257,11 @@ export default function ShipStationIntegrationPage() {
     setError(null);
     
     try {
-      const token = localStorage.getItem('admin_token');
-      if (!token) return;
       
-      const response = await fetch('/api/admin/integrations/shipstation', {
+      const response = await fetchWithStepUp('/api/admin/integrations/shipstation', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({
           ...values,

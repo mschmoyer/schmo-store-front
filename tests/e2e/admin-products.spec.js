@@ -21,7 +21,7 @@ test.describe('Admin catalogue', () => {
   test.beforeEach(async ({ page }) => {
     const login = new AdminLoginPage(page);
     await login.goto();
-    await login.login('demo@schmostore.com', 'rebeldev');
+    await login.login('demo@schmostore.com');
     await login.waitForLoginSuccess();
 
     products = new AdminProductsPage(page);
@@ -176,7 +176,7 @@ test.describe('Admin catalogue', () => {
     /* And it is in the catalogue. */
     await products.goto();
     await products.search(sku);
-    expect(await products.rowCountValue()).toBe(1);
+    await expect.poll(() => products.rowCountValue()).toBe(1);
 
     /* Clean up through the UI, which also exercises the delete path. */
     await products.openRowMenu(0);
@@ -269,9 +269,8 @@ test.describe('Admin catalogue', () => {
      * removing an image takes its URL off every product that used it, so the suite cannot leave a
      * demo product pointing at a URL that now 404s.
      */
-    const token = await page.evaluate(() => window.localStorage.getItem('admin_token'));
     const deleted = await page.request.delete(`/api/admin/media/${src.split('/').pop()}`, {
-      headers: { Authorization: `Bearer ${token}` }
+      headers: { Origin: 'http://localhost:3000' }
     });
     expect(deleted.status()).toBe(200);
     expect((await deleted.json()).detached_from_products).toBe(1);

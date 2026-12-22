@@ -4,7 +4,7 @@
  * Two things are under test and they are not the same thing:
  *
  * 1. **The link.** `users.is_admin` reaches the merchant shell through
- *    `/api/admin/auth/verify` (a fresh database read on every verify, never the JWT) and
+ *    `/api/admin/auth/verify` (a fresh database read on every verify, never the session) and
  *    `AdminContext`, and `AdminNav` draws an "Admin" item in the sidebar footer when it is set.
  * 2. **The refusal.** Not drawing the link is *not* access control. `/platform` and every
  *    `/api/platform/*` route re-check `users.is_admin` server-side, so a merchant who types the
@@ -13,18 +13,18 @@
  *    spec invented, because the `/platform` page is owned elsewhere and its wording is not a
  *    contract.
  *
- * Sign-in is done inline rather than through `../fixtures/admin-auth`: that fixture exists to hand
- * a spec one already-signed-in demo merchant, and this spec needs two different users in the same
- * run. The flow it performs is the same one — the real login form, not an injected token.
+ * Operators need a second factor every twelve hours; `mfa: true` starts with that done, and the last
+ * test covers what happens without it.
  */
 
 import { test, expect, type Page } from '@playwright/test';
+import { OTHER_MERCHANT, signIn } from '../fixtures/sign-in';
 
-/** The seeded merchant that `scripts/grant-admin.js` has flagged as a platform operator. */
-const PLATFORM_ADMIN = { email: 'demo@schmostore.com', password: 'rebeldev' };
+/** Created by `npm run dev-local`, on a local database only. Owns no store. */
+const OPERATOR = 'operator@rebelshops.test';
 
 /** A seeded merchant who owns a store and is *not* a platform operator. */
-const MERCHANT = { email: 'store.owner@example.com', password: 'rebeldev' };
+const MERCHANT = OTHER_MERCHANT;
 
 /**
  * Seeded store names belonging to tenants other than {@link MERCHANT}'s own (Fernwood Goods).
@@ -46,20 +46,15 @@ const REFUSAL_PATTERN =
   /403|forbidden|not authori|unauthori|access denied|no access|permission|admin only|sign in|not a platform operator|operator access/i;
 
 /**
- * Sign in through the real login form and wait for the merchant shell to render.
+ * Sign in and wait for the merchant shell to render.
  *
  * @param page - The Playwright page to drive.
- * @param credentials - Email and password of a seeded user who owns a store.
+ * @param email - A seeded user who owns a store.
  * @returns Resolves once `/admin` has rendered its dashboard heading.
  */
-async function signIn(page: Page, credentials: { email: string; password: string }): Promise<void> {
-  await page.goto('/login');
-  await page.waitForSelector('input[type="email"]', { timeout: 15000 });
-  await page.fill('input[type="email"]', credentials.email);
-  await page.fill('input[type="password"]', credentials.password);
-  await page.click('button[type="submit"]');
-
-  await page.waitForURL(/\/admin(\?.*)?$/, { timeout: 20000 });
+async function openAdmin(page: Page, email: string): Promise<void> {
+  await signIn(page, email);
+  await page.goto('/admin');
   await page.waitForSelector('h1:has-text("Dashboard")', { timeout: 20000 });
 }
 
@@ -71,7 +66,9 @@ test.describe('Platform admin door', () => {
   test('a platform admin sees the Admin item in the sidebar footer and it opens /platform', async ({
     page,
   }) => {
-    await signIn(page, PLATFORM_ADMIN);
+    await signIn(page, OPERATOR, { mfa: true });
+    // The operator has no store, and /admin/security is the one admin page that does without.
+    await page.goto('/admin/security');
 
     const adminLink = page.getByRole('link', { name: 'Admin', exact: true });
     await expect(adminLink).toBeVisible({ timeout: 20000 });
@@ -89,7 +86,7 @@ test.describe('Platform admin door', () => {
   });
 
   test('a merchant who is not a platform admin is not shown the Admin item', async ({ page }) => {
-    await signIn(page, MERCHANT);
+    await openAdmin(page, MERCHANT);
 
     // Sign out proves the footer itself rendered, so the absence below is the item missing rather
     // than the nav never having drawn.
@@ -99,7 +96,7 @@ test.describe('Platform admin door', () => {
   });
 
   test('a merchant who is not a platform admin is refused at /platform', async ({ page }) => {
-    await signIn(page, MERCHANT);
+    await openAdmin(page, MERCHANT);
 
     const response = await page.goto('/platform');
     const status = response?.status() ?? 0;
@@ -138,5 +135,15 @@ test.describe('Platform admin door', () => {
       status >= 400 || !stayedOnPlatform || refusedInPage,
       `/platform served a non-admin merchant a ${status} at ${page.url()} with no refusal in the page`,
     ).toBeTruthy();
+  });
+
+  test('an operator without a second factor gets no console and no data', async ({ page }) => {
+    await signIn(page, OPERATOR);
+    await page.goto('/platform');
+    await expect(page.getByRole('heading', { name: 'Two-step verification required' })).toBeVisible({ timeout: 20000 });
+
+    const response = await page.request.get('/api/platform/customers');
+    expect(response.status()).toBe(403);
+    expect((await response.json()).data).toBeUndefined();
   });
 });

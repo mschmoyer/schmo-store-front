@@ -27,7 +27,6 @@ import {
   IconPlus,
   IconTrash,
 } from '@tabler/icons-react';
-import { useAdmin } from '@/contexts/AdminContext';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StatCard, StatGrid } from '@/components/admin/StatCard';
 import { StatGridSkeleton, TableSkeleton } from '@/components/admin/AdminSkeletons';
@@ -162,7 +161,6 @@ function isLive(coupon: Coupon): boolean {
  * @returns The coupons route.
  */
 export default function CouponsPage(): React.ReactElement {
-  const { session } = useAdmin();
 
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [stats, setStats] = useState<CouponStats>(EMPTY_STATS);
@@ -177,19 +175,12 @@ export default function CouponsPage(): React.ReactElement {
   const [editing, setEditing] = useState<Coupon | null>(null);
   const [form, setForm] = useState<CouponForm>(BLANK_FORM);
 
-  const authHeaders = useMemo(
-    () => (session?.sessionToken ? { Authorization: `Bearer ${session.sessionToken}` } : undefined),
-    [session?.sessionToken]
-  );
-
   const fetchCoupons = useCallback(async () => {
-    if (!authHeaders) return;
-
     setLoading(true);
     setError(null);
 
     try {
-      const response = await fetch('/api/admin/coupons', { headers: authHeaders });
+      const response = await fetch('/api/admin/coupons');
       const result = await response.json().catch(() => null);
 
       if (!response.ok || !result?.success) {
@@ -208,17 +199,15 @@ export default function CouponsPage(): React.ReactElement {
     } finally {
       setLoading(false);
     }
-  }, [authHeaders]);
+  }, []);
 
   /* Targeting options. A failure here is not fatal — the editor falls back to
      whole-order coupons rather than blocking the page. */
   const fetchTargets = useCallback(async () => {
-    if (!authHeaders) return;
-
     try {
       const [productsRes, categoriesRes] = await Promise.all([
-        fetch('/api/admin/products?limit=200', { headers: authHeaders }),
-        fetch('/api/admin/categories', { headers: authHeaders }),
+        fetch('/api/admin/products?limit=200'),
+        fetch('/api/admin/categories'),
       ]);
 
       if (productsRes.ok) {
@@ -244,7 +233,7 @@ export default function CouponsPage(): React.ReactElement {
     } catch (err) {
       console.error('Error fetching coupon targeting options:', err);
     }
-  }, [authHeaders]);
+  }, []);
 
   useEffect(() => {
     void fetchCoupons();
@@ -281,8 +270,6 @@ export default function CouponsPage(): React.ReactElement {
   };
 
   const save = async () => {
-    if (!authHeaders) return;
-
     if (!form.code.trim()) {
       notifications.show({ title: 'Code required', message: 'Give the coupon a code shoppers can type.', color: 'red' });
       return;
@@ -316,7 +303,7 @@ export default function CouponsPage(): React.ReactElement {
         editing ? `/api/admin/coupons/${editing.id}` : '/api/admin/coupons',
         {
           method: editing ? 'PUT' : 'POST',
-          headers: { ...authHeaders, 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         }
       );
@@ -350,13 +337,11 @@ export default function CouponsPage(): React.ReactElement {
   };
 
   const remove = async (coupon: Coupon) => {
-    if (!authHeaders) return;
     if (!window.confirm(`Delete ${coupon.code}? Shoppers using it will be turned away.`)) return;
 
     try {
       const response = await fetch(`/api/admin/coupons/${coupon.id}`, {
         method: 'DELETE',
-        headers: authHeaders,
       });
       const result = await response.json().catch(() => null);
 

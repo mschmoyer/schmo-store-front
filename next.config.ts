@@ -26,9 +26,11 @@ const IS_PRODUCTION_DEPLOYMENT = process.env.VERCEL_ENV === "production";
  *     and flight chunks without a nonce in the current setup.
  *   - Stripe's `js.stripe.com` (Elements) and `api.stripe.com` (network).
  *
- * Shipped as Report-Only by default. A CSP that blocks a payment iframe is a
- * worse outcome than no CSP, so enforcement is opt-in: set `CSP_ENFORCE=true`
- * once the browser console is clean of violation reports.
+ * `'unsafe-inline'` scripts mean this does not stop injected inline script. What it does stop is a
+ * page loading code from, posting forms to, sending data to, or being framed by, anywhere else.
+ *
+ * Enforced everywhere. `CSP_REPORT_ONLY=true` is the escape hatch if a deployment turns out to need
+ * a host that is missing here.
  */
 function buildContentSecurityPolicy(): string {
   const scriptSrc = [
@@ -45,8 +47,7 @@ function buildContentSecurityPolicy(): string {
     "base-uri 'self'",
     "object-src 'none'",
     // 'self', not 'none': the customizer frames /store/* from this origin.
-    // With 'none' this becomes a latent kill switch that takes the preview
-    // down the moment CSP_ENFORCE=true, long after anyone remembers why.
+    // With 'none' its preview pane goes blank. `frame-src` needs it for the same reason.
     "frame-ancestors 'self'",
     "form-action 'self'",
     `script-src ${scriptSrc}`,
@@ -60,9 +61,9 @@ function buildContentSecurityPolicy(): string {
       "https://*.vercel-insights.com",
       "https://va.vercel-scripts.com",
     ].join(" "),
-    "frame-src https://js.stripe.com https://hooks.stripe.com",
+    "frame-src 'self' https://js.stripe.com https://hooks.stripe.com",
     "worker-src 'self' blob:",
-    "upgrade-insecure-requests",
+    ...(process.env.VERCEL ? ["upgrade-insecure-requests"] : []),
   ].join("; ");
 }
 
@@ -165,9 +166,9 @@ const nextConfig: NextConfig = {
    */
   async headers() {
     const cspHeaderName =
-      process.env.CSP_ENFORCE === "true"
-        ? "Content-Security-Policy"
-        : "Content-Security-Policy-Report-Only";
+      process.env.CSP_REPORT_ONLY === "true"
+        ? "Content-Security-Policy-Report-Only"
+        : "Content-Security-Policy";
 
     return [
       {
@@ -189,6 +190,7 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: cspHeaderName, value: buildContentSecurityPolicy() },
         ],
       },
       {

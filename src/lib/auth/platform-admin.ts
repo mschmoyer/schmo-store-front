@@ -7,10 +7,8 @@
  * tenant, so the guard that opens it is the only thing standing between an ordinary merchant and
  * the whole tenancy. Three rules follow from that, and each one is load-bearing:
  *
- * **1. The flag is read from the database on every request, never from the JWT.** Putting
- * `isAdmin` in the signed token would be faster and would also mean a revoked operator keeps
- * platform access until their seven-day session expires. A session says *who* you are; the
- * database says what you may do, and it says it now rather than at sign-in.
+ * **1. The flag is read from the database on every request.** The session lookup joins `users`, so
+ * revoking an operator takes effect on their next request.
  *
  * **2. A non-admin gets 403, an anonymous caller gets 401.** They are different facts and a
  * merchant who bookmarks `/platform` deserves the honest one. Neither response says whether the
@@ -24,7 +22,8 @@
 
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
-import { getSessionFromRequest, getSessionFromCookies } from '@/lib/auth/session';
+import { getSessionFromRequest } from '@/lib/auth/session';
+import { PLATFORM_MFA_WINDOW_MS, checkStepUp, mfaDenied, type MfaDenialCode } from '@/lib/auth/mfa/policy';
 
 /** A signed-in user who carries `users.is_admin = true`. */
 export interface PlatformAdmin {
@@ -36,8 +35,8 @@ export interface PlatformAdmin {
   storeId?: string;
 }
 
-/** Why a platform request was refused. `unauthenticated` is a 401; `forbidden` is a 403. */
-export type PlatformAdminDenial = 'unauthenticated' | 'forbidden';
+/** Why a platform request was refused. `unauthenticated` is a 401; everything else is a 403. */
+export type PlatformAdminDenial = 'unauthenticated' | 'forbidden' | MfaDenialCode;
 
 /** Thrown by {@link requirePlatformAdmin}. Carries the status the route should return. */
 export class PlatformAdminError extends Error {
@@ -53,41 +52,6 @@ export class PlatformAdminError extends Error {
 }
 
 /**
- * Resolve the caller's session from either transport the app uses.
- *
- * The merchant admin sends a `Bearer` token from `localStorage`; server-rendered navigation and
- * anything hit directly from the browser sends the `session` cookie. A route that checked only one
- * of them would work in exactly half the app, which has already happened here more than once.
- *
- * @param request - The incoming request.
- * @returns The session, or `null` if neither transport carried a valid one.
- */
-async function resolveSession(request: Request) {
-  const fromHeader = await getSessionFromRequest(request);
-  if (fromHeader) return fromHeader;
-
-  const cookieHeader = request.headers.get('cookie');
-  if (!cookieHeader) return null;
-  return getSessionFromCookies(cookieHeader);
-}
-
-/**
- * Whether a user id currently carries the platform admin flag.
- *
- * @param userId - The user to check.
- * @returns `true` only for an active user with `is_admin = true`. A deactivated operator is not an
- *          operator: `is_active` is checked here so revoking a person's account revokes the console
- *          with it, rather than leaving a second switch someone has to remember to flip.
- */
-export async function isPlatformAdmin(userId: string): Promise<boolean> {
-  const result = await db.query<{ is_admin: boolean }>(
-    'SELECT is_admin FROM users WHERE id = $1 AND is_active = TRUE',
-    [userId]
-  );
-  return result.rows[0]?.is_admin === true;
-}
-
-/**
  * The guard. Resolves the caller and confirms they are a platform operator.
  *
  * @param request - The incoming request.
@@ -96,12 +60,13 @@ export async function isPlatformAdmin(userId: string): Promise<boolean> {
  *         there is one but it does not carry the admin flag.
  */
 export async function requirePlatformAdmin(request: Request): Promise<PlatformAdmin> {
-  const session = await resolveSession(request);
+  const session = await getSessionFromRequest(request);
   if (!session) throw new PlatformAdminError('unauthenticated');
+  if (!session.isAdmin) throw new PlatformAdminError('forbidden');
 
-  if (!(await isPlatformAdmin(session.userId))) {
-    throw new PlatformAdminError('forbidden');
-  }
+  // One operator account reads every merchant's data, so it never rests on a cookie alone.
+  const denial = await checkStepUp(session, PLATFORM_MFA_WINDOW_MS);
+  if (denial) throw new PlatformAdminError(denial);
 
   return {
     userId: session.userId,
@@ -124,6 +89,7 @@ export async function requirePlatformAdmin(request: Request): Promise<PlatformAd
  */
 export function platformErrorResponse(error: unknown, context: string): NextResponse {
   if (error instanceof PlatformAdminError) {
+    if (error.reason !== 'unauthenticated' && error.reason !== 'forbidden') return mfaDenied(error.reason);
     return NextResponse.json({ success: false, error: error.message }, { status: error.status });
   }
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth/session';
+import { shipStationBaseUrl } from '@/lib/shipstation/baseUrl';
 import { z } from 'zod';
 
 const TestIntegrationSchema = z.object({
@@ -62,27 +63,16 @@ export async function POST(request: NextRequest) {
 
 async function testShipStationConnection(apiKey: string) {
   try {
-    // Log API key details for debugging (mask most of the key for security)
-    const maskedKey = apiKey.length > 8 ? 
-      apiKey.substring(0, 4) + '...' + apiKey.substring(apiKey.length - 4) : 
-      '****';
-    console.log(`Testing ShipStation with API key: ${maskedKey} (length: ${apiKey.length})`);
-    
     // Validate API key format
     if (!apiKey || apiKey.length < 20) {
       return {
         success: false,
-        error: 'Invalid API key format. ShipStation API keys should be longer.',
-        data: {
-          apiKeyLength: apiKey.length,
-          expectedMinLength: 20
-        }
+        error: 'Invalid API key format. ShipStation API keys should be longer.'
       };
     }
     
     // Test ShipStation v2 API with warehouses endpoint
-    console.log('Testing ShipStation API with /v2/warehouses endpoint...');
-    const warehousesResponse = await fetch('https://api.shipstation.com/v2/warehouses', {
+    const warehousesResponse = await fetch(`${shipStationBaseUrl()}/v2/warehouses`, {
       method: 'GET',
       headers: {
         'api-key': apiKey,
@@ -90,17 +80,14 @@ async function testShipStationConnection(apiKey: string) {
       }
     });
     
-    console.log(`ShipStation warehouses API response: ${warehousesResponse.status} ${warehousesResponse.statusText}`);
     
     if (warehousesResponse.ok) {
       const warehousesData = await warehousesResponse.json();
-      console.log('ShipStation warehouses API success:', warehousesData);
       return {
         success: true,
         data: {
           message: 'ShipStation connection successful',
           details: 'API key verified and working',
-          apiKeyUsed: maskedKey,
           endpointTested: 'https://api.shipstation.com/v2/warehouses',
           warehousesFound: warehousesData.warehouses?.length || 0,
           note: 'Connected successfully to ShipStation API v2'
@@ -112,7 +99,6 @@ async function testShipStationConnection(apiKey: string) {
     let errorData;
     try {
       errorData = await warehousesResponse.json();
-      console.log('ShipStation warehouses error response:', errorData);
       
       const billingError = errorData?.errors?.some((err: { message?: string }) => 
         err.message?.includes('billing') || err.message?.includes('upgrade') || err.message?.includes('plan')
@@ -124,7 +110,6 @@ async function testShipStationConnection(apiKey: string) {
           data: {
             message: 'ShipStation API key is valid',
             details: 'API key authenticated successfully but requires paid plan for full access',
-            apiKeyUsed: maskedKey,
             endpointTested: 'https://api.shipstation.com/v2/warehouses',
             note: 'Authentication successful - upgrade plan for full API access',
             planStatus: 'free/limited'
@@ -132,10 +117,8 @@ async function testShipStationConnection(apiKey: string) {
         };
       }
     } catch {
-      console.log('Could not parse ShipStation error response as JSON');
       try {
         const errorText = await warehousesResponse.text();
-        console.log('ShipStation error response text:', errorText);
         errorData = { rawError: errorText };
       } catch {
         errorData = {};
@@ -164,7 +147,6 @@ async function testShipStationConnection(apiKey: string) {
       data: {
         status: warehousesResponse.status,
         statusText: warehousesResponse.statusText,
-        apiKeyUsed: maskedKey,
         endpointTested: 'https://api.shipstation.com/v2/warehouses',
         errorDetails: errorData,
         suggestion: suggestion
