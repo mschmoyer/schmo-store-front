@@ -84,7 +84,7 @@ Flow B — storefront checkout ────────────────�
       → POST /api/checkout/quote     server-authoritative preview, creates nothing
       → POST /api/checkout/session   repriceCart → stock check → coupon → totals
             total > 0  → stripe.checkout.sessions.create (mode: 'payment')
-                         + on_behalf_of / transfer_data.destination when Connect is live
+                         + on_behalf_of / transfer_data.destination (always; refused without it)
                          + application_fee_amount
                          → checkout_sessions row (server-priced snapshot)
             total == 0 → no Stripe at all; order written here, synchronously
@@ -270,8 +270,9 @@ platform take is `application_fee_amount`, computed by `computeApplicationFeeCen
 `payment_accounts.application_fee_bps` (default from `STRIPE_APPLICATION_FEE_BPS`), clamped so the
 fee can never exceed the charge.
 
-When a store has no connected account with charges enabled — the normal state in local development —
-the charge falls back to platform-direct and **the response says so**. Do not make this silent.
+When a store has no connected account with charges enabled, a paid checkout is **refused**
+(`PAYMENTS_NOT_CONNECTED`, from `billing/payment-readiness.ts`). Never reintroduce a platform-direct
+fallback: it charged shoppers into RebelShops' own account.
 
 ## Free ($0) orders
 

@@ -16,6 +16,7 @@ import { repriceCart } from '@/lib/billing/cart';
 import { SHIPPING_OPTIONS } from '@/lib/billing/cart-pricing';
 import { formatMoney } from '@/lib/billing/money';
 import { getPaymentAccountForStore } from '@/lib/billing/payment-accounts';
+import { resolvePaymentReadiness } from '@/lib/billing/payment-readiness';
 import type { ClientCartItem } from '@/lib/billing/types';
 import { isStripeConfigured } from '@/lib/stripe/client';
 
@@ -84,8 +85,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       currency: store.currency,
     });
 
-    const paymentAccount = await getPaymentAccountForStore(store.id);
-    const stripeConfigured = isStripeConfigured();
+    const payments = resolvePaymentReadiness(
+      isStripeConfigured(),
+      await getPaymentAccountForStore(store.id)
+    );
 
     return NextResponse.json({
       success: true,
@@ -130,13 +133,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           price: formatMoney(option.priceCents, priced.currency),
         })),
         payments: {
-          enabled: stripeConfigured,
+          enabled: payments.ready,
           // A zero total needs no card, so the storefront must not gate the order on a payment
           // account the store has not connected. `POST /api/checkout/session` applies the same
           // rule server-side; this only stops the button from being disabled for no reason.
           required: priced.totals.totalCents > 0,
-          settlement: paymentAccount?.chargesEnabled ? 'connected_account' : 'platform_direct',
-          connected: Boolean(paymentAccount?.chargesEnabled),
         },
       },
     });

@@ -195,10 +195,9 @@ payment_intent_data: {
 }
 ```
 
-When a store has **no** connected account with `charges_enabled` — the normal state in local
-development — the charge falls back to **platform-direct** and the response reports
-`settlement: "platform_direct"`. Nothing silently changes who gets the money: the state is visible in
-the API response and on the admin billing screen.
+When a store has **no** connected account with `charges_enabled`, a paid checkout is refused with
+`PAYMENTS_NOT_CONNECTED` and the storefront disables its pay button. It used to fall back to charging
+RebelShops' own account, which left the platform holding the merchant's money.
 
 | Route | Purpose |
 |---|---|
