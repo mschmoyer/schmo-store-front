@@ -318,6 +318,10 @@ route and the CLI.
 
 ## 7. Preview deployments and preview databases
 
+> **Previews are switched off** by `"**": false` under `git.deploymentEnabled` in `vercel.json`.
+> Preview shared production's database, so opening a pull request migrated production. Delete that
+> line only once Preview's database variables point at their own Neon branch, as below.
+
 Every pull request gets a Vercel preview. Point previews at a **Neon branch**
 rather than production data.
 
