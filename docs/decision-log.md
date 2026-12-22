@@ -2,6 +2,29 @@
 
 ## 2026-12-22
 
+### Unconnected stores, preview deployments, admin chrome
+
+- [x] A paid checkout is refused unless the store's own Stripe account can take the charge. It used to
+      fall back to RebelShops' account
+- [x] Preview deployments are off (`vercel.json`) because they shared production's database
+- [ ] Give Preview its own Neon branch, then delete the `"**": false` line
+- [x] Admin top bar and sidebar are dark (`data-chrome="dark"`), reversing the earlier white chrome at
+      the owner's request, so the frame scans apart from the work area
+- [x] Google sign-in went live; Clerk dropped, and its draft pull request closed
+
+### Privacy and terms pages, as a draft
+
+Google will not publish the OAuth consent screen without them, and `/privacy` was a 404.
+
+- [x] `/privacy` and `/terms`, linked from the footer of every marketing page - 2026-12-22
+- [x] `npm run typecheck`, which Vercel's check of that name had skipped with `script_not_found`.
+      It was not what blocked the deploys: the leftover Clerk integration's DNS check was
+- [ ] Owner: fill in every value in `src/components/marketing/data/legal.ts`, with legal review
+- [ ] Work through the gaps in `docs/privacy-data-map.md`
+
+**Prose states only what the code does; decisions are bracketed prompts.** The pages show a draft
+banner, and are missing from production along with their links, until the last prompt is answered.
+
 ### Google-only sign-in, second factors, and closing what the audit found
 
 **Problem**: an audit found that `POST /api/orders` let anyone create a completed, "paid" order;

@@ -1,5 +1,6 @@
 import * as React from 'react';
 import Link from 'next/link';
+import { showLegalPages } from '../data/legal';
 import { ROUTES, storeUrl } from '../data/routes';
 import { Wordmark } from './Wordmark';
 import styles from './SiteFooter.module.css';
@@ -81,6 +82,17 @@ export function SiteFooter(): React.JSX.Element {
 
       <div className={styles.baseline}>
         <p className={styles.copyright}>© 2026 RebelShops</p>
+        {/* Google's app review looks for a privacy link on the home page itself. */}
+        {showLegalPages() ? (
+          <nav className={styles.legal} aria-label="Legal">
+            <Link href={ROUTES.privacy} className={styles.link}>
+              Privacy
+            </Link>
+            <Link href={ROUTES.terms} className={styles.link}>
+              Terms
+            </Link>
+          </nav>
+        ) : null}
         <p className={styles.disclaimer}>
           ShipStation, Shopify and Stripe are trademarks of their respective owners. RebelShops is
           not affiliated with any of them.

@@ -1,5 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { db } from '@/lib/database/connection';
+import { isLegalDraft } from '@/components/marketing/data/legal';
+import { ROUTES } from '@/components/marketing/data/routes';
 import { SITE_URL } from '@/lib/seo/siteUrl';
 
 /**
@@ -28,7 +30,15 @@ export const revalidate = 3600;
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const marketing: MetadataRoute.Sitemap = [
     { url: SITE_URL, changeFrequency: 'weekly', priority: 1 },
-    { url: `${SITE_URL}/pricing`, changeFrequency: 'monthly', priority: 0.8 }
+    { url: `${SITE_URL}/pricing`, changeFrequency: 'monthly', priority: 0.8 },
+    // A draft asks not to be indexed, so listing it here would contradict the page.
+    ...(isLegalDraft()
+      ? []
+      : [ROUTES.privacy, ROUTES.terms].map((path) => ({
+          url: `${SITE_URL}${path}`,
+          changeFrequency: 'yearly' as const,
+          priority: 0.3
+        })))
   ];
 
   try {

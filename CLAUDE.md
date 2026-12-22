@@ -50,6 +50,7 @@ Other reference docs:
 | `docs/design-system.md` | UI primitives and tokens |
 | `docs/storefront-theme-spec.md` | Theme engine and presets |
 | `docs/brand.md`, `docs/marketing-copy.md` | Voice and approved copy |
+| `docs/privacy-data-map.md` | What `/privacy` claims and the code behind it. Update both when a data flow changes |
 | `docs/demo-data.md` | What `seed-demo.js` creates |
 | `docs/audits/` | Point-in-time critiques; the ShipStation audit is referenced by ID throughout that library |
 | `docs/shipstation-api-openapi.yaml` | The upstream V2 contract |
@@ -64,7 +65,7 @@ npm run dev:mock           # dev server + in-memory ShipStation; what Playwright
 npm run dev:log            # dev server, tee'd to dev.log
 npm run build              # production build
 npm run lint               # ESLint
-npx tsc --noEmit           # typecheck — `next build` does NOT enforce types (see below)
+npm run typecheck          # tsc --noEmit; Vercel's deployment check runs it by this name — `next build` does NOT enforce types (see below)
 
 npm run test               # Jest unit tests
 npm run test:watch

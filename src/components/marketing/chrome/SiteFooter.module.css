@@ -90,6 +90,11 @@
   color: #85898f;
 }
 
+.legal {
+  display: flex;
+  gap: 20px;
+}
+
 .disclaimer {
   max-width: 62ch;
 }

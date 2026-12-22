@@ -28,6 +28,8 @@ const ROUTES = [
   { path: '/features', heading: /.+/ },
   { path: '/how-it-works', heading: /.+/ },
   { path: '/demo-stores', heading: /.+/ },
+  { path: '/privacy', heading: /Privacy policy/i },
+  { path: '/terms', heading: /Terms of service/i },
 ];
 
 const MOBILE = { width: 390, height: 844 };
