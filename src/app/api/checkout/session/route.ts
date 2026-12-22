@@ -9,10 +9,9 @@
  * `inventory` ledger (falling back to `products.stock_quantity`), and the amount Stripe will charge
  * is asserted to equal the server total before the session is created.
  *
- * Connect: when the store has a connected account with charges enabled, the PaymentIntent is
- * created with `on_behalf_of` and `transfer_data.destination` so funds settle to the merchant. When
- * it does not - which is the normal state in local development - the charge falls back to
- * platform-direct and the response says so.
+ * Connect: the PaymentIntent is created with `on_behalf_of` and `transfer_data.destination` so funds
+ * settle to the merchant. A store without a connected account that can take charges is refused; it
+ * must never fall back to charging RebelShops' own account.
  *
  * Free orders: when the server-priced total comes out at zero - a $0 product, or a coupon that
  * covers the cart with free shipping - there is nothing to charge, so Stripe is not involved at
@@ -35,6 +34,7 @@ import {
 } from '@/lib/billing/cart-pricing';
 import { centsToDecimalString } from '@/lib/billing/money';
 import { createPaidOrder } from '@/lib/billing/orders';
+import { resolvePaymentReadiness } from '@/lib/billing/payment-readiness';
 import { scheduleStoreDrain } from '@/lib/services/afterResponse';
 import {
   computeApplicationFeeCents,
@@ -363,15 +363,19 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       });
     }
 
-    // ---- Everything below is a real charge, so Stripe has to be there. ----
-    if (!isStripeConfigured()) {
+    // ---- Everything below is a real charge, so there has to be a merchant account to settle to. ----
+    const payments = resolvePaymentReadiness(
+      isStripeConfigured(),
+      await getPaymentAccountForStore(store.id)
+    );
+    if (!payments.ready) {
       return NextResponse.json(
         {
           success: false,
           error: 'This store cannot accept payments yet',
-          code: 'STRIPE_NOT_CONFIGURED',
+          code: payments.code,
           message:
-            'Payments are not configured for this storefront. The store owner needs to connect Stripe.',
+            'This store has not finished setting up payments, so nothing was charged. Contact the store directly.',
         },
         { status: 503 }
       );
@@ -394,11 +398,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     assertStripeAmountMatches(lineItems, priced.totals);
 
     // ---- Connect routing ----
-    const paymentAccount = await getPaymentAccountForStore(store.id);
-    const useConnect = Boolean(paymentAccount?.chargesEnabled);
-    const applicationFeeCents = useConnect
-      ? computeApplicationFeeCents(priced.totals.totalCents, paymentAccount!.applicationFeeBps)
-      : 0;
+    const { account } = payments;
+    const applicationFeeCents = computeApplicationFeeCents(
+      priced.totals.totalCents,
+      account.applicationFeeBps
+    );
 
     const paymentIntentData: Stripe.Checkout.SessionCreateParams.PaymentIntentData = {
       description: `${store.store_name} order`,
@@ -407,15 +411,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         store_id: store.id,
         store_slug: store.store_slug,
       },
+      on_behalf_of: account.stripeAccountId,
+      transfer_data: { destination: account.stripeAccountId },
+      ...(applicationFeeCents > 0 ? { application_fee_amount: applicationFeeCents } : {}),
     };
-
-    if (useConnect && paymentAccount) {
-      paymentIntentData.on_behalf_of = paymentAccount.stripeAccountId;
-      paymentIntentData.transfer_data = { destination: paymentAccount.stripeAccountId };
-      if (applicationFeeCents > 0) {
-        paymentIntentData.application_fee_amount = applicationFeeCents;
-      }
-    }
 
     // A storefront coupon lives in our database, so it becomes a single-use Stripe coupon here.
     const discounts: Stripe.Checkout.SessionCreateParams.Discount[] = [];
@@ -459,7 +458,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       storeId: store.id,
       sessionId: session.id,
       paymentIntentId: typeof session.payment_intent === 'string' ? session.payment_intent : null,
-      connectedAccountId: useConnect && paymentAccount ? paymentAccount.stripeAccountId : null,
+      connectedAccountId: account.stripeAccountId,
       priced,
       customer,
       shippingAddress,
@@ -476,7 +475,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       data: {
         sessionId: session.id,
         url: session.url,
-        settlement: useConnect ? 'connected_account' : 'platform_direct',
+        settlement: 'connected_account',
         free: false,
         totals: totalsPayload(priced.totals),
         coupon: priced.coupon

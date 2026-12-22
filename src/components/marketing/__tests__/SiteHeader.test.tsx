@@ -126,9 +126,16 @@ describe('SiteFooter', () => {
   it('never links to a page that has not been built', () => {
     const { container } = render(<SiteFooter />);
     const hrefs = Array.from(container.querySelectorAll('a')).map((a) => a.getAttribute('href')!);
-    for (const dead of ['/about', '/contact', '/changelog', '/status', '/terms']) {
+    for (const dead of ['/about', '/contact', '/changelog', '/status']) {
       expect(hrefs).not.toContain(dead);
     }
+  });
+
+  it('links to the privacy policy and terms from every marketing page', () => {
+    render(<SiteFooter />);
+    const legal = screen.getByRole('navigation', { name: 'Legal' });
+    expect(within(legal).getByText('Privacy')).toHaveAttribute('href', '/privacy');
+    expect(within(legal).getByText('Terms')).toHaveAttribute('href', '/terms');
   });
 
   it('carries the copyright line in the approved form', () => {

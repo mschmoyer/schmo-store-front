@@ -89,7 +89,7 @@ interface Quote {
   couponRejected: boolean;
   shippingMethod: string;
   shippingOptions: QuotedShippingOption[];
-  payments: { enabled: boolean; required: boolean; settlement: string; connected: boolean };
+  payments: { enabled: boolean; required: boolean };
 }
 
 /** The contact and shipping form. */

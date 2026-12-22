@@ -127,6 +127,10 @@ one deliberate inversion at the decision point reads as emphasis. The footer use
 `#111214`. Adding a second dark section re-creates the banding this replaced — the rejected build
 had four grounds and eleven flips across twelve sections.
 
+The merchant admin's top bar and sidebar are also dark, so the frame scans apart from the white work
+area. They use `data-chrome="dark"` in `globals.css`, which rebinds the semantic tokens; components
+inside need no dark variants. The operator console stays light, so the two are never confused.
+
 ## 3. Typography
 
 Loaded via `next/font/google`, exposed as CSS variables on `<html>`.

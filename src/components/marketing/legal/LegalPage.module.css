@@ -1,0 +1,59 @@
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  font-size: var(--text-base);
+  line-height: 1.65;
+  color: var(--text-muted);
+}
+
+.body p,
+.body ul {
+  margin: 0;
+  max-width: 68ch;
+}
+
+.body ul {
+  padding-left: var(--space-5);
+  list-style: disc;
+}
+
+.body li + li {
+  margin-top: var(--space-2);
+}
+
+.body strong {
+  color: var(--text);
+}
+
+.body a {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--text-h3);
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.draft {
+  padding: var(--space-4);
+  border: 1px solid var(--warning-text);
+  border-radius: var(--radius-md);
+}
+
+/* Undecided wording has to be impossible to skim past when reviewing. */
+.prompt {
+  background: var(--warning-subtle);
+  color: var(--warning-text);
+  overflow-wrap: anywhere;
+}

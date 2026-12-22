@@ -102,7 +102,7 @@ function AdminLayoutContent({ children }: AdminLayoutContentProps) {
       }}
       padding={0}
     >
-      <AppShell.Header>
+      <AppShell.Header withBorder={false}>
         <AdminHeader
           user={user!}
           breadcrumbs={buildBreadcrumbs(pathname)}
@@ -111,7 +111,7 @@ function AdminLayoutContent({ children }: AdminLayoutContentProps) {
         />
       </AppShell.Header>
 
-      <AppShell.Navbar>
+      <AppShell.Navbar withBorder={false}>
         <AdminNav onNavClick={() => opened && toggle()} />
       </AppShell.Navbar>
 

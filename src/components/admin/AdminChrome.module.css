@@ -16,8 +16,8 @@
   gap: var(--space-4);
   height: 100%;
   padding-inline: var(--space-4);
-  /* White ground. The slab this replaced was a near-black gradient. */
   background: var(--surface);
+  border-bottom: 1px solid var(--border);
   color: var(--text-primary);
 }
 
@@ -101,6 +101,7 @@
 
 .headerUser {
   flex: none;
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -132,7 +133,7 @@
 }
 
 /*
- * The active state. §2: weight + a --surface-2 fill + an ink left rule. No hue.
+ * The active state. §2: weight + a --surface-2 fill + a --text left rule. No hue.
  * `:global` because Mantine owns the element's own class names.
  */
 .navItem:global(.mantine-NavLink-root) {
@@ -151,12 +152,22 @@
 .navItem:global(.mantine-NavLink-root)[data-active] {
   background-color: var(--surface-2);
   color: var(--text-primary);
-  border-left-color: var(--text);
+  /* The Mantine theme sets NavLink's border and colour inline, which beats this class. */
+  border-left-color: var(--text) !important;
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 
 .navItem:global(.mantine-NavLink-root)[data-active] :global(.mantine-NavLink-label) {
+  color: var(--text-primary);
   font-weight: 600;
+}
+
+.navItem:global(.mantine-NavLink-root):hover :global(.mantine-NavLink-label) {
+  color: var(--text-primary);
+}
+
+.navItem:global(.mantine-NavLink-root) :global(.mantine-NavLink-description) {
+  color: var(--text-quaternary);
 }
 
 .navItem:global(.mantine-NavLink-root):focus-visible {

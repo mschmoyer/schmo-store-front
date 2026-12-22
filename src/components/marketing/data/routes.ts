@@ -32,6 +32,8 @@ export const ROUTES = {
   signUp: '/create-store',
   signIn: '/login',
   storeIndex: '/store',
+  privacy: '/privacy',
+  terms: '/terms',
 } as const;
 
 /** The three seeded demo storefronts, in the order the site presents them. */
