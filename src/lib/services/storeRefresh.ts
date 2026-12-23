@@ -61,6 +61,9 @@ export const SYNC_MIN_INTERVAL_MINUTES = 60;
  */
 export const REFRESH_DRAIN_BATCH_SIZE = 10;
 
+/** Batches per drain, so a webhook's tracking sync and the email it leads to share one invocation. */
+export const REFRESH_DRAIN_PASSES = 5;
+
 /**
  * Wall-clock budget for a visit-driven drain.
  *
@@ -252,6 +255,9 @@ type SyncEligibilityRow = {
  * after the interval is handed back to `enqueueStoreSync`, which resumes it from its cursor and
  * de-duplicates the page job, so a stalled chain is restarted rather than duplicated.
  *
+ * `shipments` runs do not count: each webhook starts one, so a busy store would otherwise never be
+ * due and its catalogue would never refresh.
+ *
  * `sync_runs.started_at` is `TIMESTAMP` (no zone, written as `CURRENT_TIMESTAMP`), so it is compared
  * against `LOCALTIMESTAMP` — the same type, the same session clock.
  *
@@ -274,7 +280,7 @@ async function readSyncEligibility(
             AND api_key_encrypted <> ''
        ) AS has_integration,
        COALESCE(
-         (SELECT MAX(started_at) FROM sync_runs WHERE store_id = $1::uuid)
+         (SELECT MAX(started_at) FROM sync_runs WHERE store_id = $1::uuid AND operation <> 'shipments')
            < LOCALTIMESTAMP - make_interval(mins => $2::int),
          true
        ) AS sync_due`,
@@ -406,7 +412,8 @@ async function drainStep(
     const summary = await deps.processJobs({
       storeId,
       batchSize: REFRESH_DRAIN_BATCH_SIZE,
-      budgetMs: REFRESH_DRAIN_BUDGET_MS
+      budgetMs: REFRESH_DRAIN_BUDGET_MS,
+      maxPasses: REFRESH_DRAIN_PASSES
     });
     return { outcome: describeDrain(summary), summary };
   } catch (error) {

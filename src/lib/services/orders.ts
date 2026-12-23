@@ -56,6 +56,27 @@ export const ORDER_REVENUE_STATUSES: readonly OrderStatus[] = [
 export const AGEING_THRESHOLD_DAYS = 7;
 
 /**
+ * SQL: a paid order that should be in the merchant's ShipStation and is not. Expects `orders o`.
+ *
+ * Covers a failed push, an order placed before ShipStation was connected, and one stuck in the queue.
+ * Only stores with a live connection qualify: for the rest there is nowhere for the order to be.
+ */
+export const NOT_IN_SHIPSTATION_SQL = `(
+  o.status IN ('pending', 'processing')
+  AND o.payment_status IN ('paid', 'partially_refunded')
+  AND o.shipstation_shipment_id IS NULL
+  AND (o.fulfillment_sync_status IN ('failed', 'not_applicable')
+       OR o.created_at < LOCALTIMESTAMP - INTERVAL '15 minutes')
+  AND EXISTS (
+    SELECT 1 FROM store_integrations si
+     WHERE si.store_id = o.store_id
+       AND si.integration_type = 'shipstation'
+       AND si.is_active = true
+       AND si.api_key_encrypted <> ''
+  )
+)`;
+
+/**
  * The list projection. Age is computed in SQL rather than in the browser so
  * that "73 days" is the database's answer and not a timezone-dependent
  * subtraction done on a serialised date.
@@ -80,6 +101,7 @@ export const ORDER_LIST_SELECT = `
     o.carrier,
     o.created_at,
     o.shipped_at,
+    ${NOT_IN_SHIPSTATION_SQL} AS not_in_shipstation,
     (CURRENT_DATE - o.created_at::date) AS age_days,
     COALESCE(SUM(oi.quantity), 0)       AS item_count
   FROM orders o
@@ -107,6 +129,7 @@ export interface OrderListRow {
   carrier: string | null;
   created_at: Date | string;
   shipped_at: Date | string | null;
+  not_in_shipstation: boolean;
   age_days: string | number;
   item_count: string | number;
 }
@@ -133,6 +156,8 @@ export interface AdminOrderListItem {
   itemCount: number;
   /** Unshipped and past {@link AGEING_THRESHOLD_DAYS}. Drives the row warning. */
   isAgeing: boolean;
+  /** Paid and unshipped, but ShipStation does not have it. See {@link NOT_IN_SHIPSTATION_SQL}. */
+  notInShipStation: boolean;
 }
 
 /**
@@ -165,6 +190,7 @@ export function mapOrderListRow(row: OrderListRow): AdminOrderListItem {
     ageDays,
     itemCount: Number(row.item_count) || 0,
     isAgeing: unshipped && ageDays > AGEING_THRESHOLD_DAYS,
+    notInShipStation: row.not_in_shipstation === true,
   };
 }
 

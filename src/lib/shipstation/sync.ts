@@ -18,7 +18,9 @@
 
 import type { PoolClient } from 'pg';
 import { db } from '@/lib/database/connection';
+import { enqueueOrderEmail } from '@/lib/email/order-emails';
 import { shipStationFetch, type ShipStationFetchOptions } from './client';
+import { toStoredWeight, type ShipStationWeight } from './weight';
 
 /** Result of syncing a single page. */
 export interface PageSyncResult {
@@ -30,6 +32,38 @@ export interface PageSyncResult {
   updated: number;
   /** True when another page should be fetched. */
   hasMore: boolean;
+  /** Where the next page starts, for the collections that page by cursor. Pass it back. */
+  cursor?: string;
+}
+
+/** The paging part of a V2 list response. */
+interface ListLinks {
+  links?: { next?: { href?: string } | null };
+}
+
+/**
+ * Query string for one page of an inventory collection.
+ *
+ * These three page by cursor and ignore `page`, answering page 1 every time. Counting pages
+ * therefore re-read the first hundred rows forever and never saw the rest.
+ *
+ * @param cursor - From the previous page; absent for the first.
+ * @returns The query string.
+ */
+function cursorQuery(cursor: string | undefined): string {
+  return cursor ? `cursor=${encodeURIComponent(cursor)}` : `limit=${PAGE_SIZE}`;
+}
+
+/**
+ * Read the next page's cursor out of a response.
+ *
+ * @param body - A list response.
+ * @returns The paging half of a {@link PageSyncResult}.
+ */
+export function nextPage(body: ListLinks): { hasMore: boolean; cursor?: string } {
+  const href = body.links?.next?.href;
+  const cursor = href ? new URL(href, 'https://api.shipstation.com').searchParams.get('cursor') : null;
+  return cursor ? { hasMore: true, cursor } : { hasMore: false };
 }
 
 /** Sync operations the orchestrator knows how to chain. */
@@ -277,6 +311,7 @@ async function upsertWarehouse(
  * @param storeId - Store UUID.
  * @param page - 1-based page number.
  * @param network - Injected network primitives, for tests.
+ * @param cursor - From the previous page's result.
  * @returns Counts for this page.
  * @throws {Error} When ShipStation refuses the call after retries.
  */
@@ -284,10 +319,11 @@ export async function syncInventoryPage(
   apiKey: string,
   storeId: string,
   page: number,
-  network: SyncNetworkOptions = {}
+  network: SyncNetworkOptions = {},
+  cursor?: string
 ): Promise<PageSyncResult> {
-  const response = await shipStationFetch<{ inventory?: ShipStationInventoryLevel[] }>(
-    `/v2/inventory?page=${page}&page_size=${PAGE_SIZE}`,
+  const response = await shipStationFetch<ListLinks & { inventory?: ShipStationInventoryLevel[] }>(
+    `/v2/inventory?${cursorQuery(cursor)}`,
     { apiKey, operation: `list inventory page ${page}`, ...network }
   );
 
@@ -443,7 +479,7 @@ export async function syncInventoryPage(
     processed: levels.length,
     added: counts.added,
     updated: counts.updated,
-    hasMore: levels.length === PAGE_SIZE
+    ...nextPage(response.data)
   };
 }
 
@@ -454,6 +490,7 @@ export async function syncInventoryPage(
  * @param storeId - Store UUID.
  * @param page - 1-based page number.
  * @param network - Injected network primitives, for tests.
+ * @param cursor - From the previous page's result.
  * @returns Counts for this page.
  * @throws {Error} When ShipStation refuses the call after retries.
  */
@@ -461,11 +498,12 @@ export async function syncInventoryWarehousesPage(
   apiKey: string,
   storeId: string,
   page: number,
-  network: SyncNetworkOptions = {}
+  network: SyncNetworkOptions = {},
+  cursor?: string
 ): Promise<PageSyncResult> {
-  const response = await shipStationFetch<{
+  const response = await shipStationFetch<ListLinks & {
     inventory_warehouses?: ShipStationInventoryWarehouse[];
-  }>(`/v2/inventory_warehouses?page=${page}&page_size=${PAGE_SIZE}`, {
+  }>(`/v2/inventory_warehouses?${cursorQuery(cursor)}`, {
     apiKey,
     operation: `list inventory warehouses page ${page}`,
     ...network
@@ -507,7 +545,7 @@ export async function syncInventoryWarehousesPage(
     processed: rows.length,
     added: counts.added,
     updated: counts.updated,
-    hasMore: rows.length === PAGE_SIZE
+    ...nextPage(response.data)
   };
 }
 
@@ -518,6 +556,7 @@ export async function syncInventoryWarehousesPage(
  * @param storeId - Store UUID.
  * @param page - 1-based page number.
  * @param network - Injected network primitives, for tests.
+ * @param cursor - From the previous page's result.
  * @returns Counts for this page.
  * @throws {Error} When ShipStation refuses the call after retries.
  */
@@ -525,11 +564,12 @@ export async function syncInventoryLocationsPage(
   apiKey: string,
   storeId: string,
   page: number,
-  network: SyncNetworkOptions = {}
+  network: SyncNetworkOptions = {},
+  cursor?: string
 ): Promise<PageSyncResult> {
-  const response = await shipStationFetch<{
+  const response = await shipStationFetch<ListLinks & {
     inventory_locations?: ShipStationInventoryLocation[];
-  }>(`/v2/inventory_locations?page=${page}&page_size=${PAGE_SIZE}`, {
+  }>(`/v2/inventory_locations?${cursorQuery(cursor)}`, {
     apiKey,
     operation: `list inventory locations page ${page}`,
     ...network
@@ -572,7 +612,7 @@ export async function syncInventoryLocationsPage(
     processed: rows.length,
     added: counts.added,
     updated: counts.updated,
-    hasMore: rows.length === PAGE_SIZE
+    ...nextPage(response.data)
   };
 }
 
@@ -590,6 +630,7 @@ interface ShipStationProduct {
    */
   customs_value?: { amount?: number };
   thumbnail_url?: string;
+  weight?: ShipStationWeight | null;
   active?: boolean;
   product_category?: { name?: string };
   category?: string;
@@ -704,9 +745,10 @@ export async function syncProductsPage(
     const categoryCache = new Map<string, string>();
     let added = 0;
     let updated = 0;
+    let duplicates = 0;
 
     for (const product of products) {
-      const sku = product.sku ?? product.product_id;
+      const sku = product.sku?.trim() || product.product_id;
       const categoryId = await resolveCategoryId(
         client,
         storeId,
@@ -714,7 +756,33 @@ export async function syncProductsPage(
         categoryCache
       );
 
-      const slug = sku.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const weight = toStoredWeight(product.weight);
+      const baseSlug = sku.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+      // A product the merchant made here first has no ShipStation id. Link it by SKU, or the insert
+      // below collides with it and takes the whole page down.
+      await client.query(
+        `UPDATE products SET shipstation_product_id = $2
+          WHERE store_id = $1 AND sku = $3 AND shipstation_product_id IS NULL
+            AND NOT EXISTS (SELECT 1 FROM products WHERE store_id = $1 AND shipstation_product_id = $2)`,
+        [storeId, product.product_id, sku]
+      );
+
+      // ShipStation allows two products to share a SKU; a store here does not. The first one linked
+      // keeps it, and the other is reported rather than allowed to abort the page.
+      const clash = await client.query<{ sku_taken: boolean | null; slug_taken: boolean | null }>(
+        `SELECT bool_or(sku = $3) AS sku_taken, bool_or(slug = $4) AS slug_taken
+           FROM products
+          WHERE store_id = $1 AND (sku = $3 OR slug = $4)
+            AND shipstation_product_id IS DISTINCT FROM $2`,
+        [storeId, product.product_id, sku, baseSlug]
+      );
+      if (clash.rows[0]?.sku_taken) {
+        duplicates++;
+        continue;
+      }
+      // "A 1" and "A-1" are different SKUs that make the same slug.
+      const slug = clash.rows[0]?.slug_taken ? `${baseSlug}-${product.product_id}` : baseSlug;
 
       /*
        * FIELD OWNERSHIP.
@@ -735,15 +803,20 @@ export async function syncProductsPage(
        * The conflict target is `(store_id, shipstation_product_id)`. It used to be the bare
        * product id, which was globally unique, so two merchants whose ShipStation accounts emitted
        * the same id could not both import it — the second was skipped with no error and no count.
+       * The index is partial, so the target must repeat its predicate; without it Postgres refuses
+       * the statement and no product ever syncs.
        */
       const result = await client.query(
         `INSERT INTO products (
            id, store_id, shipstation_product_id, sku, name, slug, short_description,
-           base_price, featured_image_url, is_active, category_id, created_at, updated_at
+           base_price, featured_image_url, is_active, category_id, weight, weight_unit,
+           created_at, updated_at
          ) VALUES (
-           gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW()
+           gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+           $11::numeric, COALESCE($12::text, 'lb'), NOW(), NOW()
          )
-         ON CONFLICT (store_id, shipstation_product_id) DO UPDATE SET
+         ON CONFLICT (store_id, shipstation_product_id)
+           WHERE shipstation_product_id IS NOT NULL DO UPDATE SET
            sku = CASE WHEN 'sku' = ANY(products.field_locks)
                       THEN products.sku ELSE EXCLUDED.sku END,
            name = CASE WHEN 'name' = ANY(products.field_locks)
@@ -758,6 +831,10 @@ export async function syncProductsPage(
                                      ELSE EXCLUDED.featured_image_url END,
            category_id = CASE WHEN 'category_id' = ANY(products.field_locks)
                               THEN products.category_id ELSE EXCLUDED.category_id END,
+           weight = CASE WHEN 'weight' = ANY(products.field_locks) OR $11::numeric IS NULL
+                         THEN products.weight ELSE EXCLUDED.weight END,
+           weight_unit = CASE WHEN 'weight' = ANY(products.field_locks) OR $11::numeric IS NULL
+                              THEN products.weight_unit ELSE EXCLUDED.weight_unit END,
            updated_at = NOW()
          WHERE products.store_id = $1
          RETURNING (xmax <> 0) AS was_update`,
@@ -771,7 +848,9 @@ export async function syncProductsPage(
           product.price?.amount ?? product.customs_value?.amount ?? 0,
           product.thumbnail_url ?? null,
           product.active !== false,
-          categoryId
+          categoryId,
+          weight?.value ?? null,
+          weight?.unit ?? null
         ]
       );
 
@@ -788,6 +867,12 @@ export async function syncProductsPage(
       }
     }
 
+    if (duplicates > 0) {
+      console.warn(
+        `ShipStation products page ${page} for store ${storeId}: skipped ${duplicates} with a SKU another product already has`
+      );
+    }
+
     return { added, updated };
   });
 
@@ -799,6 +884,225 @@ export async function syncProductsPage(
   };
 }
 
+/** How far back a tracking sync looks. Bounded by when the parcel shipped, not when it was ordered. */
+const SHIPMENT_LOOKBACK_DAYS = 30;
+
+/** One label as returned by `GET /v2/labels`. */
+interface ShipStationLabel {
+  shipment_id?: string;
+  external_shipment_id?: string | null;
+  status?: string | null;
+  voided?: boolean | null;
+  is_return_label?: boolean | null;
+  tracking_number?: string | null;
+  tracking_url?: string | null;
+  carrier_code?: string | null;
+  service_code?: string | null;
+  ship_date?: string | null;
+  shipment_cost?: { amount?: number } | null;
+}
+
+/** One fulfilment as returned by `GET /v2/fulfillments`: an order marked shipped with no label. */
+interface ShipStationFulfillment {
+  shipment_id?: string;
+  voided?: boolean | null;
+  tracking_number?: string | null;
+  fulfillment_carrier_friendly_name?: string | null;
+  fulfillment_provider_code?: string | null;
+  ship_date?: string | null;
+}
+
+/** A parcel, whichever collection it came from. */
+interface Dispatch {
+  shipmentId: string | null;
+  orderNumber: string | null;
+  voided: boolean;
+  trackingNumber: string | null;
+  trackingUrl: string | null;
+  carrier: string | null;
+  serviceCode: string | null;
+  shipDate: string | null;
+  cost: number | null;
+}
+
+/**
+ * Pull tracking back from ShipStation onto our orders.
+ *
+ * **Tracking is not on the shipment.** `GET /v2/shipments` has no tracking field and its status goes
+ * `pending → label_purchased`, never `shipped`; the previous version waited for both and so could not
+ * mark a single order shipped. A bought label is in `/v2/labels`; an order marked shipped by hand or
+ * by a fulfilment provider is in `/v2/fulfillments`. One of our pages reads one page of each.
+ *
+ * Re-reading the window is safe: a parcel already recorded updates nothing, so the count returned is
+ * orders that really changed.
+ *
+ * @param apiKey - Merchant's V2 API key
+ * @param storeId - Store UUID; every write below is scoped to it
+ * @param page - 1-based page number
+ * @param network - Injectable network seam for tests
+ * @returns Page result for the orchestrator
+ */
+export async function syncShipmentsPage(
+  apiKey: string,
+  storeId: string,
+  page: number,
+  network: SyncNetworkOptions = {}
+): Promise<PageSyncResult> {
+  const since = encodeURIComponent(
+    new Date(Date.now() - SHIPMENT_LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString()
+  );
+  const paging = `page=${page}&page_size=${PAGE_SIZE}&sort_by=created_at&sort_dir=asc`;
+
+  const labelPage = await shipStationFetch<{ labels?: ShipStationLabel[] }>(
+    `/v2/labels?${paging}&created_at_start=${since}`,
+    { apiKey, operation: `list labels page ${page}`, ...network }
+  );
+  if (!labelPage.ok) throw new Error(labelPage.error);
+
+  // Written before the second call, so a failure there cannot hold these back.
+  const labels = labelPage.data.labels ?? [];
+  let updated = await recordDispatches(
+    storeId,
+    labels
+      .filter((label) => label.status !== 'error' && label.status !== 'processing' && !label.is_return_label)
+      .map((label) => ({
+        shipmentId: label.shipment_id ?? null,
+        orderNumber: label.external_shipment_id?.trim() || null,
+        voided: label.voided === true || label.status === 'voided',
+        trackingNumber: label.tracking_number ?? null,
+        trackingUrl: label.tracking_url ?? null,
+        carrier: label.carrier_code ?? null,
+        serviceCode: label.service_code ?? null,
+        shipDate: label.ship_date ?? null,
+        cost: label.shipment_cost?.amount ?? null
+      }))
+  );
+
+  // This collection spells its date filter differently, and silently ignores the other spelling.
+  const fulfillmentPage = await shipStationFetch<{ fulfillments?: ShipStationFulfillment[] }>(
+    `/v2/fulfillments?${paging}&create_date_start=${since}`,
+    { apiKey, operation: `list fulfillments page ${page}`, ...network }
+  );
+  if (!fulfillmentPage.ok) throw new Error(fulfillmentPage.error);
+
+  const fulfillments = fulfillmentPage.data.fulfillments ?? [];
+  updated += await recordDispatches(
+    storeId,
+    fulfillments
+      // A provider's fulfilment exists from the moment it is requested; only tracking means it left.
+      .filter((item) => item.tracking_number || item.fulfillment_provider_code === 'external')
+      .map((item) => ({
+        shipmentId: item.shipment_id ?? null,
+        orderNumber: null,
+        voided: item.voided === true,
+        trackingNumber: item.tracking_number ?? null,
+        trackingUrl: null,
+        carrier: item.fulfillment_carrier_friendly_name ?? null,
+        serviceCode: null,
+        shipDate: item.ship_date ?? null,
+        cost: null
+      }))
+  );
+
+  return {
+    processed: labels.length + fulfillments.length,
+    added: 0,
+    updated,
+    hasMore: labels.length === PAGE_SIZE || fulfillments.length === PAGE_SIZE
+  };
+}
+
+/**
+ * Write parcels onto the orders they belong to. Those belonging to the merchant's other sales
+ * channels match nothing.
+ *
+ * @param storeId - Store UUID.
+ * @param dispatches - Parcels, oldest first.
+ * @returns How many orders changed.
+ */
+async function recordDispatches(storeId: string, dispatches: readonly Dispatch[]): Promise<number> {
+  if (dispatches.length === 0) return 0;
+
+  const announce: Array<{ id: string; tracking_number: string | null }> = [];
+  const total = await db.transaction(async (client) => {
+    let updated = 0;
+
+    // Voids first, so a reprinted label on the same page wins.
+    for (const parcel of dispatches.filter((item) => item.voided && item.trackingNumber)) {
+      const result = await client.query(
+        `UPDATE orders
+            SET tracking_number = NULL, tracking_url = NULL, shipped_at = NULL,
+                status = 'processing', fulfillment_status = 'unfulfilled',
+                updated_at = CURRENT_TIMESTAMP
+          WHERE store_id = $1
+            AND (shipstation_shipment_id = $2 OR order_number = $3)
+            AND tracking_number = $4
+            AND status = 'shipped'`,
+        [storeId, parcel.shipmentId, parcel.orderNumber, parcel.trackingNumber]
+      );
+      updated += result.rowCount ?? 0;
+    }
+
+    // An order sent in several parcels keeps its newest. Writing each in turn would change it, and
+    // count it as updated, on every sync.
+    const newest = new Map<string, Dispatch>();
+    for (const parcel of dispatches) {
+      const key = parcel.shipmentId ?? parcel.orderNumber;
+      if (key && !parcel.voided) newest.set(key, parcel);
+    }
+
+    for (const parcel of newest.values()) {
+      // `LEFT` because carrier codes outgrow the columns ("apicode-dummy-carrier" is 21 characters
+      // against 20), and one overflow would roll back the whole page.
+      const result = await client.query<{ id: string; tracking_number: string | null }>(
+        `UPDATE orders
+            SET tracking_number = COALESCE($4::text, tracking_number),
+                tracking_url    = $5::text,
+                carrier         = COALESCE(LEFT($6::text, 50), carrier),
+                carrier_code    = COALESCE(LEFT($6::text, 20), carrier_code),
+                service_code    = COALESCE(LEFT($7::text, 50), service_code),
+                shipment_cost   = COALESCE($8::numeric, shipment_cost),
+                shipped_at      = COALESCE(shipped_at, $9::timestamptz AT TIME ZONE 'UTC', LOCALTIMESTAMP),
+                fulfillment_status = 'fulfilled',
+                status          = CASE WHEN status IN ('pending', 'processing')
+                                       THEN 'shipped' ELSE status END,
+                updated_at      = CURRENT_TIMESTAMP
+          WHERE store_id = $1
+            AND (shipstation_shipment_id = $2 OR order_number = $3)
+            AND (status IN ('pending', 'processing')
+                 OR ($4::text IS NOT NULL AND tracking_number IS DISTINCT FROM $4::text))
+          RETURNING id, tracking_number`,
+        [
+          storeId,
+          parcel.shipmentId,
+          parcel.orderNumber,
+          parcel.trackingNumber,
+          parcel.trackingUrl,
+          parcel.carrier,
+          parcel.serviceCode,
+          parcel.cost,
+          parcel.shipDate
+        ]
+      );
+      updated += result.rowCount ?? 0;
+      announce.push(...result.rows);
+    }
+
+    return updated;
+  });
+
+  // After the commit, so nothing is announced that then rolls back.
+  for (const order of announce) {
+    await enqueueOrderEmail({
+      order_id: order.id,
+      store_id: storeId,
+      notification_type: 'shipped',
+      tracking_number: order.tracking_number
+    });
+  }
+  return total;
+}
+
 /**
  * Run one page of whichever operation was requested.
  *
@@ -807,132 +1111,17 @@ export async function syncProductsPage(
  * @param storeId - Store UUID.
  * @param page - 1-based page number.
  * @param network - Injected network primitives, for tests.
+ * @param cursor - From the previous page's result, when it gave one.
  * @returns Counts for this page.
  * @throws {Error} On an unknown operation or a ShipStation failure.
  */
-/** How far back a shipments sync looks when it has never run for a store. */
-const SHIPMENT_LOOKBACK_DAYS = 30;
-
-/** One shipment as returned by `GET /v2/shipments`. */
-interface ShipStationShipment {
-  shipment_id?: string;
-  external_shipment_id?: string | null;
-  shipment_status?: string | null;
-  carrier_code?: string | null;
-  service_code?: string | null;
-  tracking_number?: string | null;
-  ship_date?: string | null;
-  shipment_cost?: { amount?: number } | null;
-}
-
-/**
- * Pull shipments back from ShipStation and write their tracking onto our orders.
- *
- * This is the inbound half of the V2 order flow. `orderPush` sets
- * `external_shipment_id` to our `order_number` when it creates the shipment, so a
- * shipment can be matched back to the order that produced it without storing a
- * second identifier — and orders that did not originate here simply do not match.
- *
- * The window is `modified_at_start`, not `created_at`, because a shipment that was
- * created days ago and shipped this morning is exactly the row we need; filtering
- * on creation would miss it. There is no stored cursor yet, so each run re-reads a
- * fixed lookback. That is deliberately idempotent: every write below is an update
- * to the same columns with the same values, so re-reading a shipment costs a query
- * and changes nothing.
- *
- * Money is decimal dollars on the V2 wire and `orders.shipment_cost` is a
- * `DECIMAL(10,2)` dollars column, so the value passes through unscaled.
- *
- * @param apiKey - Merchant's V2 API key
- * @param storeId - Store UUID; every write below is scoped to it
- * @param page - 1-based page number
- * @param network - Injectable network seam for tests
- * @returns Page result for the orchestrator
- * @channel api-v2
- */
-export async function syncShipmentsPage(
-  apiKey: string,
-  storeId: string,
-  page: number,
-  network: SyncNetworkOptions = {}
-): Promise<PageSyncResult> {
-  const since = new Date(Date.now() - SHIPMENT_LOOKBACK_DAYS * 24 * 60 * 60 * 1000).toISOString();
-
-  const response = await shipStationFetch<{ shipments?: ShipStationShipment[] }>(
-    `/v2/shipments?page=${page}&page_size=${PAGE_SIZE}` +
-      `&modified_at_start=${encodeURIComponent(since)}&sort_by=modified_at&sort_dir=asc`,
-    { apiKey, operation: `list shipments page ${page}`, ...network }
-  );
-
-  if (!response.ok) {
-    // Same rule as every other operation here: a non-OK response is an error, not
-    // an empty page. Treating it as "no more" turns a rate limit into orders that
-    // silently never receive their tracking.
-    throw new Error(response.error);
-  }
-
-  const shipments = response.data.shipments ?? [];
-
-  const counts = await db.transaction(async (client) => {
-    let updated = 0;
-
-    for (const shipment of shipments) {
-      const orderNumber = shipment.external_shipment_id?.trim();
-      if (!orderNumber) {
-        // Not one of ours — the merchant's own shipments live in the same account.
-        continue;
-      }
-
-      const shipped = shipment.shipment_status === 'shipped' || Boolean(shipment.tracking_number);
-
-      const result = await client.query(
-        `UPDATE orders
-            SET tracking_number = COALESCE($3, tracking_number),
-                carrier         = COALESCE($4, carrier),
-                carrier_code    = COALESCE($4, carrier_code),
-                service_code    = COALESCE($5, service_code),
-                shipment_cost   = COALESCE($6, shipment_cost),
-                shipstation_shipment_id = COALESCE($7, shipstation_shipment_id),
-                shipped_at      = CASE WHEN $8 THEN COALESCE($9::timestamp, shipped_at, NOW())
-                                       ELSE shipped_at END,
-                status          = CASE WHEN $8 AND status NOT IN ('cancelled', 'refunded')
-                                       THEN 'shipped' ELSE status END,
-                updated_at      = CURRENT_TIMESTAMP
-          WHERE store_id = $1
-            AND order_number = $2`,
-        [
-          storeId,
-          orderNumber,
-          shipment.tracking_number ?? null,
-          shipment.carrier_code ?? null,
-          shipment.service_code ?? null,
-          shipment.shipment_cost?.amount ?? null,
-          shipment.shipment_id ?? null,
-          shipped,
-          shipment.ship_date ?? null
-        ]
-      );
-
-      updated += result.rowCount ?? 0;
-    }
-
-    return { updated };
-  });
-
-  return {
-    processed: shipments.length,
-    added: 0,
-    updated: counts.updated,
-    hasMore: shipments.length === PAGE_SIZE
-  };
-}
-
 export async function runSyncPage(
   operation: SyncOperation,
   apiKey: string,
   storeId: string,
   page: number,
-  network: SyncNetworkOptions = {}
+  network: SyncNetworkOptions = {},
+  cursor?: string
 ): Promise<PageSyncResult> {
   switch (operation) {
     case 'warehouses':
@@ -940,11 +1129,11 @@ export async function runSyncPage(
     case 'products':
       return syncProductsPage(apiKey, storeId, page, network);
     case 'inventory':
-      return syncInventoryPage(apiKey, storeId, page, network);
+      return syncInventoryPage(apiKey, storeId, page, network, cursor);
     case 'inventory-warehouses':
-      return syncInventoryWarehousesPage(apiKey, storeId, page, network);
+      return syncInventoryWarehousesPage(apiKey, storeId, page, network, cursor);
     case 'inventory-locations':
-      return syncInventoryLocationsPage(apiKey, storeId, page, network);
+      return syncInventoryLocationsPage(apiKey, storeId, page, network, cursor);
     case 'shipments':
       return syncShipmentsPage(apiKey, storeId, page, network);
     default: {

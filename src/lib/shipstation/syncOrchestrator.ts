@@ -44,6 +44,11 @@ export interface SyncPageJobPayload extends Record<string, unknown> {
   operation: SyncOperation;
   page: number;
   run_id: string;
+  /**
+   * Where this page starts, for cursor-paged operations. Absent on a resumed run, which then starts
+   * over: slower, but every write is safe to repeat.
+   */
+  cursor?: string;
 }
 
 /** Row shape returned by the `sync_runs` queries. */
@@ -231,6 +236,38 @@ export async function enqueueStoreSync(
   return { runs, enqueued };
 }
 
+/** Stores checked for tracking per daily pass, so one pass cannot flood the queue. */
+const AWAITING_TRACKING_LIMIT = 20;
+
+/**
+ * Queue a tracking check for every store with an order in ShipStation that has not come back shipped.
+ *
+ * The daily net under the webhooks: without it, a store that nobody visits and whose webhook was
+ * lost would never learn that its orders left.
+ *
+ * @returns How many stores were queued.
+ */
+export async function enqueueAwaitingTracking(): Promise<number> {
+  const stores = await db.query<{ store_id: string }>(
+    `SELECT o.store_id
+       FROM orders o
+       JOIN store_integrations si
+         ON si.store_id = o.store_id AND si.integration_type = 'shipstation' AND si.is_active = true
+      WHERE o.status IN ('pending', 'processing')
+        AND o.shipstation_shipment_id IS NOT NULL
+        AND si.api_key_encrypted <> ''
+      GROUP BY o.store_id
+      ORDER BY MIN(o.fulfillment_pushed_at)
+      LIMIT $1`,
+    [AWAITING_TRACKING_LIMIT]
+  );
+
+  for (const { store_id: storeId } of stores.rows) {
+    await enqueueStoreSync(storeId, ['shipments']);
+  }
+  return stores.rows.length;
+}
+
 /**
  * Execute one page-sync job.
  *
@@ -246,7 +283,7 @@ export async function processSyncPageJob(
   payload: SyncPageJobPayload,
   network: SyncNetworkOptions = {}
 ): Promise<boolean> {
-  const { store_id: storeId, operation, page, run_id: runId } = payload;
+  const { store_id: storeId, operation, page, run_id: runId, cursor } = payload;
 
   const run = await getRun(runId);
   if (!run || run.status !== 'running') {
@@ -266,13 +303,13 @@ export async function processSyncPageJob(
   const started = Date.now();
 
   try {
-    const result = await runSyncPage(operation, integration.apiKey, storeId, page, network);
+    const result = await runSyncPage(operation, integration.apiKey, storeId, page, network, cursor);
     await advanceRun(runId, page, result);
 
     const morePages = result.hasMore && PAGED_OPERATIONS.includes(operation);
 
     if (morePages) {
-      await enqueueSyncPage({ store_id: storeId, operation, page: page + 1, run_id: runId });
+      await enqueueSyncPage({ store_id: storeId, operation, page: page + 1, run_id: runId, cursor: result.cursor });
       return true;
     }
 

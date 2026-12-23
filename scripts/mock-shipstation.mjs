@@ -1,6 +1,10 @@
 /**
  * A stand-in for the ShipStation V2 API, for local development and end-to-end tests.
  *
+ * Where it can mislead, it copies the real API's behaviour as observed on 2026-12-23: duplicates are
+ * accepted, a missing weight becomes zero, tracking is never on the shipment, and the inventory
+ * collections page by cursor.
+ *
  * Started by `npm run dev:mock`. Holds everything in memory and writes nothing. Reached only when
  * `SHIPSTATION_MOCK_URL` is set under `next dev` (`src/lib/shipstation/baseUrl.ts`).
  */
@@ -25,6 +29,7 @@ const PRODUCTS = [
   price: { amount: price, currency: 'usd' },
   customs_value: { amount: price, currency: 'usd' },
   active: true,
+  weight: { value: sku === 'MOCK-PEN-01' ? 0 : 12, unit: 'ounce' },
   stock,
 }));
 
@@ -72,6 +77,8 @@ const COLLECTIONS = {
 export function startMockShipStation(port) {
   const shipments = [];
   const webhooks = [];
+  const labels = [];
+  const fulfillments = [];
   let nextId = 1;
 
   const server = createServer(async (request, response) => {
@@ -103,16 +110,80 @@ export function startMockShipStation(port) {
       send(200, { [key]: rows.slice((number - 1) * size, number * size), total: rows.length, page: number, pages });
     };
 
+    const since = (rows, parameter) => {
+      const from = url.searchParams.get(parameter);
+      return from ? rows.filter((row) => row.created_at >= from) : rows;
+    };
+
     if (url.pathname === '/v2/shipments') {
-      if (request.method === 'GET') return page('shipments', shipments);
+      if (request.method === 'GET') {
+        const external = url.searchParams.get('external_shipment_id');
+        return page(
+          'shipments',
+          external ? shipments.filter((row) => row.external_shipment_id === external) : shipments
+        );
+      }
       const created = (body.shipments ?? []).map((shipment) => ({
         ...shipment,
         shipment_id: `se-shipment-${nextId++}`,
         shipment_status: 'pending',
+        packages: shipment.packages ?? [{ weight: { value: 0, unit: 'ounce' } }],
         errors: [],
       }));
       shipments.push(...created);
       return send(200, { has_errors: false, shipments: created });
+    }
+
+    if (url.pathname === '/v2/fulfillments') {
+      if (request.method === 'GET') return page('fulfillments', since(fulfillments, 'create_date_start'));
+      const created = (body.fulfillments ?? []).map((item) => {
+        const shipment = shipments.find((row) => row.shipment_id === item.shipment_id);
+        if (shipment) shipment.shipment_status = 'label_purchased';
+        const now = new Date().toISOString();
+        return {
+          fulfillment_id: `se-fulfillment-${nextId++}`,
+          shipment_id: item.shipment_id,
+          shipment_number: shipment?.external_shipment_id,
+          tracking_number: item.tracking_number,
+          fulfillment_carrier_friendly_name: item.carrier_code,
+          fulfillment_provider_code: 'external',
+          ship_date: item.ship_date ?? now,
+          created_at: now,
+          voided: false,
+        };
+      });
+      fulfillments.push(...created);
+      return send(200, { has_errors: false, fulfillments: created });
+    }
+
+    if (url.pathname === '/v2/labels' && request.method === 'GET') {
+      return page('labels', since(labels, 'created_at_start'));
+    }
+
+    const labelFor = url.pathname.match(/^\/v2\/labels\/shipment\/([^/]+)$/);
+    if (labelFor && request.method === 'POST') {
+      const shipment = shipments.find((row) => row.shipment_id === labelFor[1]);
+      if (!shipment) return send(404, { errors: [{ message: 'Not found.' }] });
+      shipment.shipment_status = 'label_purchased';
+      const tracking = `MOCK${String(nextId).padStart(12, '0')}`;
+      const now = new Date().toISOString();
+      const label = {
+        label_id: `se-label-${nextId++}`,
+        status: 'completed',
+        shipment_id: shipment.shipment_id,
+        external_shipment_id: shipment.external_shipment_id,
+        tracking_number: tracking,
+        tracking_url: `https://tracking.example.test/${tracking}`,
+        carrier_code: 'stamps_com',
+        service_code: 'usps_ground_advantage',
+        shipment_cost: { currency: 'usd', amount: 6.25 },
+        ship_date: now,
+        created_at: now,
+        voided: false,
+        is_return_label: false,
+      };
+      labels.push(label);
+      return send(200, label);
     }
 
     if (url.pathname.startsWith('/v2/environment/webhooks')) {
@@ -126,6 +197,17 @@ export function startMockShipStation(port) {
       const hook = { ...body, webhook_id: `se-webhook-${nextId++}` };
       webhooks.push(hook);
       return send(200, hook);
+    }
+
+    if (url.pathname.startsWith('/v2/inventory') && COLLECTIONS[url.pathname] && request.method === 'GET') {
+      const [key, everything] = COLLECTIONS[url.pathname];
+      const { from, size, skus } = url.searchParams.has('cursor')
+        ? JSON.parse(url.searchParams.get('cursor'))
+        : { from: 0, size: Number(url.searchParams.get('limit') ?? 50), skus: url.searchParams.getAll('sku').slice(0, 50) };
+      const rows = skus.length ? everything.filter((row) => skus.includes(row.sku)) : everything;
+      const cursor = encodeURIComponent(JSON.stringify({ from: from + size, size, skus }));
+      const next = from + size < rows.length ? { href: `http://mock${url.pathname}?cursor=${cursor}` } : {};
+      return send(200, { [key]: rows.slice(from, from + size), total: rows.length, links: { next } });
     }
 
     const collection = COLLECTIONS[url.pathname];

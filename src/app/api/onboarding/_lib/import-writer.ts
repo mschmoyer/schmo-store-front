@@ -8,6 +8,7 @@
  */
 
 import { db } from '@/lib/database/connection';
+import { toStoredWeight } from '@/lib/shipstation/weight';
 import type { ShipStationProduct, ProductWriter } from './import';
 
 /**
@@ -62,6 +63,7 @@ export const upsertProduct: ProductWriter = async (product, storeId, stock) => {
     typed.product_category?.name || typed.category || 'Other',
     storeId
   );
+  const weight = toStoredWeight(typed.weight);
   const slug = sku.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || sku;
 
   const existing = await db.query<{ id: string }>(
@@ -79,7 +81,8 @@ export const upsertProduct: ProductWriter = async (product, storeId, stock) => {
           SET shipstation_product_id = COALESCE($2, shipstation_product_id),
               sku = $3, name = $4, short_description = $5, base_price = $6,
               featured_image_url = $7, is_active = $8, stock_quantity = $9,
-              category_id = $10, updated_at = NOW()
+              category_id = $10, weight = COALESCE($11::numeric, weight),
+              weight_unit = COALESCE($12::text, weight_unit), updated_at = NOW()
         WHERE id = $1`,
       [
         existing.rows[0].id,
@@ -92,6 +95,8 @@ export const upsertProduct: ProductWriter = async (product, storeId, stock) => {
         active,
         stock,
         category,
+        weight?.value ?? null,
+        weight?.unit ?? null,
       ]
     );
     return true;
@@ -101,9 +106,10 @@ export const upsertProduct: ProductWriter = async (product, storeId, stock) => {
     `INSERT INTO products (
         id, store_id, shipstation_product_id, sku, name, slug, short_description,
         base_price, featured_image_url, is_active, stock_quantity, category_id,
-        created_at, updated_at
+        weight, weight_unit, created_at, updated_at
      ) VALUES (
-        gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW()
+        gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+        $12::numeric, COALESCE($13::text, 'lb'), NOW(), NOW()
      )`,
     [
       storeId,
@@ -117,6 +123,8 @@ export const upsertProduct: ProductWriter = async (product, storeId, stock) => {
       active,
       stock,
       category,
+      weight?.value ?? null,
+      weight?.unit ?? null,
     ]
   );
   return true;

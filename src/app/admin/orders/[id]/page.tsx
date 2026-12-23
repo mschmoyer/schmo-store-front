@@ -16,6 +16,7 @@ import {
 } from '@mantine/core';
 import { IconAlertTriangle, IconArrowLeft } from '@tabler/icons-react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { ShipStationOrderStatus } from '@/components/admin/ShipStationOrderStatus';
 import { StatCard, StatGrid } from '@/components/admin/StatCard';
 import { Badge, Price } from '@/components/ui';
 import table from '@/components/admin/adminTable.module.css';
@@ -55,6 +56,9 @@ interface OrderDetail {
   is_ageing: boolean;
   ageing_threshold_days: number;
   notes: string | null;
+  not_in_shipstation: boolean;
+  shipstation_shipment_id: string | null;
+  fulfillment_sync_error: string | null;
 }
 
 interface OrderLine {
@@ -201,6 +205,15 @@ export default function OrderDetailPage(): React.ReactElement {
             ) : null}
           </Group>
         }
+      />
+
+      <ShipStationOrderStatus
+        orderId={order.id}
+        notSent={order.not_in_shipstation}
+        detail={order.fulfillment_sync_error}
+        sent={order.shipstation_shipment_id !== null}
+        unshipped={order.status === 'pending' || order.status === 'processing'}
+        onSent={fetchOrder}
       />
 
       {order.is_ageing ? (

@@ -23,6 +23,7 @@ import { requireStepUp } from '@/lib/auth/mfa/policy';
 import { db } from '@/lib/database/connection';
 import { getIntegration, saveCredentials } from '@/lib/shipstation/credentials';
 import { ShipStationKeyError } from '@/lib/shipstation/crypto';
+import { registerStoreWebhook } from '@/lib/shipstation/webhookRegistration';
 import { buildState, originOf, persist, requireOnboarding } from '../_lib/state';
 import { maskKey, validateShipStationKey, type FetchLike } from '../_lib/shipstation';
 
@@ -155,6 +156,12 @@ export async function POST(request: NextRequest) {
       'shipstation_credentials_changed',
       sourceOf(request.headers)
     );
+
+    // The key works either way; without this, tracking waits for the next sync instead of arriving.
+    const webhooks = await registerStoreWebhook(context.row.store_id, originOf(request));
+    if (!webhooks.ok) {
+      console.warn('[onboarding/shipstation] webhook not registered:', webhooks.error);
+    }
 
     const row = await persist(context.row, {
       complete: 'shipstation',

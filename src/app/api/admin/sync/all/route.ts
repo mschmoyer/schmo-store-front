@@ -12,6 +12,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth/session';
+import { scheduleStoreDrain } from '@/lib/services/afterResponse';
 import { collectErrors, runManualSync, toCounts } from '@/lib/shipstation/manualSync';
 import { statusForResult, syncErrorResponse } from '../_lib/respond';
 
@@ -39,6 +40,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     const result = await runManualSync(user.storeId);
+    // Orders found to have shipped queue an email each.
+    scheduleStoreDrain(user.storeId);
     const by = (...operations: string[]) =>
       toCounts(result.operations.filter((entry) => operations.includes(entry.operation)));
 

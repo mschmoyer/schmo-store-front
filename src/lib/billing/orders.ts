@@ -18,6 +18,7 @@ import type { PoolClient } from 'pg';
 import { db } from '@/lib/database/connection';
 import { assertStockAvailable } from './cart';
 import { centsToDecimalString } from './money';
+import { enqueueOrderEmail } from '@/lib/email/order-emails';
 import { enqueueOrderPush } from '@/lib/shipstation/orderPush';
 import type {
   CartTotals,
@@ -257,6 +258,12 @@ export async function createPaidOrder(input: CreatePaidOrderInput): Promise<Crea
         error instanceof Error ? error.message : error
       );
     }
+    await enqueueOrderEmail({
+      order_id: created.orderId,
+      store_id: input.storeId,
+      notification_type: 'confirmation',
+      tracking_number: null,
+    });
   }
 
   return created;

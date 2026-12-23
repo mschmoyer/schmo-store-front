@@ -19,23 +19,36 @@ second integration and no second credential.
 |---|---|---|
 | Catalogue, inventory, warehouses **in** | Paged sync | `GET /v2/products`, `/v2/inventory`, `/v2/inventory_warehouses`, `/v2/inventory_locations`, `/v2/warehouses` |
 | Orders **out** | Queued job on a paid order | `POST /v2/shipments` |
-| Shipment status and tracking **back** | Paged sync on a modified-at window | `GET /v2/shipments` |
+| Tracking **back** | Webhook-triggered or paged sync, 30-day window | `GET /v2/labels`, `GET /v2/fulfillments` |
 
-The two order directions key off each other: the push sets `external_shipment_id` to our
-`order_number`, and `syncShipmentsPage` matches shipments back to orders on that field. A shipment
-without it belongs to the merchant, not to us, and is skipped.
+The push sets `external_shipment_id` to our `order_number`; labels carry it back. Fulfilments do not,
+so they match on `orders.shipstation_shipment_id`. Anything else belongs to the merchant's other sales
+channels and is skipped.
 
 **The Custom Store XML feed has been removed.** It was a second, parallel integration with its own
 credentials, its own wire format and its own auth, and it could not import a catalogue. Its wire
 format is preserved for reference in `docs/shipstation-custom-store.md`, which now documents a
 surface this codebase no longer exposes — do not build against it without reinstating the endpoint.
 
-**Known limit, and it is load-bearing:** the V2 contract in `docs/shipstation-api-openapi.yaml` has
-**no order resource** — no `POST /v2/orders`, no `GET /v2/sales_orders`. Orders reach ShipStation
-only as a side effect of creating a shipment, via the `create_sales_order: true` field in
-`orderPush.ts`. **That field does not appear anywhere in the published contract**, the same class as
-`/v2/products`, which 404s on some accounts. Nothing here has been exercised against a live
-ShipStation account. If push turns out not to create a fulfillable order, this is why.
+## What the live API really does
+
+Observed against a real account on 2026-12-23. `docs/shipstation-api-openapi.yaml` is older than the API
+and wrong or silent on most of this, so trust this list, and re-check with the live account rather than
+the file.
+
+- **`create_sales_order: true` works**: the shipment appears in the merchant's Orders tab.
+- **Nothing is de-duplicated.** The same `external_shipment_id` posted twice is two orders.
+- **A missing weight is accepted as zero**, with no error.
+- **A shipment never has tracking, and never becomes `shipped`.** Statuses are `pending`, `processing`,
+  `label_purchased`, `cancelled`. Tracking is on `/v2/labels`, or on `/v2/fulfillments` for an order
+  marked shipped without a label. No parcel appears in both.
+- **Unknown query parameters are ignored, not refused.** `/v2/labels` filters on `created_at_start`,
+  `/v2/fulfillments` on `create_date_start`; `sort_by=modified_at` is a 500 on the latter.
+- **`/v2/inventory*` pages by cursor and ignores `page`.** The rest page by number.
+- **`/v2/inventory?sku=` takes one parameter per SKU, 50 at most.** A comma list is a 400.
+- **Two products may share a SKU.** We keep the first and log the count of the others.
+- **Carrier codes can exceed 20 characters**, the width of `orders.carrier_code`.
+- Marking shipped cannot be undone by cancelling. When testing live, cancel shipments; never buy labels.
 
 ## Rules
 
@@ -102,15 +115,16 @@ Orders out ───────────────────────
   free checkout in /api/checkout/session)
       → orderPush.enqueueOrderPush() → job_queue   (after the transaction commits)
       → route: after() → storeRefresh.drainStoreQueue(storeId)
-      → orderPush.processOrderPushJob() → POST /v2/shipments (create_sales_order: true)
+      → orderPush.processOrderPushJob() → look up, then POST /v2/shipments (create_sales_order: true)
       → orders.fulfillment_sync_status: pending → queued → pushed | failed
+  Not there? → flagged in /admin/orders (NOT_IN_SHIPSTATION_SQL) → POST /api/admin/orders/[id]/push
 
-Shipments in ────────────────────────────────────────────────────────────────
-  ShipStation → POST /api/shipstation/webhook/<store-token>
+Tracking in ─────────────────────────────────────────────────────────────────
+  Label bought or order marked shipped → POST /api/shipstation/webhook/<store-token>
       → webhookSecurity.authenticateWebhook() (token → store, secret header, optional HMAC)
-      → webhookPayload.parseShipStationWebhookPayload() → orderStatusService
-          (queues shipped/delivered emails; an unprocessed delivery queues itself for retry)
-      → after(): storeRefresh.drainStoreQueue(storeId)
+      → body ignored → enqueueStoreSync(storeId, ['shipments']) → after(): drainStoreQueue(storeId)
+  Also: the full sync, the orders list's Refresh button, and a daily check
+  (syncOrchestrator.enqueueAwaitingTracking) of stores with orders still out
 ```
 
 ### When sync runs
@@ -142,8 +156,9 @@ one.
 | `manualSync.ts` | Operator-triggered sync that finishes in its own request. `PAGE_CAP`, `DEFAULT_BUDGET_MS`. | Remove the bounds. Fork the writers — it must call `runSyncPage`. |
 | `orderPush.ts` | Queued order push to `POST /v2/shipments`, enqueued by `billing/orders.ts::createPaidOrder` after the transaction commits. Sets `external_shipment_id` to the order number. | Push inline from a checkout path. Fail a paid checkout on a ShipStation error. |
 | `webhookSecurity.ts` | Inbound auth: path token → store, shared-secret header, optional body HMAC. | Trust anything in the payload to identify the tenant. |
-| `webhookRegistration.ts` | `POST`/`DELETE /v2/environment/webhooks`. Idempotent by URL. | Register without the secret header. |
-| `webhookPayload.ts` | Parsing/validating the inbound notification body. | Assume fields exist. |
+| `webhookRegistration.ts` | `POST`/`DELETE /v2/environment/webhooks`. Idempotent by URL and event. Runs on every key save. | Register without the secret header. |
+| `webhookPayload.ts` | V1 `ITEM_*_NOTIFY` parsing, for old queued jobs only. V2 never sends these. | Use it for V2 deliveries. |
+| `weight.ts` | Weight units, ours and theirs. | Convert weights anywhere else. |
 | `utils.ts` | Date, status-map, money and validation helpers. | Put network or DB code here. |
 
 ## Outbound API surface (ShipStation V2)
@@ -155,10 +170,12 @@ The contract lives at `docs/shipstation-api-openapi.yaml`.
 | Method | Path | Called from | Notes |
 |---|---|---|---|
 | GET | `/v2/warehouses` | `sync.syncWarehousesPage`, both connection-test routes, onboarding validation, probe | Unpaged — returns everything in one call. Also the canonical liveness probe. |
-| GET | `/v2/products?page&page_size` | `sync.syncProductsPage`, probe | **Not in the published V2 contract.** Some accounts expose it, some 404. A 404 surfaces `PRODUCTS_ENDPOINT_UNAVAILABLE` and the rest of the sync continues (P0-5). Read `price.amount` for cost, not `customs_value.amount`. |
-| GET | `/v2/inventory?page&page_size` | `sync.syncInventoryPage`, probe | Stock levels by SKU. |
-| GET | `/v2/inventory_warehouses?page&page_size` | `sync.syncInventoryWarehousesPage`, probe | |
-| GET | `/v2/inventory_locations?page&page_size` | `sync.syncInventoryLocationsPage`, probe | |
+| GET | `/v2/products?page&page_size` | `sync.syncProductsPage`, probe | Some accounts expose it, some 404. A 404 surfaces `PRODUCTS_ENDPOINT_UNAVAILABLE` and the rest of the sync continues (P0-5). Read `price.amount` for cost, not `customs_value.amount`. |
+| GET | `/v2/inventory?limit \| cursor` | `sync.syncInventoryPage`, probe | Stock levels by SKU. |
+| GET | `/v2/inventory_warehouses?limit \| cursor` | `sync.syncInventoryWarehousesPage`, probe | |
+| GET | `/v2/inventory_locations?limit \| cursor` | `sync.syncInventoryLocationsPage`, probe | |
+| GET | `/v2/shipments?external_shipment_id` | `orderPush.findExistingShipment` | Before every create. |
+| GET | `/v2/labels`, `/v2/fulfillments` | `sync.syncShipmentsPage`, probe | Tracking. |
 | POST | `/v2/shipments` | `orderPush.pushOrderToShipStation` | `create_sales_order: true`. Money fields are **decimal dollars**, not cents — no `/100`. Not covered by the probe (it would create real records). |
 | GET | `/v2/environment/webhooks` | `webhookRegistration`, probe | Used to make registration idempotent. |
 | POST | `/v2/environment/webhooks` | `webhookRegistration.registerStoreWebhook` | Carries `headers: [{ x-rebelshops-webhook-secret }]`. Not probed. |
@@ -181,6 +198,7 @@ cannot catch.
 | POST | `/api/onboarding/shipstation` | onboarding session | `{ apiKey }` validates live then saves; `{ skip: true }` records an honest skip. |
 | POST | `/api/admin/sync/all` | merchant session | All five operations in dependency order, synchronously. |
 | POST | `/api/admin/sync/{products,inventory,warehouses,inventory-warehouses,inventory-locations,shipments}` | merchant session | One operation. All six are `createSyncRoute(...)` — a name and an operation, nothing else. `shipments` is the only one that writes to `orders`; the admin orders list's Refresh button posts it. |
+| POST | `/api/admin/orders/[id]/push` | merchant session | Send one paid order now; returns ShipStation's own reason on failure. |
 | GET/POST | `/api/admin/sync/status` | merchant session | `sync_logs` history and aggregate statistics. |
 | GET/POST | `/api/cron/sync` | `Authorization: Bearer $CRON_SECRET` (or `SYNC_AUTH_TOKEN`) | **Schedules**, does not execute. Enqueues one job per store per operation. **No longer on a cron** — operator trigger only; per-store sync now comes from storefront visits. |
 | GET/POST | `/api/jobs/process` | `Authorization: Bearer $CRON_SECRET` | Drains `job_queue`, unscoped. 25 jobs/batch, 50 s work budget. **Daily** safety-net cron (08:20 UTC); store-scoped drains happen in `after()` on the requests that enqueue. |
@@ -236,18 +254,16 @@ checks, in `webhookSecurity.authenticateWebhook`:
 Every failure is a generic 401. Never tell an unauthenticated caller which check failed or whether
 a token maps to a real store.
 
-**Vocabulary mismatch, called out rather than papered over:** the V2 subscription enum is
-`batch | carrier_connected | order_source_refresh_complete | rate | report_complete |
-sales_orders_imported | track` (we register `track`), but the *payloads* our handler switches on use
-ShipStation's legacy resource types — `ITEM_ORDER_NOTIFY`, `ITEM_SHIP_NOTIFY`,
-`ITEM_DELIVERED_NOTIFY`. Both are real; both are accepted on the wire. Do not "fix" one to match the
-other.
+**The body is a doorbell.** We subscribe to `label_created_v2` and `fulfillment_shipped_v2`, whose
+payloads are undocumented, so nothing is read from them: any authenticated delivery queues a tracking
+sync. The previous handler accepted only V1's vocabulary and refused every V2 delivery with a 400.
+Delivery itself can only be tested from a public https origin.
 
 ## Sync
 
-`shipments` runs last and depends on nothing: it reads back what `orderPush` sent, matching on
-`external_shipment_id`. It has no stored time cursor yet and re-reads a fixed 30-day window each
-run, which is safe because every write is the same update with the same values.
+`shipments` runs last and depends on nothing. It re-reads a fixed 30-day window; a parcel already
+recorded changes nothing. `sync_runs` for it are excluded from `readSyncEligibility`, or webhooks would
+keep postponing the catalogue sync.
 
 `SYNC_OPERATIONS` runs in dependency order and the order matters — `products` before `inventory`, so
 stock levels land on rows that exist:
@@ -272,14 +288,14 @@ pages, a writer in `sync.ts`, the `runSyncPage` switch, and `scripts/shipstation
 
 ## Order push
 
-`create_sales_order: true` on `POST /v2/shipments` means the call creates a *shipment* that also
-creates the underlying sales order. There is no separate order-creation resource in the V2 contract,
-so "push an order for the merchant to process later" is not something the API offers. Nothing here
-buys a label.
+Nothing here buys a label. The parcel weight is the sum of the products' weights; when any is unknown
+the order is still sent, at zero, with a warning on the order naming the SKUs. A paid order is never
+held back.
 
 `orders.fulfillment_sync_status` moves `pending → queued → pushed | failed` (plus
 `not_applicable`). Idempotent by construction: a non-null `orders.shipstation_shipment_id` short-
-circuits the push, so a redelivered job is a no-op. A body-level rejection is not retryable — the
+circuits the push, an advisory lock stops two running at once, and each attempt looks the order up
+before creating it. The create is never retried blind. A body-level rejection is not retryable — the
 payload is wrong and retrying will not fix it.
 
 ## Data model
@@ -310,6 +326,9 @@ Per-store ShipStation keys are **never** environment variables — the platform 
 
 ## Testing
 
+- `src/lib/shipstation/__tests__/fulfilment.test.ts` — orders out, tracking back, webhooks and product
+  sync, against real Postgres and a fake that copies the live behaviour above.
+- `tests/e2e/shipstation-fulfilment.spec.js` — the same trip through the screens.
 - `src/lib/shipstation/__tests__/manualSync.test.ts` — the bounded manual path.
 - `src/app/api/onboarding/_lib/__tests__/shipstation.test.ts` — live-validation behaviour.
 - The network boundary is injectable everywhere (`fetchImpl`, `sleepImpl`, `randomImpl`,
@@ -324,6 +343,12 @@ Per-store ShipStation keys are **never** environment variables — the platform 
 ## Known gaps
 
 Live at the time of writing. Confirm against `docs/decision-log.md` before acting.
+
+- **A parcel sent more than 3 days after the order first shipped is not emailed.** `shipped_at` is the
+  first dispatch, and `src/lib/email/order-emails.ts` skips stale ones so a first sync cannot announce
+  old orders.
+- **Cancelling or refunding here does not cancel in ShipStation.**
+- **A multi-parcel order shows only its newest tracking number.**
 
 - **The queue drains only when something happens.** Since 2026-10-21 there is no frequent drain:
   sync pages chain through visits, the enqueuing request's `after()` drain, and one daily cron. A
