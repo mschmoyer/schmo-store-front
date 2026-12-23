@@ -12,8 +12,8 @@
  * - a custom `x-rebelshops-webhook-secret` header, which the contract explicitly supports
  *   (`create_webhook_request_body.headers`) and which is the credential the receiver checks.
  *
- * Registration is idempotent: an existing subscription for the same URL is reused rather than
- * duplicated, so a merchant clicking "Register" twice does not get two deliveries per event.
+ * Registration is idempotent: a subscription for the same URL and event is reused rather than
+ * duplicated, so saving a key twice does not get two deliveries per event.
  */
 
 import { db } from '@/lib/database/connection';
@@ -26,26 +26,10 @@ import {
 } from './webhookSecurity';
 
 /**
- * The `webhook_event` values in the V2 contract.
- *
- * Worth being precise about, because they are not what the *receiver* handles. The V2 enum is
- * `batch | carrier_connected | order_source_refresh_complete | rate | report_complete |
- * sales_orders_imported | track`; `track` is the one that carries shipment movement. The
- * `ITEM_SHIP_NOTIFY`-style resource types our handler switches on come from ShipStation's legacy
- * webhook vocabulary. Both are accepted on the wire; see `./CLAUDE.md` for why this mismatch is
- * called out rather than papered over.
+ * Events that mean an order's tracking may have changed: a label bought in ShipStation, and an order
+ * marked shipped without one. The receiver treats any of them as "go and look".
  */
-export type ShipStationWebhookEvent =
-  | 'batch'
-  | 'carrier_connected'
-  | 'order_source_refresh_complete'
-  | 'rate'
-  | 'report_complete'
-  | 'sales_orders_imported'
-  | 'track';
-
-/** Events we subscribe to by default. */
-export const DEFAULT_WEBHOOK_EVENTS: readonly ShipStationWebhookEvent[] = ['track'];
+export const WEBHOOK_EVENTS = ['label_created_v2', 'fulfillment_shipped_v2'] as const;
 
 /** Outcome of a registration attempt. */
 export interface WebhookRegistrationResult {
@@ -71,75 +55,95 @@ interface RemoteWebhook {
 }
 
 /**
- * Register (or reuse) the per-store webhook subscription.
+ * Subscribe the store to every event in {@link WEBHOOK_EVENTS}, reusing any it already has.
  *
  * @param storeId - Store UUID.
  * @param baseUrl - Absolute public origin of this deployment.
- * @param options - Events to subscribe to, and injected network primitives.
- * @returns The subscription result.
+ * @param network - Injected network primitives, for tests.
+ * @returns The subscription result. Never throws, so callers can report it beside a saved key.
  */
 export async function registerStoreWebhook(
   storeId: string,
   baseUrl: string,
-  options: { events?: readonly ShipStationWebhookEvent[] } & RegistrationNetworkOptions = {}
+  network: RegistrationNetworkOptions = {}
 ): Promise<WebhookRegistrationResult> {
-  const { events = DEFAULT_WEBHOOK_EVENTS, ...network } = options;
-
-  const integration = await getIntegration(storeId, { activeOnly: true });
-  if (!integration?.apiKey) {
-    return { ok: false, error: 'No active ShipStation integration for this store' };
-  }
-
-  if (!/^https:\/\//i.test(baseUrl)) {
-    // ShipStation will not deliver to a non-HTTPS endpoint, and neither should we ask it to.
-    return {
-      ok: false,
-      error: `Webhook registration needs an https:// public URL; got "${baseUrl}". Set NEXT_PUBLIC_APP_URL.`
-    };
-  }
-
-  const token = await getOrCreateWebhookToken(storeId);
-  const secret = await getOrCreateWebhookSecret(storeId);
-  const url = buildWebhookUrl(baseUrl, token);
-
-  const existing = await shipStationFetch<{ webhooks?: RemoteWebhook[] } | RemoteWebhook[]>(
-    '/v2/environment/webhooks',
-    { apiKey: integration.apiKey, operation: 'list webhooks', ...network }
-  );
-
-  if (existing.ok) {
-    const list = Array.isArray(existing.data) ? existing.data : (existing.data.webhooks ?? []);
-    const match = list.find((hook) => hook.url === url && hook.webhook_id);
-
-    if (match?.webhook_id) {
-      await persistRegistration(storeId, match.webhook_id);
-      return { ok: true, webhookId: match.webhook_id, webhookUrl: url, reused: true };
+  try {
+    const integration = await getIntegration(storeId, { activeOnly: true });
+    if (!integration?.apiKey) {
+      return { ok: false, error: 'No active ShipStation integration for this store' };
     }
+    const { apiKey } = integration;
+
+    if (!/^https:\/\//i.test(baseUrl)) {
+      // ShipStation will not deliver to a non-HTTPS endpoint, and neither should we ask it to.
+      return {
+        ok: false,
+        error: `Webhook registration needs an https:// public URL; got "${baseUrl}". Set NEXT_PUBLIC_APP_URL.`
+      };
+    }
+
+    const url = buildWebhookUrl(baseUrl, await getOrCreateWebhookToken(storeId));
+    const secret = await getOrCreateWebhookSecret(storeId);
+
+    const existing = await listWebhooks(apiKey, network);
+    // Creating without knowing what is there would duplicate every subscription on each save.
+    if (!existing.ok) return { ok: false, error: existing.error };
+
+    let firstId: string | undefined;
+    let created = 0;
+
+    for (const event of WEBHOOK_EVENTS) {
+      let id = existing.hooks.find((hook) => hook.url === url && hook.event === event)?.webhook_id;
+      if (!id) {
+        const response = await shipStationFetch<RemoteWebhook>('/v2/environment/webhooks', {
+          apiKey,
+          method: 'POST',
+          body: {
+            name: 'RebelShops tracking updates',
+            event,
+            url,
+            headers: [{ key: WEBHOOK_SECRET_HEADER, value: secret }]
+          },
+          operation: `create ${event} webhook`,
+          ...network
+        });
+        if (!response.ok) return { ok: false, error: response.error };
+        id = response.data.webhook_id;
+        if (!id) {
+          return { ok: false, error: 'ShipStation accepted the webhook but returned no webhook_id' };
+        }
+        created++;
+      }
+      firstId ??= String(id);
+    }
+
+    if (firstId) await persistRegistration(storeId, firstId);
+    return { ok: true, webhookId: firstId, webhookUrl: url, reused: created === 0 };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Webhook registration failed' };
   }
+}
 
-  const created = await shipStationFetch<RemoteWebhook>('/v2/environment/webhooks', {
-    apiKey: integration.apiKey,
-    method: 'POST',
-    body: {
-      event: events[0],
-      url,
-      headers: [{ key: WEBHOOK_SECRET_HEADER, value: secret }]
-    },
-    operation: 'create webhook',
-    ...network
-  });
-
-  if (!created.ok) {
-    return { ok: false, error: created.error };
-  }
-
-  const webhookId = created.data.webhook_id;
-  if (!webhookId) {
-    return { ok: false, error: 'ShipStation accepted the webhook but returned no webhook_id' };
-  }
-
-  await persistRegistration(storeId, webhookId);
-  return { ok: true, webhookId, webhookUrl: url };
+/**
+ * List the account's webhooks.
+ *
+ * @param apiKey - Merchant's V2 API key.
+ * @param network - Injected network primitives.
+ * @returns The subscriptions, or why they could not be read.
+ */
+async function listWebhooks(
+  apiKey: string,
+  network: RegistrationNetworkOptions
+): Promise<{ ok: true; hooks: RemoteWebhook[] } | { ok: false; error: string }> {
+  const response = await shipStationFetch<{ webhooks?: RemoteWebhook[] } | RemoteWebhook[]>(
+    '/v2/environment/webhooks',
+    { apiKey, operation: 'list webhooks', ...network }
+  );
+  if (!response.ok) return { ok: false, error: response.error };
+  return {
+    ok: true,
+    hooks: Array.isArray(response.data) ? response.data : (response.data.webhooks ?? [])
+  };
 }
 
 /**
@@ -170,18 +174,26 @@ export async function unregisterStoreWebhook(
   network: RegistrationNetworkOptions = {}
 ): Promise<{ ok: boolean; error?: string }> {
   const integration = await getIntegration(storeId);
-  if (!integration?.apiKey || !integration.webhookId) {
+  if (!integration?.apiKey) {
     return { ok: true };
   }
+  const { apiKey } = integration;
 
-  const response = await shipStationFetch(
-    `/v2/environment/webhooks/${encodeURIComponent(integration.webhookId)}`,
-    { apiKey: integration.apiKey, method: 'DELETE', operation: 'delete webhook', ...network }
-  );
+  // By URL rather than by stored id: there is one subscription per event and only one id column.
+  const token = await getOrCreateWebhookToken(storeId);
+  const existing = await listWebhooks(apiKey, network);
+  if (!existing.ok) return { ok: false, error: existing.error };
 
-  // A 404 means it is already gone, which is the state we wanted.
-  if (!response.ok && response.status !== 404) {
-    return { ok: false, error: response.error };
+  for (const hook of existing.hooks) {
+    if (!hook.webhook_id || !hook.url?.endsWith(`/api/shipstation/webhook/${token}`)) continue;
+    const response = await shipStationFetch(
+      `/v2/environment/webhooks/${encodeURIComponent(hook.webhook_id)}`,
+      { apiKey, method: 'DELETE', operation: 'delete webhook', ...network }
+    );
+    // A 404 means it is already gone, which is the state we wanted.
+    if (!response.ok && response.status !== 404) {
+      return { ok: false, error: response.error };
+    }
   }
 
   await db.query(

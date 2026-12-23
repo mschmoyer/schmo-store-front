@@ -120,9 +120,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 /**
  * POST — save the merchant's ShipStation API key and settings.
  *
- * Optionally registers the webhook with ShipStation in the same call (`registerWebhook: true`),
- * which is what finally makes tracking updates arrive instead of the endpoint sitting unsubscribed
- * (P0-8). Registration failure does not fail the save: the credentials are still stored, and the
+ * Registers the webhooks with ShipStation in the same call. That was an opt-in flag no screen ever
+ * sent, so no store was ever subscribed (P0-8). Registration failure does not fail the save: the credentials are still stored, and the
  * merchant is told the subscription needs a retry.
  *
  * @param request - Incoming request.
@@ -144,7 +143,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       isActive?: boolean;
       autoSyncEnabled?: boolean;
       autoSyncInterval?: string;
-      registerWebhook?: boolean;
       shipFromAddress?: Record<string, unknown> | null;
     };
 
@@ -171,9 +169,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // Provision the webhook secret eagerly so the merchant's URL is usable the moment it is shown.
     await getOrCreateWebhookSecret(storeId);
 
-    let webhookRegistration: { ok: boolean; error?: string; reused?: boolean } | null = null;
-    if (body.registerWebhook) {
-      webhookRegistration = await registerStoreWebhook(storeId, resolveBaseUrl(request));
+    const webhookRegistration = await registerStoreWebhook(storeId, resolveBaseUrl(request));
+    if (!webhookRegistration.ok) {
+      console.warn('ShipStation webhook not registered:', webhookRegistration.error);
     }
 
     const summary = await getIntegrationSummary(storeId, resolveBaseUrl(request));

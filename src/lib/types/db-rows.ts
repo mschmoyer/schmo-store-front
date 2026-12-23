@@ -160,20 +160,6 @@ export type StoreRow = {
   updated_at: Date | null;
 };
 
-/** Row of `public.notification_templates`. */
-export type NotificationTemplateRow = {
-  id: string;
-  store_id: string;
-  template_type: string;
-  subject: string;
-  html_content: string;
-  text_content: string | null;
-  variables: Record<string, unknown> | null;
-  is_active: boolean | null;
-  created_at: Date | null;
-  updated_at: Date | null;
-};
-
 /** Row of `public.integration_logs`. */
 export type IntegrationLogRow = {
   id: string;

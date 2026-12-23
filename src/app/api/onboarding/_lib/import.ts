@@ -41,6 +41,9 @@ export const PAGE_SIZE = 100;
  */
 export const MAX_INVENTORY_PAGES = 50;
 
+/** ShipStation answers for the first fifty SKUs asked about and says nothing about the rest. */
+export const MAX_SKUS_PER_LOOKUP = 50;
+
 /** How many times a 429 is retried before the slice gives up. */
 export const RATE_LIMIT_RETRIES = 3;
 
@@ -61,6 +64,7 @@ export interface ShipStationProduct {
   description?: string;
   customs_value?: { amount?: number };
   thumbnail_url?: string;
+  weight?: { value?: number | null; unit?: string | null } | null;
   active?: boolean;
   product_category?: { name?: string };
   category?: string;
@@ -213,11 +217,13 @@ async function getPage(
   url: string,
   apiKey: string,
   fetchImpl: FetchLike,
-  query: Record<string, string | number>,
+  query: Record<string, string | number | string[]>,
   sleep: (ms: number) => Promise<void> = realSleep
 ): Promise<Record<string, unknown>> {
   const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(query)) search.set(key, String(value));
+  for (const [key, value] of Object.entries(query)) {
+    for (const item of Array.isArray(value) ? value : [value]) search.append(key, String(item));
+  }
 
   for (let attempt = 1; ; attempt += 1) {
     const response = await fetchImpl(`${url}?${search.toString()}`, {
@@ -298,14 +304,12 @@ export function hasNextPage(
  *
  * Two things make this correct rather than merely longer:
  *
- *  - **It asks only for the SKUs it needs.** The endpoint takes a `sku` filter
- *    (openapi `/v2/inventory`), so the lookup is scoped to the products page
- *    being written. That keeps it exhaustive without holding a five-thousand
- *    entry map in the onboarding session row between slices, and it means a
- *    resumed import re-reads only what it is about to write.
- *  - **It pages the filtered result to exhaustion.** A SKU has one row per
- *    warehouse and location, so even a hundred SKUs can be several pages, and
- *    the quantities are summed across them rather than last-one-wins.
+ *  - **It asks only for the SKUs it needs**, so a resumed import re-reads only what it is about to
+ *    write. The filter is one `sku` parameter per SKU, {@link MAX_SKUS_PER_LOOKUP} at most; the
+ *    comma-joined list this used to send is refused with a 400, which left every imported product
+ *    at zero stock.
+ *  - **It follows the cursor to the end** and sums, in case a SKU has several rows. The endpoint
+ *    ignores `page`.
  *
  * A server that ignores the filter is handled too: unwanted SKUs are simply not
  * in `wanted` and are dropped.
@@ -326,24 +330,29 @@ export async function fetchStockForSkus(
   const wanted = new Set(skus);
   if (wanted.size === 0) return stock;
 
-  for (let page = 1; page <= MAX_INVENTORY_PAGES; page += 1) {
-    const body = await getPage(
-      INVENTORY_URL,
-      apiKey,
-      fetchImpl,
-      { page, page_size: PAGE_SIZE, limit: PAGE_SIZE, sku: [...wanted].join(',') },
-      sleep
-    );
-    const rows = Array.isArray(body.inventory) ? body.inventory : [];
+  const all = [...wanted];
+  for (let start = 0; start < all.length; start += MAX_SKUS_PER_LOOKUP) {
+    let query: Record<string, string | number | string[]> = {
+      limit: PAGE_SIZE,
+      sku: all.slice(start, start + MAX_SKUS_PER_LOOKUP),
+    };
 
-    for (const raw of rows) {
-      const item = raw as { sku?: string; available?: number };
-      if (!item.sku || !wanted.has(item.sku)) continue;
-      const available = Number(item.available ?? 0);
-      stock.set(item.sku, (stock.get(item.sku) ?? 0) + (Number.isFinite(available) ? available : 0));
+    for (let page = 1; page <= MAX_INVENTORY_PAGES; page += 1) {
+      const body = await getPage(INVENTORY_URL, apiKey, fetchImpl, query, sleep);
+      const rows = Array.isArray(body.inventory) ? body.inventory : [];
+
+      for (const raw of rows) {
+        const item = raw as { sku?: string; available?: number };
+        if (!item.sku || !wanted.has(item.sku)) continue;
+        const available = Number(item.available ?? 0);
+        stock.set(item.sku, (stock.get(item.sku) ?? 0) + (Number.isFinite(available) ? available : 0));
+      }
+
+      const href = (body.links as { next?: { href?: string } | null } | undefined)?.next?.href;
+      const cursor = href ? new URL(href, INVENTORY_URL).searchParams.get('cursor') : null;
+      if (!cursor) break;
+      query = { cursor };
     }
-
-    if (!hasNextPage(body, page, rows.length)) break;
   }
 
   return stock;
@@ -449,10 +458,13 @@ export async function runImportSlice(options: ImportSliceOptions): Promise<Impor
           fetchImpl,
           sleep
         );
-      } catch {
-        // Inventory is a nice-to-have. A catalog with no stock levels still
-        // beats no catalog, so this failure is swallowed deliberately — but it
-        // is now swallowed per page, so one bad page cannot zero the catalog.
+      } catch (error) {
+        // A catalog with no stock levels still beats no catalog, but say so: this
+        // was silent, which hid a request ShipStation had always refused.
+        console.warn(
+          `[onboarding/import] no stock levels for products page ${progress.page}:`,
+          error instanceof Error ? error.message : error
+        );
       }
 
       let imported = progress.imported;

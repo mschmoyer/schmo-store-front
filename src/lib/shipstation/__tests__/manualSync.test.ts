@@ -105,8 +105,8 @@ describe('runManualSync', () => {
     const result = await runManualSync(STORE, { operations: ['inventory'] });
 
     expect(mockRunSyncPage).toHaveBeenCalledTimes(3);
-    expect(mockRunSyncPage).toHaveBeenNthCalledWith(1, 'inventory', 'key', STORE, 1, {});
-    expect(mockRunSyncPage).toHaveBeenNthCalledWith(3, 'inventory', 'key', STORE, 3, {});
+    expect(mockRunSyncPage).toHaveBeenNthCalledWith(1, 'inventory', 'key', STORE, 1, {}, undefined);
+    expect(mockRunSyncPage).toHaveBeenNthCalledWith(3, 'inventory', 'key', STORE, 3, {}, undefined);
     expect(result.operations[0].pages).toBe(3);
     expect(result.operations[0].processed).toBe(30);
     expect(result.operations[0].truncated).toBe(false);

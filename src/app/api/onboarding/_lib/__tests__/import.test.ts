@@ -164,11 +164,16 @@ function shipStationOf(options: ShipStationFakeOptions) {
     }
 
     if (parsed.pathname.endsWith('/inventory')) {
-      const skus = (parsed.searchParams.get('sku') ?? '').split(',').filter(Boolean);
-      inventoryRequests.push({ page, skus });
+      // As observed live: one `sku` parameter each, fifty at most, and paging by cursor only.
+      const cursor = parsed.searchParams.get('cursor');
+      const { from, skus } = cursor
+        ? (JSON.parse(cursor) as { from: number; skus: string[] })
+        : { from: 1, skus: parsed.searchParams.getAll('sku') };
+      if (skus.some((sku) => sku.length > 200)) return json({ errors: [{ message: 'Length' }] }, 400);
+      inventoryRequests.push({ page: from, skus });
 
       // One row per SKU per warehouse, then paginated at PAGE_SIZE.
-      const allRows = skus.flatMap((sku) =>
+      const allRows = skus.slice(0, 50).flatMap((sku) =>
         Array.from({ length: rowsPerSku }, (_, warehouse) => ({
           sku,
           available: availablePerRow,
@@ -176,8 +181,12 @@ function shipStationOf(options: ShipStationFakeOptions) {
         })),
       );
       const pages = Math.max(1, Math.ceil(allRows.length / PAGE_SIZE));
-      const slice = allRows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-      return json({ inventory: slice, ...envelope(page, pages, allRows.length) });
+      const next = JSON.stringify({ from: from + 1, skus });
+      return json({
+        inventory: allRows.slice((from - 1) * PAGE_SIZE, from * PAGE_SIZE),
+        total: allRows.length,
+        links: { next: from < pages ? { href: `/v2/inventory?cursor=${encodeURIComponent(next)}` } : {} },
+      });
     }
 
     productPages.push(page);
@@ -558,8 +567,8 @@ describe('fetchStockForSkus', () => {
     const skus = Array.from({ length: 100 }, (_, index) => `SKU-${index}`);
     const stock = await fetchStockForSkus(skus, 'key', shipstation.fetchImpl, noSleep);
 
-    // 100 SKUs × 3 warehouse rows = 300 rows = 3 pages of 100.
-    expect(shipstation.inventoryRequests.map((request) => request.page)).toEqual([1, 2, 3]);
+    // Two lookups of 50 SKUs × 3 rows, each 150 rows = 2 pages.
+    expect(shipstation.inventoryRequests.map((request) => request.page)).toEqual([1, 2, 1, 2]);
     expect(stock.size).toBe(100);
     for (const sku of skus) expect(stock.get(sku)).toBe(12);
   });

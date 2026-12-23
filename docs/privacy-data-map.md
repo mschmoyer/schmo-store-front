@@ -12,6 +12,7 @@ Owner decisions live in `src/components/marketing/data/legal.ts`.
 | Full card number never reaches us | Stripe-hosted Checkout, `api/checkout/session`, `api/billing/checkout` |
 | Stripe's payment records are kept whole | `lib/billing/webhook-events.ts` (`webhook_events.payload`) |
 | Order sent to ShipStation | `lib/shipstation/orderPush.ts` |
+| Order and security emails sent through Resend | `lib/email/**`, `lib/auth/events.ts` |
 | Store visits, hashed IP, DNT and GPC honoured | `lib/analytics/storefront-clicks.ts`, `hooks/useStorefrontClickTracking.ts` |
 | Home page creates visit IDs regardless of DNT | `lib/analytics.ts` |
 | AI tools send store and product text, no orders | `api/admin/ai/**`, `lib/prompts/**` |

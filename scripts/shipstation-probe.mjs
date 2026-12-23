@@ -72,7 +72,7 @@ const PROBES = [
       'src/app/api/inventory/route.ts',
       'src/app/api/admin/inventory/route.ts',
     ],
-    path: '/v2/inventory?page=1&page_size=5',
+    path: '/v2/inventory?limit=5',
     collection: 'inventory',
     required: ['sku'],
     optional: ['available', 'on_hand', 'allocated'],
@@ -80,7 +80,7 @@ const PROBES = [
   {
     label: 'Inventory warehouses',
     callers: ['src/lib/shipstation/sync.ts → syncInventoryWarehousesPage'],
-    path: '/v2/inventory_warehouses?page=1&page_size=5',
+    path: '/v2/inventory_warehouses?limit=5',
     collection: 'inventory_warehouses',
     required: ['inventory_warehouse_id'],
     optional: ['name'],
@@ -88,7 +88,7 @@ const PROBES = [
   {
     label: 'Inventory locations',
     callers: ['src/lib/shipstation/sync.ts → syncInventoryLocationsPage'],
-    path: '/v2/inventory_locations?page=1&page_size=5',
+    path: '/v2/inventory_locations?limit=5',
     collection: 'inventory_locations',
     required: ['inventory_location_id'],
     optional: ['inventory_warehouse_id', 'name'],
@@ -103,30 +103,33 @@ const PROBES = [
     path: '/v2/products?page=1&page_size=5',
     collection: 'products',
     required: ['product_id'],
-    optional: ['sku', 'name', 'description', 'customs_value', 'thumbnail_url', 'active'],
+    optional: ['sku', 'name', 'description', 'customs_value', 'thumbnail_url', 'active', 'weight'],
   },
   {
-    label: 'Shipments (order push target + tracking read-back)',
-    callers: [
-      'src/lib/shipstation/sync.ts → syncShipmentsPage',
-      'src/lib/shipstation/orderPush.ts → pushOrderToShipStation',
-    ],
-    // The read side of the order flow. `external_shipment_id` is the field that
-    // matches a shipment back to the order that created it, so a response that
-    // omits it would silently strand every order without tracking — exactly the
-    // kind of shape change unit tests cannot see.
-    path: '/v2/shipments?page=1&page_size=5&sort_by=modified_at&sort_dir=desc',
+    label: 'Shipments (looked up before an order is created)',
+    callers: ['src/lib/shipstation/orderPush.ts → findExistingShipment'],
+    path: '/v2/shipments?page=1&page_size=5',
     collection: 'shipments',
-    required: ['shipment_id'],
-    optional: [
-      'external_shipment_id',
-      'shipment_status',
-      'carrier_code',
-      'service_code',
-      'tracking_number',
-      'ship_date',
-      'shipment_cost',
-    ],
+    required: ['shipment_id', 'shipment_status'],
+    optional: ['external_shipment_id', 'items'],
+    allowEmpty: true,
+  },
+  {
+    label: 'Labels (tracking read-back)',
+    callers: ['src/lib/shipstation/sync.ts → syncShipmentsPage'],
+    path: '/v2/labels?page=1&page_size=5&sort_by=created_at&sort_dir=desc',
+    collection: 'labels',
+    required: ['shipment_id', 'external_shipment_id', 'tracking_number', 'status', 'voided'],
+    optional: ['tracking_url', 'carrier_code', 'service_code', 'ship_date', 'shipment_cost', 'is_return_label'],
+    allowEmpty: true,
+  },
+  {
+    label: 'Fulfillments (tracking for orders shipped without a label)',
+    callers: ['src/lib/shipstation/sync.ts → syncShipmentsPage'],
+    path: '/v2/fulfillments?page=1&page_size=5&sort_by=created_at&sort_dir=desc',
+    collection: 'fulfillments',
+    required: ['shipment_id', 'voided', 'fulfillment_provider_code'],
+    optional: ['tracking_number', 'fulfillment_carrier_friendly_name', 'ship_date'],
     allowEmpty: true,
   },
   {

@@ -509,7 +509,7 @@ DATABASE_URL=postgresql://user:password@host:port/database
 JWT_SECRET=32_or_more_random_characters
 GOOGLE_CLIENT_ID=                         # required to sign in; see docs/authentication.md
 GOOGLE_CLIENT_SECRET=
-RESEND_API_KEY=                           # optional; emails security alerts
+RESEND_API_KEY=                           # optional; security alerts and order emails
 EMAIL_FROM=
 
 # ShipStation — per-store keys live in the database, not here.
