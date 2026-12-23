@@ -27,6 +27,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { jobQueueService } from '@/lib/services/jobQueueService';
+import { enqueueAwaitingTracking } from '@/lib/shipstation/syncOrchestrator';
 
 /** Node runtime: the queue talks to Postgres and uses `crypto`. */
 export const runtime = 'nodejs';
@@ -103,6 +104,11 @@ async function drain(request: NextRequest): Promise<NextResponse> {
   const started = Date.now();
 
   try {
+    // Its failure must not stop the drain, which every other job depends on.
+    await enqueueAwaitingTracking().catch((error: unknown) =>
+      console.error('Could not queue tracking checks:', error)
+    );
+
     const summary = await jobQueueService.processJobs({
       batchSize: BATCH_SIZE,
       budgetMs: WORK_BUDGET_MS

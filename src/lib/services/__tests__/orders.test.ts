@@ -32,6 +32,7 @@ function orderRow(overrides: Partial<OrderListRow> = {}): OrderListRow {
     order_number: 'BCA-1014',
     status: 'processing',
     fulfillment_status: 'unfulfilled',
+    not_in_shipstation: false,
     payment_status: 'completed',
     customer_first_name: 'Mason',
     customer_last_name: 'Clark',

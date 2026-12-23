@@ -11,17 +11,28 @@
  * `pending → queued → pushed | failed`, so a push that never succeeds is a visible, retriable row
  * in the merchant's order list rather than a customer-facing checkout error.
  *
- * Note on semantics, carried over from the audit: `create_sales_order: true` means this call
- * creates a *shipment* that also creates the underlying sales order. There is no separate
- * order-creation resource in the V2 contract, so "push an order for the merchant to process later"
- * is not something the API offers. That limitation is documented in `./CLAUDE.md`; nothing here
- * buys a label.
+ * `create_sales_order: true` is what puts the shipment in the merchant's Orders tab, awaiting
+ * shipment. Nothing here buys a label.
+ *
+ * **ShipStation does not de-duplicate.** Posting one `external_shipment_id` twice creates two orders
+ * (verified live, 2026-12-23), so a timeout that hid a success would make the merchant ship twice.
+ * Every attempt therefore looks for the order before creating it, and the POST itself is never
+ * retried blind.
  */
 
 import { db } from '@/lib/database/connection';
 import { jobQueueService } from '@/lib/services/jobQueueService';
 import { shipStationFetch, type ShipStationFetchOptions } from './client';
+import { SHIPPING_OPTIONS } from '@/lib/billing/cart-pricing';
 import { getIntegration } from './credentials';
+import { syncWarehousesPage } from './sync';
+import { toOunces } from './weight';
+
+/** Look-then-create rounds in one push. The queue adds its own, slower, retries on top. */
+const PUSH_ATTEMPTS = 3;
+
+/** First pause between rounds; doubles each time. */
+const PUSH_RETRY_MS = 1_000;
 
 /** Fulfilment push states stored on `orders.fulfillment_sync_status`. */
 export type FulfillmentSyncStatus = 'pending' | 'queued' | 'pushed' | 'failed' | 'not_applicable';
@@ -54,7 +65,11 @@ type OrderRowForPush = {
   shipping_postal_code: string;
   shipping_country: string | null;
   shipping_amount: string | null;
+  shipping_method: string | null;
+  tax_amount: string | null;
   total_amount: string;
+  status: string;
+  payment_status: string | null;
   fulfillment_sync_status: string;
   shipstation_shipment_id: string | null;
 };
@@ -66,6 +81,9 @@ type OrderItemRowForPush = {
   quantity: number;
   unit_price: string;
   product_id: string | null;
+  weight: string | null;
+  weight_unit: string | null;
+  requires_shipping: boolean | null;
 };
 
 /** A ship-from address in V2 shape. */
@@ -89,6 +107,8 @@ export interface OrderPushResult {
   /** ShipStation's shipment id, when the push succeeded. */
   shipmentId?: string;
   error?: string;
+  /** Set on success when the merchant still has something to fix, such as a missing weight. */
+  warning?: string;
   /** True when another attempt could plausibly succeed. */
   retryable?: boolean;
 }
@@ -97,12 +117,14 @@ export interface OrderPushResult {
  * Record the fulfilment push state on an order.
  *
  * @param orderId - Order UUID.
+ * @param storeId - Owning store.
  * @param status - New state.
  * @param options - Shipment id on success, error text on failure.
  * @returns Nothing.
  */
 export async function setFulfillmentSyncStatus(
   orderId: string,
+  storeId: string,
   status: FulfillmentSyncStatus,
   options: { shipmentId?: string | null; error?: string | null; incrementAttempts?: boolean } = {}
 ): Promise<void> {
@@ -123,13 +145,14 @@ export async function setFulfillmentSyncStatus(
             fulfillment_pushed_at = CASE WHEN $2::text = 'pushed' THEN NOW() ELSE fulfillment_pushed_at END,
             fulfillment_sync_attempts = fulfillment_sync_attempts + CASE WHEN $5 THEN 1 ELSE 0 END,
             updated_at = NOW()
-      WHERE id = $1`,
+      WHERE id = $1 AND store_id = $6`,
     [
       orderId,
       status,
       options.error ?? null,
       options.shipmentId ?? null,
-      options.incrementAttempts ?? false
+      options.incrementAttempts ?? false,
+      storeId
     ]
   );
 }
@@ -156,7 +179,7 @@ export async function enqueueOrderPush(input: {
     const integration = await getIntegration(storeId, { activeOnly: true });
 
     if (!integration?.apiKey) {
-      await setFulfillmentSyncStatus(orderId, 'not_applicable', {
+      await setFulfillmentSyncStatus(orderId, storeId, 'not_applicable', {
         error: 'No active ShipStation integration for this store'
       });
       return { enqueued: false, reason: 'no_integration' };
@@ -170,7 +193,7 @@ export async function enqueueOrderPush(input: {
       { storeId, dedupeKey: `order_push:${orderId}` }
     );
 
-    await setFulfillmentSyncStatus(orderId, 'queued', { error: null });
+    await setFulfillmentSyncStatus(orderId, storeId, 'queued', { error: null });
 
     return { enqueued: jobId !== null, reason: jobId === null ? 'already_queued' : undefined };
   } catch (error) {
@@ -178,7 +201,7 @@ export async function enqueueOrderPush(input: {
     console.error(`Failed to enqueue ShipStation push for order ${orderId}:`, message);
 
     // Leave the order visible as needing attention rather than swallowing the problem.
-    await setFulfillmentSyncStatus(orderId, 'failed', { error: message }).catch(() => undefined);
+    await setFulfillmentSyncStatus(orderId, storeId, 'failed', { error: message }).catch(() => undefined);
     return { enqueued: false, reason: 'enqueue_failed' };
   }
 }
@@ -290,7 +313,8 @@ export async function pushOrderToShipStation(
     `SELECT id, store_id, order_number, customer_email, customer_phone,
             shipping_first_name, shipping_last_name, shipping_address_line1,
             shipping_address_line2, shipping_city, shipping_state, shipping_postal_code,
-            shipping_country, shipping_amount, total_amount,
+            shipping_country, shipping_amount, shipping_method, tax_amount, total_amount,
+            status, payment_status,
             fulfillment_sync_status, shipstation_shipment_id
        FROM orders
       WHERE id = $1 AND store_id = $2`,
@@ -307,29 +331,49 @@ export async function pushOrderToShipStation(
     return { ok: true, shipmentId: order.shipstation_shipment_id };
   }
 
+  if (order.status === 'cancelled' || order.payment_status === 'refunded') {
+    return { ok: false, error: 'The order was cancelled or refunded', retryable: false };
+  }
+
   const integration = await getIntegration(storeId, { activeOnly: true });
   if (!integration?.apiKey) {
     return { ok: false, error: 'No active ShipStation integration', retryable: false };
   }
 
-  const shipFrom = await resolveShipFrom(storeId, integration.configuration.shipFromAddress);
+  const { apiKey } = integration;
+  const configured = integration.configuration.shipFromAddress;
+  let shipFrom = await resolveShipFrom(storeId, configured);
+  if (!shipFrom) {
+    // A store can take its first order before its first sync. Fetch the address rather than fail.
+    try {
+      await syncWarehousesPage(apiKey, storeId, network);
+      shipFrom = await resolveShipFrom(storeId, configured);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'unknown error';
+      return { ok: false, error: `Could not read your ship-from address: ${message}`, retryable: true };
+    }
+  }
   if (!shipFrom) {
     return {
       ok: false,
       error:
-        'No ship-from address configured. Add a warehouse in ShipStation and run a warehouse sync, ' +
-        'or set a ship-from address on the integration.',
+        'No ship-from address. Add a Ship From Location with a full address in ShipStation, then send the order again.',
       retryable: false
     };
   }
 
   const itemsResult = await db.query<OrderItemRowForPush>(
-    `SELECT product_sku, product_name, quantity, unit_price, product_id
-       FROM order_items
-      WHERE order_id = $1 AND store_id = $2
-      ORDER BY created_at ASC`,
+    `SELECT oi.product_sku, oi.product_name, oi.quantity, oi.unit_price, oi.product_id,
+            p.weight, p.weight_unit, p.requires_shipping
+       FROM order_items oi
+       LEFT JOIN products p ON p.id = oi.product_id AND p.store_id = oi.store_id
+      WHERE oi.order_id = $1 AND oi.store_id = $2
+      ORDER BY oi.created_at ASC`,
     [orderId, storeId]
   );
+
+  const { ounces, missing } = parcelWeight(itemsResult.rows);
+  const service = SHIPPING_OPTIONS.find((option) => option.id === order.shipping_method)?.name;
 
   const payload = {
     shipments: [
@@ -361,20 +405,129 @@ export async function pushOrderToShipStation(
         // conversion here — that bug is specific to the legacy XML feed (P1-6).
         amount_paid: { currency: 'USD', amount: Number(order.total_amount) },
         shipping_paid: { currency: 'USD', amount: Number(order.shipping_amount ?? 0) },
+        tax_paid: { currency: 'USD', amount: Number(order.tax_amount ?? 0) },
+        // What the shopper chose and paid for. Without it an overnight order looks like any other.
+        ...(service ? { requested_shipment_service: service } : {}),
+        packages: [{ weight: { value: ounces, unit: 'ounce' as const } }],
         create_sales_order: true
       }
     ]
   };
 
+  const warning = missing.length
+    ? `Sent without a package weight, because ${missing.join(', ')} ${missing.length === 1 ? 'has' : 'have'} none. ` +
+      'Enter the weight in ShipStation before buying a label.'
+    : undefined;
+
+  const sleep =
+    network.sleepImpl ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+  for (let attempt = 1; ; attempt++) {
+    let outcome = await findExistingShipment(apiKey, order, network);
+    if (outcome === null) {
+      outcome = await createShipment(apiKey, order.order_number, payload, network);
+    }
+    if (outcome.ok) return { ...outcome, warning };
+    if (!outcome.retryable || attempt >= PUSH_ATTEMPTS) return outcome;
+    await sleep(PUSH_RETRY_MS * 2 ** (attempt - 1));
+  }
+}
+
+/**
+ * Total an order's parcel weight.
+ *
+ * @param items - The order's lines, joined to their products.
+ * @returns Ounces, and the SKUs with no weight. One unknown makes the total zero: ShipStation flags a
+ *   missing weight, whereas a partial one looks finished and buys too little postage.
+ */
+export function parcelWeight(
+  items: ReadonlyArray<
+    Pick<
+      OrderItemRowForPush,
+      'product_sku' | 'product_name' | 'quantity' | 'weight' | 'weight_unit' | 'requires_shipping'
+    >
+  >
+): { ounces: number; missing: string[] } {
+  const missing: string[] = [];
+  let total = 0;
+
+  for (const item of items) {
+    if (item.requires_shipping === false) continue;
+    const each = toOunces(item.weight, item.weight_unit);
+    if (each === null) missing.push(item.product_sku ?? item.product_name);
+    else total += each * item.quantity;
+  }
+
+  return { ounces: missing.length ? 0 : Math.round(total * 100) / 100, missing };
+}
+
+/**
+ * Look for an order an earlier attempt already created.
+ *
+ * `external_shipment_id` alone is not proof: the merchant's other sales channels share the account.
+ * The line ids are ours, so they are what confirms it.
+ *
+ * @param apiKey - Merchant's V2 API key.
+ * @param order - The order being pushed.
+ * @param network - Injected network primitives.
+ * @returns The existing shipment, null when there is none, or a failure when ShipStation did not say.
+ */
+async function findExistingShipment(
+  apiKey: string,
+  order: Pick<OrderRowForPush, 'order_number'>,
+  network: OrderPushNetworkOptions
+): Promise<OrderPushResult | null> {
+  const response = await shipStationFetch<{
+    shipments?: Array<{
+      shipment_id?: string;
+      shipment_status?: string;
+      items?: Array<{ external_order_item_id?: string | null }>;
+    }>;
+  }>(
+    `/v2/shipments?page_size=25&external_shipment_id=${encodeURIComponent(order.order_number)}`,
+    { apiKey, operation: `look up order ${order.order_number}`, ...network }
+  );
+
+  if (!response.ok) {
+    return { ok: false, error: response.error, retryable: response.retryable };
+  }
+
+  const match = response.data.shipments?.find(
+    (shipment) =>
+      shipment.shipment_status !== 'cancelled' &&
+      shipment.items?.some((item) =>
+        item.external_order_item_id?.startsWith(`${order.order_number}-`)
+      )
+  );
+
+  return match?.shipment_id ? { ok: true, shipmentId: match.shipment_id } : null;
+}
+
+/**
+ * Create the shipment and its sales order. One attempt; see the file header for why.
+ *
+ * @param apiKey - Merchant's V2 API key.
+ * @param orderNumber - For the log label.
+ * @param payload - Request body.
+ * @param network - Injected network primitives.
+ * @returns The outcome.
+ */
+async function createShipment(
+  apiKey: string,
+  orderNumber: string,
+  payload: unknown,
+  network: OrderPushNetworkOptions
+): Promise<OrderPushResult> {
   const response = await shipStationFetch<{
     has_errors?: boolean;
     shipments?: Array<{ shipment_id?: string; errors?: string[] }>;
   }>('/v2/shipments', {
-    apiKey: integration.apiKey,
+    apiKey,
     method: 'POST',
     body: payload,
-    operation: `create shipment ${order.order_number}`,
-    ...network
+    operation: `create shipment ${orderNumber}`,
+    ...network,
+    maxAttempts: 1
   });
 
   if (!response.ok) {
@@ -423,18 +576,28 @@ export async function processOrderPushJob(
     return false;
   }
 
-  const result = await pushOrderToShipStation(orderId, storeId, network);
+  // One push per order at a time: the queue and the merchant's "Send" button can overlap, and two
+  // simultaneous look-ups would both find nothing.
+  const result = await db.transaction(async (client) => {
+    const lock = await client.query<{ locked: boolean }>(
+      `SELECT pg_try_advisory_xact_lock(hashtextextended('order_push:' || $1::text, 0)) AS locked`,
+      [orderId]
+    );
+    return lock.rows[0]?.locked ? pushOrderToShipStation(orderId, storeId, network) : null;
+  });
+
+  if (result === null) return true;
 
   if (result.ok) {
-    await setFulfillmentSyncStatus(orderId, 'pushed', {
+    await setFulfillmentSyncStatus(orderId, storeId, 'pushed', {
       shipmentId: result.shipmentId ?? null,
-      error: null,
+      error: result.warning ?? null,
       incrementAttempts: true
     });
     return true;
   }
 
-  await setFulfillmentSyncStatus(orderId, 'failed', {
+  await setFulfillmentSyncStatus(orderId, storeId, 'failed', {
     error: result.error ?? 'Unknown push failure',
     incrementAttempts: true
   });

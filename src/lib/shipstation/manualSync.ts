@@ -122,6 +122,7 @@ async function runOperation(
   try {
     let page = 1;
     let hasMore = true;
+    let cursor: string | undefined;
 
     while (hasMore) {
       // Checked before the call, not after: a page started with no budget left is the invocation
@@ -131,13 +132,14 @@ async function runOperation(
         break;
       }
 
-      const result = await runSyncPage(operation, apiKey, storeId, page, network);
+      const result = await runSyncPage(operation, apiKey, storeId, page, network, cursor);
 
       processed += result.processed;
       added += result.added;
       updated += result.updated;
       pages += 1;
       hasMore = result.hasMore;
+      cursor = result.cursor;
       page += 1;
 
       if (hasMore && pages >= PAGE_CAP) {

@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
-import { AGEING_THRESHOLD_DAYS, ORDER_UNSHIPPED_STATUSES, type OrderStatus } from '@/lib/services/orders';
+import {
+  AGEING_THRESHOLD_DAYS,
+  NOT_IN_SHIPSTATION_SQL,
+  ORDER_UNSHIPPED_STATUSES,
+  type OrderStatus,
+} from '@/lib/services/orders';
 
 /** An order row plus the derived fields the detail view needs. */
 interface OrderDetailRow {
@@ -58,7 +63,8 @@ export async function GET(
     // Scoped by store_id as well as id so one merchant cannot read another's
     // order by guessing a uuid.
     const orderResult = await db.query<OrderDetailRow>(
-      `SELECT o.*, (CURRENT_DATE - o.created_at::date) AS age_days
+      `SELECT o.*, (CURRENT_DATE - o.created_at::date) AS age_days,
+              ${NOT_IN_SHIPSTATION_SQL} AS not_in_shipstation
          FROM orders o
         WHERE o.id = $1 AND o.store_id = $2`,
       [id, user.storeId]

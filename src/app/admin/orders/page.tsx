@@ -43,6 +43,7 @@ interface OrdersSummary {
   ageingValue: number;
   oldestUnshippedDays: number;
   awaitingTracking: number;
+  notInShipStation: number;
   ageingThresholdDays: number;
 }
 
@@ -55,6 +56,7 @@ const EMPTY_SUMMARY: OrdersSummary = {
   ageingValue: 0,
   oldestUnshippedDays: 0,
   awaitingTracking: 0,
+  notInShipStation: 0,
   ageingThresholdDays: 7,
 };
 
@@ -64,6 +66,7 @@ const STATUS_FILTERS = [
   { value: 'shipped', label: 'Shipped' },
   { value: 'completed', label: 'Completed' },
   { value: 'cancelled', label: 'Cancelled' },
+  { value: 'not_in_shipstation', label: 'Not in ShipStation' },
 ];
 
 /** Status pill tone. Only a genuinely bad state earns a warm colour (§2). */
@@ -267,6 +270,27 @@ export default function OrdersPage(): React.ReactElement {
         </StatGrid>
       )}
 
+      {summary.notInShipStation > 0 && status !== 'not_in_shipstation' ? (
+        <Alert
+          color="red"
+          variant="light"
+          icon={<IconAlertTriangle size={18} />}
+          title={`${summary.notInShipStation} paid order${summary.notInShipStation === 1 ? ' is' : 's are'} not in ShipStation`}
+        >
+          <Anchor
+            component="button"
+            type="button"
+            size="sm"
+            onClick={() => {
+              setStatus('not_in_shipstation');
+              setPage(1);
+            }}
+          >
+            Show them
+          </Anchor>
+        </Alert>
+      ) : null}
+
       <Paper className={styles.controls}>
         <Group justify="space-between" align="center" wrap="wrap" gap="sm">
           <SegmentedControl
@@ -330,6 +354,12 @@ export default function OrdersPage(): React.ReactElement {
                         <Text className={styles.ageLine}>
                           <IconAlertTriangle size={13} aria-hidden="true" />
                           Waiting {order.ageDays} days
+                        </Text>
+                      ) : null}
+                      {order.notInShipStation ? (
+                        <Text className={styles.ageLine}>
+                          <IconAlertTriangle size={13} aria-hidden="true" />
+                          Not in ShipStation
                         </Text>
                       ) : null}
                     </Table.Td>

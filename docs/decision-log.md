@@ -1,5 +1,28 @@
 # Decision Log
 
+## 2026-12-23
+
+### ShipStation, against a real account for the first time
+
+**Problem**: the integration had only met mocks written from the docs. Against a live account, tracking
+never came back, webhooks were refused, a retry could duplicate an order, weights were zero, product
+sync failed on every run, and stock past the first page never loaded.
+
+- [x] Orders carry weight, shipping service and tax, and are looked up before they are created
+- [x] Tracking read from labels and fulfilments; voided labels reopen the order
+- [x] Webhooks registered whenever a key is saved, and any delivery triggers a tracking sync
+- [x] Unsent orders are flagged in `/admin/orders`, with a button to send them
+- [x] Product sync writes again (its conflict target did not match a partial index), imports weights,
+      links existing SKUs, and survives duplicate SKUs
+- [x] Inventory pages by cursor; onboarding asks for stock in the form ShipStation accepts
+- [x] The mock and test fakes copy the observed behaviour, listed in `src/lib/shipstation/CLAUDE.md`
+- [ ] After deploy: confirm a real webhook arrives. Stores connected earlier must save their key again
+- [ ] Email shoppers when an order ships
+- [ ] Cancel in ShipStation when an order is cancelled or refunded here
+
+**An unknown weight does not hold an order back.** It is sent at zero with a warning naming the products:
+ShipStation asks for a weight before selling a label, whereas a held order is a paid order nobody sees.
+
 ## 2026-12-22
 
 ### Unconnected stores, preview deployments, admin chrome
