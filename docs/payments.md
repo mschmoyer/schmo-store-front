@@ -244,10 +244,10 @@ Three things this endpoint gets right, in order:
 | `checkout.session.completed` | A + B | Subscription mode → sync the subscription, then close out a platform signup coupon's redemption (`attributed → redeemed`, §8 below) if the subscription carries one. Payment mode → create the order, items, inventory movement and storefront coupon usage in **one transaction** |
 | `checkout.session.expired` | B | Mark the `checkout_sessions` row `expired` |
 | `customer.subscription.created` | A | Upsert the local mirror |
-| `customer.subscription.updated` | A | Upsert (status, period, `cancel_at_period_end`) |
+| `customer.subscription.updated` | A | Re-read from Stripe, then upsert (status, period, `cancel_at_period_end`); a late event must not undo a newer one |
 | `customer.subscription.deleted` | A | Upsert, then mark canceled |
 | `invoice.paid` | A | Record the payment and re-read the subscription so the period rolls forward |
-| `invoice.payment_failed` | A | Record the failure; the merchant keeps access while Stripe retries (`past_due` is still entitled) |
+| `invoice.payment_failed` | A | Record the failure; the storefront stays up for the grace period while Stripe retries |
 | `account.updated` | Connect | Refresh `payment_accounts` capabilities |
 | `charge.refunded` | B | Set `orders.refunded_amount` and `payment_status` (`refunded` / `partially_refunded`) |
 | *anything else* | — | **200 with `outcome: "ignored"`** — Stripe retries non-2xx, so unmodelled events must be acknowledged |
@@ -471,9 +471,21 @@ to equal 30 days today**:
 Grace is messaging only. `resolveDiscountNotice()` (`billing/discount-notice.ts`) never produces a
 grace state when a card is on file — Stripe's own dunning already retries a failed charge for weeks
 and `isEntitled()` already counts `past_due` as entitled, so a second, product-level grace clock
-would just disagree with the first one. Nothing in this codebase disables a storefront for
-non-payment yet (§9 below), coupon-funded or otherwise — grace decides what the dashboard says, not
-what the platform allows.
+would just disagree with the first one. Non-payment is enforced separately, by `billing/grace.ts` (next section).
+
+### When a merchant stops paying
+
+`subscriptions.lapsed_at` records the first `past_due`, `unpaid`, `paused` or `canceled`, survives
+moves between them, and clears when the subscription is good again. `BILLING_GRACE_DAYS` (14) later
+the storefront, its public APIs, checkout and the sitemap treat the store as closed, all through
+`publicStoreSql` in `database/public-store.ts`. Admin, billing and theme preview stay open.
+
+* Never subscribing is not lapsing; those stores are untouched.
+* Shoppers are told the shop is closed, never why. The merchant is told on `/admin` and `/admin/billing`.
+* Nothing is scheduled: the date is compared when the store is read, so paying brings it back as soon
+  as the webhook lands.
+* Refunds of subscription payments are by request, issued in the Stripe dashboard. That is the policy,
+  not a missing feature.
 
 ### Why `checkout.session.completed`, not `customer.subscription.created`
 
@@ -542,8 +554,8 @@ list reads as a history rather than a moving target.
 * **No refund UI.** `charge.refunded` is recorded when a refund is issued from the Stripe dashboard,
   but there is no in-app way to issue one, and a refund does not restock inventory.
 * **No customer-facing receipt email from us.** Stripe's own receipt is the only email sent.
-* **No entitlement enforcement.** `subscriptions.status` is recorded and displayed, but nothing yet
-  disables a storefront whose merchant stopped paying.
+* ~~No entitlement enforcement.~~ **Fixed (2026-12-22)** for lapsed subscriptions. A merchant who never
+  subscribes still keeps a live storefront.
 * ~~Free orders are rejected.~~ **Fixed (2026-08-12).** A cart that prices to exactly zero skips
   Stripe entirely: the order is written synchronously in `POST /api/checkout/session` and the
   shopper goes straight to confirmation, regardless of whether the store has connected a payment

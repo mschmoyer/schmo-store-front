@@ -9,11 +9,8 @@ interface Item {
 /**
  * Copy deck §4.4.
  *
- * The refund question is present deliberately. §4.4 gates the *answer* on an
- * actual refund-policy decision but forbids omitting the question — "buyers
- * read the absence". The answer below therefore states the position we can
- * stand behind today and does not invent terms. Replace it the moment a policy
- * is written.
+ * The refund question stays even though the answer is short: "buyers read the absence". Keep the
+ * answer in step with `refunds` in `data/legal.ts`.
  */
 const ITEMS: readonly Item[] = [
   {
@@ -50,7 +47,7 @@ const ITEMS: readonly Item[] = [
   {
     question: 'Do you offer refunds?',
     answer:
-      'We haven’t written a refund policy yet, and we’d rather say so than invent terms we haven’t decided. What is true today: you can cancel in your admin at any time, and cancelling inside the $1 period means the $19.99 is never charged. When the policy is written it will be published here.',
+      'By request. Ask us and we’ll look at it. You can cancel in your admin at any time, and cancelling inside the $1 period means the $19.99 is never charged.',
   },
 ];
 

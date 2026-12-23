@@ -8,8 +8,8 @@
  * {@link resolveDiscountNotice}, the single place `PLATFORM_DISCOUNT_GRACE_DAYS` and the warning
  * threshold are defined — duplicating either here risks two screens disagreeing about what day it
  * is. `'nothing-to-say'` renders nothing at all (§5.1: "quiet for eleven months, clear for the
- * last one") — no placeholder, no empty card. Grace is messaging only (§5.2): nothing here
- * disables a storefront, and every grace state says so.
+ * last one") — no placeholder, no empty card. This alert only talks: `billing/grace.ts` decides when
+ * a storefront goes offline, and `BillingLapseNotice` replaces this alert once a payment has failed.
  *
  * Only `informational` (a card is on file, so the window closing is just information) is
  * dismissible; `actionable`/`in-grace`/`grace-exhausted` (no card — this banner is the only place
@@ -202,10 +202,9 @@ export function DiscountNoticeAlert({
       >
         <Stack gap="sm">
           <Text size="sm">
-            Your discount ended on {formatDate(notice.discountEndsAt)}. Your storefront is still
-            live — add a payment method by {formatDate(notice.graceEndsAt)} (
-            {notice.daysRemainingInGrace} {dayWord(notice.daysRemainingInGrace)} left) to keep
-            billing in good standing.
+            Your discount ended on {formatDate(notice.discountEndsAt)}. Add a payment method by{' '}
+            {formatDate(notice.graceEndsAt)} ({notice.daysRemainingInGrace}{' '}
+            {dayWord(notice.daysRemainingInGrace)} left) to keep your storefront online.
           </Text>
           <Group>
             <Button
@@ -234,8 +233,8 @@ export function DiscountNoticeAlert({
         <Text size="sm">
           Your discount ended on {formatDate(notice.discountEndsAt)} and the {' '}
           {Math.round((notice.graceEndsAt.getTime() - notice.discountEndsAt.getTime()) / 86_400_000)}
-          -day grace period has passed. Your storefront is still live — add a payment method
-          whenever you&apos;re ready to keep using RebelShops.
+          -day grace period has passed. Your storefront needs a payment method to stay online.
+          Your products, orders and settings are kept.
         </Text>
         <Group>
           <Button

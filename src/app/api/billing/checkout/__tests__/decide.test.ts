@@ -24,7 +24,12 @@ jest.mock('../../../../../lib/database/connection', () => ({
   db: { query: jest.fn(), transaction: jest.fn(), initialize: jest.fn() },
 }));
 
-import { resolvePlatformCouponDiscount, type ResolvePlatformCouponDiscountDeps } from '../decide';
+import {
+  limitIntroToFirstSubscription,
+  refuseSecondSubscription,
+  resolvePlatformCouponDiscount,
+  type ResolvePlatformCouponDiscountDeps,
+} from '../decide';
 import type { PlatformCouponClaimRecord } from '@/lib/billing/coupon-claims';
 import type { PlatformCouponRecord } from '@/lib/platform/coupons';
 
@@ -306,5 +311,52 @@ describe('resolvePlatformCouponDiscount: exactly one discount is ever chosen', (
     if (result.ok) {
       expect(result.discount.kind).toBe('platform_coupon');
     }
+  });
+});
+
+describe('refuseSecondSubscription', () => {
+  const sub = (status: string, cancel_at_period_end = false, cancel_at: number | null = null) => ({
+    status,
+    cancel_at_period_end,
+    cancel_at,
+  });
+
+  it('allows a first subscription, and another after the last one ended', () => {
+    expect(refuseSecondSubscription([])).toBeNull();
+    expect(refuseSecondSubscription([sub('canceled'), sub('incomplete_expired')])).toBeNull();
+  });
+
+  it('refuses while one is active, even beside an old canceled one', () => {
+    expect(refuseSecondSubscription([sub('canceled'), sub('active')])?.code).toBe('ALREADY_SUBSCRIBED');
+  });
+
+  it('refuses while a canceled one is still running out its paid period', () => {
+    expect(refuseSecondSubscription([sub('active', true)])?.code).toBe('CANCELLATION_PENDING');
+    expect(refuseSecondSubscription([sub('active', false, 1_800_000_000)])?.code).toBe(
+      'CANCELLATION_PENDING'
+    );
+  });
+
+  it.each(['past_due', 'unpaid'])('sends a %s merchant to pay what they owe', (status) => {
+    expect(refuseSecondSubscription([sub(status)])?.code).toBe('PAYMENT_OVERDUE');
+  });
+});
+
+describe('limitIntroToFirstSubscription', () => {
+  const ended = [{ status: 'canceled', cancel_at_period_end: false }];
+
+  it('gives the intro offer once', () => {
+    expect(limitIntroToFirstSubscription({ kind: 'intro' }, [])).toEqual({ kind: 'intro' });
+    expect(limitIntroToFirstSubscription({ kind: 'intro' }, ended)).toEqual({ kind: 'none' });
+  });
+
+  it('does not count a first payment that never went through', () => {
+    const failed = [{ status: 'incomplete_expired', cancel_at_period_end: false }];
+    expect(limitIntroToFirstSubscription({ kind: 'intro' }, failed)).toEqual({ kind: 'intro' });
+  });
+
+  it('leaves a coupon alone for a returning merchant', () => {
+    const chosen = { kind: 'platform_coupon', source: 'coupon_request', coupon: coupon() } as const;
+    expect(limitIntroToFirstSubscription(chosen, ended)).toBe(chosen);
   });
 });

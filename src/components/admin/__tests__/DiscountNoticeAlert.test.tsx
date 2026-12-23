@@ -105,7 +105,7 @@ describe('DiscountNoticeAlert', () => {
     renderAlert({ discountEndsAt: daysFromNow(-15), hasPaymentMethod: false });
     const alert = screen.getByRole('alert');
     expect(within(alert).getByText(/grace period has passed/i)).toBeInTheDocument();
-    expect(within(alert).getByText(/storefront is still live/i)).toBeInTheDocument();
+    expect(within(alert).getByText(/needs a payment method to stay online/i)).toBeInTheDocument();
     expect(within(alert).getByRole('button', { name: /add a payment method/i })).toBeInTheDocument();
   });
 

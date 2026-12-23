@@ -4,7 +4,7 @@
  * Current platform-billing state for the signed-in merchant: plan, what they pay now, what they
  * will pay once any discount window closes, the next charge date, and whether Stripe is configured.
  *
- * Not yet subscribed: `pendingOffer` names what Checkout would actually charge today, using the
+ * Able to subscribe (never has, or the last one ended): `pendingOffer` names what Checkout would actually charge today, using the
  * identical precedence as `POST /api/billing/checkout` so the two never disagree. Subscribed:
  * `subscription.discount` says which discount is actually live and when it ends, rather than
  * assuming every discount is the intro offer.
@@ -16,12 +16,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireMerchant } from '@/lib/billing/auth';
 import {
   getBillingCustomerId,
+  getOwnerBillingState,
   getSubscriptionForOwner,
   isEntitled,
   lookupPlatformCouponByStripeCouponId,
   upsertSubscriptionFromStripe,
   type SubscriptionRecord,
 } from '@/lib/billing/subscriptions';
+import { canStartNewSubscription, describeLapse, isLapsedStatus } from '@/lib/billing/grace';
 import { resolveActiveClaim } from '@/lib/billing/coupon-claims';
 import {
   PLATFORM_INTRO_AMOUNT_CENTS,
@@ -146,11 +148,36 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       }
     }
 
+    // Someone fixing a lapse is looking at this page. Ask Stripe, so a webhook we missed cannot keep
+    // telling a merchant who has paid that they have not.
+    if (
+      subscription &&
+      isLapsedStatus(subscription.status) &&
+      !canStartNewSubscription(subscription.status)
+    ) {
+      try {
+        const stripe = tryGetStripe('billing status refresh');
+        const remote = await stripe?.subscriptions.retrieve(subscription.stripeSubscriptionId, {
+          expand: ['discounts'],
+        });
+        if (remote) subscription = (await upsertSubscriptionFromStripe(remote)) ?? subscription;
+      } catch (error) {
+        console.error('Billing status refresh failed; showing the stored status:', error);
+      }
+    }
+
+    const state = await getOwnerBillingState(merchant.userId);
+    const lapse = describeLapse(state.lapsedAt);
+    const canSubscribe = !subscription || canStartNewSubscription(subscription.status);
+    const pendingOffer = canSubscribe
+      ? await describePendingOffer(
+          merchant.userId,
+          { resolveActiveClaim, getPlatformCouponById },
+          !state.hasSubscribed
+        )
+      : null;
+
     if (!subscription) {
-      const pendingOffer = await describePendingOffer(merchant.userId, {
-        resolveActiveClaim,
-        getPlatformCouponById,
-      });
       return NextResponse.json({
         success: true,
         data: {
@@ -158,6 +185,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           subscribed: false,
           entitled: false,
           plan: { key: 'rebelshops_standard' },
+          canSubscribe,
+          lapse,
           pendingOffer,
           subscription: null,
         },
@@ -174,7 +203,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         subscribed: true,
         entitled: isEntitled(subscription.status),
         plan: { key: subscription.planKey },
-        pendingOffer: null,
+        canSubscribe,
+        lapse,
+        pendingOffer,
         subscription: {
           id: subscription.stripeSubscriptionId,
           status: subscription.status,

@@ -39,6 +39,7 @@ import { EmptyState, Price, ProductImage } from '@/components/ui';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StatCard, StatGrid } from '@/components/admin/StatCard';
 import { PanelSkeleton, StatGridSkeleton } from '@/components/admin/AdminSkeletons';
+import { BillingLapseNotice } from '@/components/admin/BillingLapseNotice';
 import { CouponNotices } from '@/components/admin/CouponNotices';
 import styles from './dashboard.module.css';
 
@@ -309,7 +310,9 @@ export default function AdminDashboard() {
        * page that can silently cost the merchant their whole storefront's billing, not just a
        * shipment.
        */}
-      <CouponNotices />
+      <BillingLapseNotice>
+        <CouponNotices />
+      </BillingLapseNotice>
 
       <Modal
         opened={visibilityModalOpen}

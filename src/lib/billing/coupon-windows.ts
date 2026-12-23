@@ -32,7 +32,7 @@ export const PLATFORM_DISCOUNT_WARNING_DAYS = 30;
 /**
  * How long after a discount window closes the merchant is still nudged rather than left alone.
  *
- * Messaging only — nothing here disables a storefront for non-payment. See
- * `docs/plans/platform-coupons.md` §5.2.
+ * `billing/grace.ts` takes an unpaid storefront offline after the same number of days, counted from
+ * the failed payment. Keep them one number, or the alert promises a date the store does not keep.
  */
 export const PLATFORM_DISCOUNT_GRACE_DAYS = 14;

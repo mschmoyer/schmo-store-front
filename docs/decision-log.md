@@ -2,6 +2,20 @@
 
 ## 2026-12-22
 
+### Subscriptions: coming back, not doubling up, and what happens when payment stops
+
+- [x] A merchant whose subscription ended can subscribe again; the page only offered "Manage or cancel"
+- [x] The $1 intro offer is for a first subscription only
+- [x] No second subscription while one is running, overdue, or cancelled but not yet over
+- [x] 14 days after payment stops the storefront goes offline until they pay. Admin stays open
+- [x] Subscription refunds are by request, handled in Stripe. Decided: no in-app refunds
+- [ ] Decide whether a merchant who never subscribes keeps a live storefront
+- [ ] Confirm production uses live Stripe keys, then subscribe, cancel and refund once with a real card
+
+- [ ] `db:verify` can hang: in its two-connection coupon case, the second insert sometimes wins the lock
+
+**Existing lapses got a fresh 14 days** from the migration, because nobody had been warned.
+
 ### Unconnected stores, preview deployments, admin chrome
 
 - [x] A paid checkout is refused unless the store's own Stripe account can take the charge. It used to

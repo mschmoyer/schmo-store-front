@@ -73,8 +73,8 @@ export function nextChargeCents(subscription: NextChargeInput): number {
  * billing page's own box is evaluated by `POST /api/billing/coupon/preview` instead.)
  */
 export interface PendingOfferSummary {
-  readonly kind: 'intro' | 'platform_coupon';
-  /** `"Intro pricing"`, or the coupon's own name. */
+  readonly kind: 'intro' | 'platform_coupon' | 'standard';
+  /** `"Intro pricing"`, `"Standard price"`, or the coupon's own name. */
   readonly label: string;
   /** The offer sentence the CTA's supporting copy renders. */
   readonly description: string;
@@ -102,12 +102,14 @@ export interface DescribePendingOfferDeps {
  *
  * @param userId - The merchant's user id.
  * @param deps - Injectable database-backed lookups. See {@link DescribePendingOfferDeps}.
+ * @param introEligible - `false` for a returning merchant, whose intro offer is spent.
  * @returns The offer that is actually pending for this merchant — a claimed, still-redeemable
  *   platform coupon when one exists, otherwise the standard intro offer.
  */
 export async function describePendingOffer(
   userId: string,
-  deps: DescribePendingOfferDeps
+  deps: DescribePendingOfferDeps,
+  introEligible = true
 ): Promise<PendingOfferSummary> {
   const claim = await deps.resolveActiveClaim(userId);
   // A `redeemed` claim already paid out on an earlier subscription; treat it as no claim.
@@ -128,6 +130,20 @@ export async function describePendingOffer(
       listAmountFormatted: formatCents(PLATFORM_LIST_AMOUNT_CENTS),
       requiresPaymentMethod: requiresPaymentMethod(coupon),
       code: coupon.code,
+    };
+  }
+
+  if (!introEligible) {
+    const price = formatCents(PLATFORM_LIST_AMOUNT_CENTS);
+    return {
+      kind: 'standard',
+      label: 'Standard price',
+      description: `${price}/month`,
+      amountDueTodayCents: PLATFORM_LIST_AMOUNT_CENTS,
+      amountDueTodayFormatted: price,
+      listAmountFormatted: price,
+      requiresPaymentMethod: true,
+      code: null,
     };
   }
 

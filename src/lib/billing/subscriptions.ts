@@ -14,6 +14,7 @@ import {
   computeIntroEndDate,
   resolveIntroCouponId,
 } from './intro-offer';
+import { isLapsedStatus } from './grace';
 import { computeDiscountedAmountCents, type PlatformCoupon } from './platform-coupons';
 
 /** A subscription row as the application consumes it. */
@@ -147,6 +148,34 @@ export async function getSubscriptionForOwner(
 
   const row = result.rows[0];
   return row ? toRecord(row) : null;
+}
+
+/** What an owner's subscriptions add up to. */
+export interface OwnerBillingState {
+  /** When they stopped paying, or `null` in good standing. Drives the grace period. */
+  readonly lapsedAt: Date | null;
+  /** Whether they have ever had a subscription that started, which uses up the intro offer. */
+  readonly hasSubscribed: boolean;
+}
+
+/**
+ * Sum up an owner's subscription history. Uses the same rule as `storeSuspendedSql`, so the admin
+ * never quotes a date the storefront does not keep.
+ *
+ * @param ownerId - The store owner's user id.
+ * @returns Their billing state.
+ */
+export async function getOwnerBillingState(ownerId: string): Promise<OwnerBillingState> {
+  const result = await db.query<{ lapsed_at: Date | null; has_subscribed: boolean | null }>(
+    `SELECT CASE WHEN BOOL_OR(status IN ('active', 'trialing')) THEN NULL
+                 ELSE MAX(lapsed_at) END AS lapsed_at,
+            BOOL_OR(status NOT IN ('incomplete', 'incomplete_expired')) AS has_subscribed
+       FROM subscriptions
+      WHERE owner_id = $1`,
+    [ownerId]
+  );
+  const row = result.rows[0];
+  return { lapsedAt: row?.lapsed_at ?? null, hasSubscribed: row?.has_subscribed === true };
 }
 
 /**
@@ -453,13 +482,15 @@ export async function upsertSubscriptionFromStripe(
         plan_key, status, currency, unit_amount, intro_amount,
         intro_coupon_id, intro_discount_id, intro_months, intro_started_at, intro_ends_at,
         trial_start, trial_end, current_period_start, current_period_end,
-        cancel_at_period_end, cancel_at, canceled_at, ended_at, latest_invoice_id, metadata
+        cancel_at_period_end, cancel_at, canceled_at, ended_at, latest_invoice_id, metadata,
+        lapsed_at
      ) VALUES (
         $1, $2, $3, $4, $5,
         $6, $7, $8, $9, $10,
         $11, $12, $13, $14, $15,
         $16, $17, $18, $19,
-        $20, $21, $22, $23, $24, $25
+        $20, $21, $22, $23, $24, $25,
+        $26
      )
      ON CONFLICT (stripe_subscription_id) DO UPDATE SET
         store_id             = COALESCE(EXCLUDED.store_id, subscriptions.store_id),
@@ -484,6 +515,9 @@ export async function upsertSubscriptionFromStripe(
         canceled_at          = EXCLUDED.canceled_at,
         ended_at             = EXCLUDED.ended_at,
         latest_invoice_id    = COALESCE(EXCLUDED.latest_invoice_id, subscriptions.latest_invoice_id),
+        -- Keep the first date: past_due -> unpaid -> canceled is one lapse, not three grace periods.
+        lapsed_at            = CASE WHEN EXCLUDED.lapsed_at IS NULL THEN NULL
+                                    ELSE COALESCE(subscriptions.lapsed_at, EXCLUDED.lapsed_at) END,
         updated_at           = NOW()
      RETURNING ${SELECT_COLUMNS}`,
     [
@@ -514,6 +548,7 @@ export async function upsertSubscriptionFromStripe(
         ? subscription.latest_invoice
         : (subscription.latest_invoice?.id ?? null),
       JSON.stringify(metadata),
+      isLapsedStatus(subscription.status) ? new Date() : null,
     ]
   );
 
