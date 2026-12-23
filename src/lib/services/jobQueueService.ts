@@ -526,7 +526,8 @@ export class JobQueueService {
       store_id: storeId,
       operation: operation as Parameters<typeof processSyncPageJob>[0]['operation'],
       run_id: runId,
-      page
+      page,
+      cursor: payloadString(payload, 'cursor')
     });
   }
 

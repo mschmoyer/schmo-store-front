@@ -11,11 +11,12 @@ import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { POST as webhook } from '@/app/api/shipstation/webhook/[storeToken]/route';
 import { db, getPool } from '@/lib/database/connection';
+import { jobQueueService } from '@/lib/services/jobQueueService';
 import { NOT_IN_SHIPSTATION_SQL } from '@/lib/services/orders';
 import { saveCredentials } from '../credentials';
 import { enqueueOrderPush, processOrderPushJob } from '../orderPush';
 import { runSyncPage, syncProductsPage, syncShipmentsPage } from '../sync';
-import { enqueueAwaitingTracking } from '../syncOrchestrator';
+import { enqueueAwaitingTracking, enqueueStoreSync } from '../syncOrchestrator';
 import {
   WEBHOOK_EVENTS,
   registerStoreWebhook,
@@ -416,6 +417,29 @@ describe('product sync', () => {
     expect(await sync(0)).toBe('12 oz');
     await db.query(`UPDATE products SET field_locks = ARRAY['weight'] WHERE store_id = $1`, [storeId]);
     expect(await sync(20)).toBe('12 oz');
+  });
+});
+
+describe('the background queue', () => {
+  it('reads every page of a cursor-paged collection, then stops', async () => {
+    const storeId = await newStore();
+    const cursors: Array<string | null> = [];
+    const realFetch = global.fetch;
+    global.fetch = (async (input: string | URL | Request) => {
+      const cursor = new URL(String(input)).searchParams.get('cursor');
+      cursors.push(cursor);
+      return new Response(JSON.stringify({
+        inventory_warehouses: [{ inventory_warehouse_id: cursor ?? 'one', name: 'Dock' }],
+        links: { next: cursor ? {} : { href: 'https://api.shipstation.com/v2/inventory_warehouses?cursor=two' } },
+      }), { status: 200 });
+    }) as typeof fetch;
+    try {
+      await enqueueStoreSync(storeId, ['inventory-warehouses']);
+      for (let pass = 0; pass < 4; pass++) await jobQueueService.processJobs({ storeId });
+    } finally {
+      global.fetch = realFetch;
+    }
+    expect(cursors).toEqual([null, 'two']);
   });
 });
 
