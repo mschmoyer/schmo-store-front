@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
+import { publicStoreSql } from '@/lib/database/public-store';
 import { BlogPost, BlogAPIResponse } from '@/types/blog';
 import { sanitizeRichText } from '@/app/store/_lib/html';
 
@@ -46,8 +47,7 @@ export async function GET(
       WHERE bp.slug = $1 
         AND s.store_slug = $2 
         AND bp.status = 'published'
-        AND s.is_active = true
-        AND s.is_public = true
+        AND ${publicStoreSql('s')}
     `, [slug, storeSlug]);
     
     if (result.rows.length === 0) {

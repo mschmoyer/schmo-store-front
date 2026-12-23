@@ -39,10 +39,15 @@ test.beforeAll(async () => {
     [email]
   );
   ownerId = user.rows[0].id;
-  await db.query(
+  const store = await db.query(
     `INSERT INTO stores (owner_id, store_name, store_slug, is_active, is_public)
-     VALUES ($1, 'Lapse Fixture', $2, TRUE, TRUE)`,
+     VALUES ($1, 'Lapse Fixture', $2, TRUE, TRUE) RETURNING id`,
     [ownerId, slug]
+  );
+  await db.query(
+    `INSERT INTO blog_posts (store_id, title, slug, content, status, published_at)
+     VALUES ($1, 'Hello', 'hello', 'Hello', 'published', NOW())`,
+    [store.rows[0].id]
   );
 });
 
@@ -73,6 +78,9 @@ for (const { when, rows, open } of [
     // Checkout answers to the same rule, or a closed shop could still take money.
     const quote = await page.request.post('/api/checkout/quote', { data: { storeSlug: slug, items: [] } });
     expect(quote.status() === 404).toBe(!open);
+
+    const post = await page.request.get(`/api/blog/by-slug/${slug}/hello`);
+    expect(post.status()).toBe(open ? 200 : 404);
 
     await page.goto(`/store/${slug}`);
     await expect(page.getByRole('heading', { name: 'This shop is closed' })).toHaveCount(open ? 0 : 1);
