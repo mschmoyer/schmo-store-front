@@ -157,14 +157,6 @@ export class OrderStatusService {
     if (order.status !== 'shipped') {
       await this.processInventoryAdjustments(order.id, 'shipment');
     }
-
-    // Queue customer notification
-    await this.queueCustomerNotification(order.id, 'shipped', storeId, {
-      tracking_number: payload.tracking_number,
-      carrier: payload.carrier_code,
-      tracking_url: this.generateTrackingUrl(payload.tracking_number, payload.carrier_code),
-      estimated_delivery: payload.estimated_delivery_date
-    });
   }
 
   /**
@@ -193,12 +185,6 @@ export class OrderStatusService {
     };
 
     await this.updateOrderStatus(updateData);
-
-    // Queue delivery confirmation notification
-    await this.queueCustomerNotification(order.id, 'delivered', storeId, {
-      delivered_date: payload.delivered_date,
-      tracking_number: payload.tracking_number
-    });
   }
 
   /**
@@ -475,64 +461,6 @@ export class OrderStatusService {
     ]);
 
     return notificationId;
-  }
-
-  /**
-   * Queue a customer notification.
-   *
-   * The job is tagged with `store_id` and a dedupe key, so a ShipStation redelivery of the same
-   * event does not email the customer twice — the partial unique index from migration 022 makes
-   * the second insert a no-op while the first is still outstanding.
-   *
-   * These jobs are now actually drained: `/api/jobs/process` on a cron reads the queue that,
-   * before this change, was written to and never read (audit P1-5).
-   *
-   * @param orderId - Order UUID.
-   * @param notificationType - Type of notification.
-   * @param storeId - Owning store.
-   * @param data - Additional data for the notification.
-   * @returns Nothing.
-   */
-  private async queueCustomerNotification(
-    orderId: UUID,
-    notificationType: 'shipped' | 'delivered' | 'exception',
-    storeId: string,
-    data: Record<string, unknown>
-  ): Promise<void> {
-    const jobId = uuidv4();
-    const trackingNumber = typeof data.tracking_number === 'string' ? data.tracking_number : 'none';
-
-    const result = await db.query(`
-      INSERT INTO job_queue (
-        id, job_type, payload, status, priority, attempts, max_attempts,
-        store_id, dedupe_key, created_at, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-      ON CONFLICT DO NOTHING
-      RETURNING id
-    `, [
-      jobId,
-      'order_notification',
-      JSON.stringify({
-        order_id: orderId,
-        notification_type: notificationType,
-        ...data
-      }),
-      'pending',
-      'medium',
-      0,
-      3,
-      storeId,
-      `notify:${orderId}:${notificationType}:${trackingNumber}`,
-      new Date(),
-      new Date()
-    ]);
-
-    if (result.rows.length === 0) {
-      console.log(`Duplicate ${notificationType} notification for order ${orderId} suppressed`);
-      return;
-    }
-
-    console.log(`Queued ${notificationType} notification for order ${orderId}`);
   }
 
   /**

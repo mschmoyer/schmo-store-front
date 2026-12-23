@@ -111,7 +111,8 @@ async function drain(request: NextRequest): Promise<NextResponse> {
 
     const summary = await jobQueueService.processJobs({
       batchSize: BATCH_SIZE,
-      budgetMs: WORK_BUDGET_MS
+      budgetMs: WORK_BUDGET_MS,
+      maxPasses: 5
     });
 
     return NextResponse.json(

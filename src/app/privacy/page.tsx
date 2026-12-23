@@ -152,13 +152,15 @@ export default function PrivacyPage() {
             product details. We don’t add shopper or order records.
           </li>
           <li>
+            <strong>Resend</strong> delivers our email. It receives the shopper’s name, email
+            address, delivery address and order details for order emails, and the merchant’s email
+            address, IP address and browser for security alerts.
+          </li>
+          <li>
             <strong>Vercel</strong> hosts the site and <strong>Neon</strong> hosts the database, so
             the information on this page passes through or is stored with them.
           </li>
         </ul>
-        <p>
-          <Decision name="emailProvider" />
-        </p>
         <p>
           <Decision name="saleOfData" />
         </p>

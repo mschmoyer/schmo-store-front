@@ -2,6 +2,18 @@
 
 ## 2026-12-23
 
+### Order confirmation and shipping emails
+
+- [x] Shoppers are emailed when an order is paid and when it ships (`src/lib/email/order-emails.ts`)
+- [x] Removed `notificationService`, which logged the shopper's address and reported success unsent
+- [x] A drain runs up to five batches, so a webhook's tracking sync and the email it leads to share one
+      invocation. Before, the email would have waited for the next visit or the daily cron
+- [ ] Let merchants choose a contact address. Replies go to the owner's sign-in email until then
+- [ ] Show on the order page whether each email was sent
+
+**Sent in the store's name from `orders@` on our domain**, the only one we can sign for. The emails state
+what the order records and nothing else: no delivery estimates or returns wording.
+
 ### ShipStation, against a real account for the first time
 
 **Problem**: the integration had only met mocks written from the docs. Against a live account, tracking
@@ -17,7 +29,7 @@ sync failed on every run, and stock past the first page never loaded.
 - [x] Inventory pages by cursor; onboarding asks for stock in the form ShipStation accepts
 - [x] The mock and test fakes copy the observed behaviour, listed in `src/lib/shipstation/CLAUDE.md`
 - [ ] After deploy: confirm a real webhook arrives. Stores connected earlier must save their key again
-- [ ] Email shoppers when an order ships
+- [x] Email shoppers when an order ships
 - [ ] Cancel in ShipStation when an order is cancelled or refunded here
 
 **An unknown weight does not hold an order back.** It is sent at zero with a warning naming the products:

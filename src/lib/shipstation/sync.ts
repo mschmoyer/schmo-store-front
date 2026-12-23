@@ -18,6 +18,7 @@
 
 import type { PoolClient } from 'pg';
 import { db } from '@/lib/database/connection';
+import { enqueueOrderEmail } from '@/lib/email/order-emails';
 import { shipStationFetch, type ShipStationFetchOptions } from './client';
 import { toStoredWeight, type ShipStationWeight } from './weight';
 
@@ -1022,7 +1023,8 @@ export async function syncShipmentsPage(
 async function recordDispatches(storeId: string, dispatches: readonly Dispatch[]): Promise<number> {
   if (dispatches.length === 0) return 0;
 
-  return db.transaction(async (client) => {
+  const announce: Array<{ id: string; tracking_number: string | null }> = [];
+  const total = await db.transaction(async (client) => {
     let updated = 0;
 
     // Voids first, so a reprinted label on the same page wins.
@@ -1052,7 +1054,7 @@ async function recordDispatches(storeId: string, dispatches: readonly Dispatch[]
     for (const parcel of newest.values()) {
       // `LEFT` because carrier codes outgrow the columns ("apicode-dummy-carrier" is 21 characters
       // against 20), and one overflow would roll back the whole page.
-      const result = await client.query(
+      const result = await client.query<{ id: string; tracking_number: string | null }>(
         `UPDATE orders
             SET tracking_number = COALESCE($4::text, tracking_number),
                 tracking_url    = $5::text,
@@ -1068,7 +1070,8 @@ async function recordDispatches(storeId: string, dispatches: readonly Dispatch[]
           WHERE store_id = $1
             AND (shipstation_shipment_id = $2 OR order_number = $3)
             AND (status IN ('pending', 'processing')
-                 OR ($4::text IS NOT NULL AND tracking_number IS DISTINCT FROM $4::text))`,
+                 OR ($4::text IS NOT NULL AND tracking_number IS DISTINCT FROM $4::text))
+          RETURNING id, tracking_number`,
         [
           storeId,
           parcel.shipmentId,
@@ -1082,10 +1085,22 @@ async function recordDispatches(storeId: string, dispatches: readonly Dispatch[]
         ]
       );
       updated += result.rowCount ?? 0;
+      announce.push(...result.rows);
     }
 
     return updated;
   });
+
+  // After the commit, so nothing is announced that then rolls back.
+  for (const order of announce) {
+    await enqueueOrderEmail({
+      order_id: order.id,
+      store_id: storeId,
+      notification_type: 'shipped',
+      tracking_number: order.tracking_number
+    });
+  }
+  return total;
 }
 
 /**

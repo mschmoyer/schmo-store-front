@@ -344,7 +344,9 @@ Per-store ShipStation keys are **never** environment variables — the platform 
 
 Live at the time of writing. Confirm against `docs/decision-log.md` before acting.
 
-- **Shoppers are not emailed when an order ships.** `notificationService.sendEmail` is a stub.
+- **A parcel sent more than 3 days after the order first shipped is not emailed.** `shipped_at` is the
+  first dispatch, and `src/lib/email/order-emails.ts` skips stale ones so a first sync cannot announce
+  old orders.
 - **Cancelling or refunding here does not cancel in ShipStation.**
 - **A multi-parcel order shows only its newest tracking number.**
 

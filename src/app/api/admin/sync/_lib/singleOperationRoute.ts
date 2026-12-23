@@ -16,6 +16,7 @@ import {
   type ManualSyncOptions
 } from '@/lib/shipstation/manualSync';
 import type { SyncOperation } from '@/lib/shipstation/sync';
+import { scheduleStoreDrain } from '@/lib/services/afterResponse';
 import { statusForResult, syncErrorResponse } from './respond';
 
 /**
@@ -46,6 +47,8 @@ export function createSyncRoute(
       }
 
       const result = await runManualSync(user.storeId, { ...options, operations });
+      // Orders found to have shipped queue an email each.
+      if (operations.includes('shipments')) scheduleStoreDrain(user.storeId);
       const errors = collectErrors(result);
 
       return NextResponse.json(

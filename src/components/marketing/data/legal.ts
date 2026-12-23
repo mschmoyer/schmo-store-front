@@ -29,9 +29,6 @@ export const LEGAL_DECISIONS = {
   contactEmail: undecided('Contact email for privacy and legal questions'),
   changeNotice: undecided('How changes are announced, and how much notice is given'),
 
-  emailProvider: undecided(
-    'If security emails are switched on, name the provider and what it receives. Otherwise leave this line out'
-  ),
   saleOfData: undecided('Whether personal information is ever sold, or shared for advertising'),
   accountRetention: undecided('How long merchant account records are kept after an account closes'),
   orderRetention: undecided('How long orders, and checkouts that were never paid for, are kept'),

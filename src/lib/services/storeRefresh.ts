@@ -61,6 +61,9 @@ export const SYNC_MIN_INTERVAL_MINUTES = 60;
  */
 export const REFRESH_DRAIN_BATCH_SIZE = 10;
 
+/** Batches per drain, so a webhook's tracking sync and the email it leads to share one invocation. */
+export const REFRESH_DRAIN_PASSES = 5;
+
 /**
  * Wall-clock budget for a visit-driven drain.
  *
@@ -409,7 +412,8 @@ async function drainStep(
     const summary = await deps.processJobs({
       storeId,
       batchSize: REFRESH_DRAIN_BATCH_SIZE,
-      budgetMs: REFRESH_DRAIN_BUDGET_MS
+      budgetMs: REFRESH_DRAIN_BUDGET_MS,
+      maxPasses: REFRESH_DRAIN_PASSES
     });
     return { outcome: describeDrain(summary), summary };
   } catch (error) {

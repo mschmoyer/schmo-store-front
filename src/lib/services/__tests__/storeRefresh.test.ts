@@ -20,6 +20,7 @@ import type { DrainSummary, ProcessJobsOptions } from '../jobQueueService';
 import {
   REFRESH_DRAIN_BATCH_SIZE,
   REFRESH_DRAIN_BUDGET_MS,
+  REFRESH_DRAIN_PASSES,
   STORE_REFRESH_INTERVAL_MINUTES,
   SYNC_MIN_INTERVAL_MINUTES,
   drainStoreQueue,
@@ -248,7 +249,7 @@ describe('refreshStoreIfStale', () => {
       await refreshStoreIfStale(STORE, h.deps);
 
       expect(h.drains).toEqual([
-        { storeId: STORE, batchSize: REFRESH_DRAIN_BATCH_SIZE, budgetMs: REFRESH_DRAIN_BUDGET_MS }
+        { storeId: STORE, batchSize: REFRESH_DRAIN_BATCH_SIZE, budgetMs: REFRESH_DRAIN_BUDGET_MS, maxPasses: REFRESH_DRAIN_PASSES }
       ]);
     });
 
@@ -422,7 +423,7 @@ describe('drainStoreQueue', () => {
     await drainStoreQueue(STORE, h.deps);
 
     expect(h.drains).toEqual([
-      { storeId: STORE, batchSize: REFRESH_DRAIN_BATCH_SIZE, budgetMs: REFRESH_DRAIN_BUDGET_MS }
+      { storeId: STORE, batchSize: REFRESH_DRAIN_BATCH_SIZE, budgetMs: REFRESH_DRAIN_BUDGET_MS, maxPasses: REFRESH_DRAIN_PASSES }
     ]);
     // Not throttled: no claim, no other work.
     expect(h.queries).toHaveLength(0);

@@ -3,12 +3,6 @@ import { v4 as uuidv4 } from 'uuid';
 import { UUID } from '@/lib/types/database';
 import { parseShipStationWebhookPayload } from '@/lib/shipstation/webhookPayload';
 import { JobQueueRow } from '@/lib/types/db-rows';
-import {
-  DeliveryData,
-  ExceptionData,
-  ShipmentTrackingData,
-  notificationService
-} from './notificationService';
 import { inventoryService } from './inventoryService';
 import { orderStatusService } from './orderStatusService';
 
@@ -46,18 +40,6 @@ function payloadString(payload: Record<string, unknown>, key: string): string | 
 function payloadNumber(payload: Record<string, unknown>, key: string): number | undefined {
   const value = payload[key];
   return typeof value === 'number' ? value : undefined;
-}
-
-/**
- * Read a boolean member from an untyped job payload.
- *
- * @param payload - JSONB payload stored on the job row
- * @param key - Member to read
- * @returns The value when it is a boolean, otherwise undefined
- */
-function payloadBoolean(payload: Record<string, unknown>, key: string): boolean | undefined {
-  const value = payload[key];
-  return typeof value === 'boolean' ? value : undefined;
 }
 
 /**
@@ -116,6 +98,8 @@ export interface DrainSummary {
 
 /** Options for one drain pass. */
 export interface ProcessJobsOptions {
+  /** How many batches to claim, so work queued by one batch runs in the next. Defaults to 1. */
+  maxPasses?: number;
   /** Maximum rows claimed. */
   batchSize?: number;
   /** Stop starting new jobs once this much wall-clock time has passed. */
@@ -344,29 +328,32 @@ export class JobQueueService {
 
     try {
       await this.recoverStaleJobs(options.storeId);
-      const jobs = await this.claimJobs(batchSize, options.storeId);
-      summary.claimed = jobs.length;
+      // A job can queue the next one: a sync page its successor, a tracking sync the shopper's email.
+      for (let pass = 0; pass < (options.maxPasses ?? 1) && !summary.budgetExhausted; pass++) {
+        const jobs = await this.claimJobs(batchSize, options.storeId);
+        summary.claimed += jobs.length;
 
-      if (jobs.length === 0) {
-        return summary;
-      }
-
-      console.log(`Processing ${jobs.length} jobs from queue`);
-
-      for (const job of jobs) {
-        if (Date.now() - started > budgetMs) {
-          // Hand the unstarted remainder back so the next tick picks them up promptly.
-          await this.releaseJob(job.id);
-          summary.budgetExhausted = true;
-          summary.claimed--;
-          continue;
+        if (jobs.length === 0) {
+          return summary;
         }
 
-        const ok = await this.processJob(job);
-        if (ok) {
-          summary.completed++;
-        } else {
-          summary.failed++;
+        console.log(`Processing ${jobs.length} jobs from queue`);
+
+        for (const job of jobs) {
+          if (Date.now() - started > budgetMs) {
+            // Hand the unstarted remainder back so the next tick picks them up promptly.
+            await this.releaseJob(job.id);
+            summary.budgetExhausted = true;
+            summary.claimed--;
+            continue;
+          }
+
+          const ok = await this.processJob(job);
+          if (ok) {
+            summary.completed++;
+          } else {
+            summary.failed++;
+          }
         }
       }
 
@@ -552,59 +539,27 @@ export class JobQueueService {
   }
 
   /**
-   * Process order notification job
-   * @param payload - Job payload
-   * @returns Promise<boolean> - Success status
+   * Email a shopper about their order.
+   *
+   * @param payload - Job payload.
+   * @returns Success status.
    */
   private async processOrderNotificationJob(payload: Record<string, unknown>): Promise<boolean> {
-    try {
-      const orderId = payloadString(payload, 'order_id');
-      const notificationType = payloadString(payload, 'notification_type');
+    const { processOrderEmailJob } = await import('@/lib/email/order-emails');
+    const orderId = payloadString(payload, 'order_id');
+    const storeId = payloadString(payload, 'store_id');
+    const type = payloadString(payload, 'notification_type');
 
-      if (!orderId || !notificationType) {
-        throw new Error('Missing required fields: order_id, notification_type');
-      }
-
-      switch (notificationType) {
-        case 'shipped': {
-          const trackingData: ShipmentTrackingData = {
-            tracking_number: payloadString(payload, 'tracking_number'),
-            carrier: payloadString(payload, 'carrier'),
-            tracking_url: payloadString(payload, 'tracking_url'),
-            estimated_delivery: payloadString(payload, 'estimated_delivery'),
-            shipment_cost: payloadNumber(payload, 'shipment_cost'),
-            service_code: payloadString(payload, 'service_code')
-          };
-          return await notificationService.sendShipmentNotificationEmail(orderId, trackingData);
-        }
-        case 'delivered': {
-          const deliveryData: DeliveryData = {
-            delivered_date: payloadString(payload, 'delivered_date'),
-            tracking_number: payloadString(payload, 'tracking_number'),
-            carrier: payloadString(payload, 'carrier'),
-            delivery_confirmation: payloadString(payload, 'delivery_confirmation'),
-            signature_required: payloadBoolean(payload, 'signature_required')
-          };
-          return await notificationService.sendDeliveryNotificationEmail(orderId, deliveryData);
-        }
-        case 'exception': {
-          const exceptionData: ExceptionData = {
-            exception_description: payloadString(payload, 'exception_description'),
-            tracking_number: payloadString(payload, 'tracking_number'),
-            carrier: payloadString(payload, 'carrier'),
-            exception_date: payloadString(payload, 'exception_date'),
-            next_steps: payloadString(payload, 'next_steps')
-          };
-          return await notificationService.sendExceptionNotificationEmail(orderId, exceptionData);
-        }
-        default:
-          throw new Error(`Unknown notification type: ${notificationType}`);
-      }
-
-    } catch (error) {
-      console.error('Error processing order notification job:', error);
-      return false;
+    if (!orderId || !storeId || (type !== 'confirmation' && type !== 'shipped')) {
+      throw new Error('Missing or unknown fields: order_id, store_id, notification_type');
     }
+
+    return processOrderEmailJob({
+      order_id: orderId,
+      store_id: storeId,
+      notification_type: type,
+      tracking_number: payloadString(payload, 'tracking_number') ?? null
+    });
   }
 
   /**
