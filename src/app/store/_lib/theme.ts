@@ -4,6 +4,7 @@ import {
   resolveTheme,
   shopperSections,
   themeFromLegacyName,
+  withoutRetiredSamples,
   type ResolvedTheme,
   type Section,
 } from '@/lib/storefront-theme';
@@ -63,7 +64,7 @@ export async function getStorefrontTheme(
   previewToken?: string | null,
 ): Promise<StorefrontRenderTheme> {
   const wantsDraft = previewToken ? await isPreviewAuthorized(store.id, previewToken) : false;
-  const visible = (sections: Section[]) => (wantsDraft ? sections : shopperSections(sections));
+  const visible = wantsDraft ? withoutRetiredSamples : shopperSections;
 
   try {
     const record = await getThemeForRender(store.id, wantsDraft);

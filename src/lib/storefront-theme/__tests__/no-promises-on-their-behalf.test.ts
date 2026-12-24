@@ -21,8 +21,10 @@
 
 import { PAGE_TEMPLATE_IDS, pageTemplateSections } from '../page-templates';
 import { PRESETS, PRESET_IDS, presetSections } from '../presets';
-import { SECTION_REGISTRY, defaultSections } from '../sections';
+import { shopperSections } from '../samples';
+import { SECTION_REGISTRY, createSection, defaultSections } from '../sections';
 import { SECTION_TYPES, type Section } from '../types';
+import retired from './fixtures/retired-samples.json';
 
 /**
  * Patterns that state something a customer could hold a merchant to.
@@ -183,6 +185,15 @@ describe('shipped copy states nothing about the shop', () => {
     }));
     expect(claims('new section', sections)).toEqual([]);
     expect(findings('new section', sections)).toEqual([]);
+  });
+
+  it('holds for shops that saved the old samples, once the retired ones are taken out', () => {
+    const saved = (retired as { type: Section['type']; settings: Record<string, unknown> }[]).map(
+      ({ type, settings }, index) => createSection(type, String(index), settings),
+    );
+    expect(claims('saved', saved).length).toBeGreaterThan(50);
+    expect(claims('shown', shopperSections(saved))).toEqual([]);
+    expect(findings('shown', shopperSections(saved))).toEqual([]);
   });
 
   it('gives no stars nobody gave', () => {

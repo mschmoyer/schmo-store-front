@@ -466,9 +466,10 @@ dropped and reported, never thrown. One bad section must not blank a storefront.
 ## `samples.ts`
 
 ```ts
-shopperSections(sections: Section[]): Section[]      // a home page without unfilled prompts, or gaps
+shopperSections(sections: Section[]): Section[]      // a home page for shoppers: no old samples or prompts
+withoutRetiredSamples(sections): Section[]           // only the old samples out: previews and custom pages
+retiredSamplesIn(section: Section): string[]         // which ones a section has saved, for the editor to name
 isUnfilledPrompt(value: unknown): boolean            // exactly one we ship; "[archive]" is the merchant's
-isSampleReview(item): boolean                        // one of the nine we made up; never rendered
 isSampleHeroCopy(presetId, key, value): boolean      // untouched hero copy, current or retired
 ```
 

@@ -14,8 +14,9 @@ import { IconCopy, IconEye, IconEyeOff, IconTrash } from '@tabler/icons-react';
 import { Button } from '@/components/ui';
 import {
   getSectionDefinition,
-  isSampleReview,
+  retiredSamplesIn,
   shopperSections,
+  withoutRetiredSamples,
   type Section,
   type SettingGroup,
 } from '@/lib/storefront-theme';
@@ -55,18 +56,20 @@ export interface SectionSettingsPanelProps {
  */
 function heldBack(section: Section, isHome: boolean): string[] {
   const notes: string[] = [];
-  const items = Array.isArray(section.settings.items) ? section.settings.items : [];
-  const samples = section.type === 'testimonials' ? items.filter(isSampleReview).length : 0;
-  if (samples > 0) {
+  const samples = retiredSamplesIn(section).map((sample) => `“${sample}”`);
+  if (samples.length > 0) {
     notes.push(
-      `${samples === 1 ? 'One of these reviews is a sample' : `${samples} of these reviews are samples`} we made up, so your shop does not show ${samples === 1 ? 'it' : 'them'}. Put a real customer's words in, or remove ${samples === 1 ? 'it' : 'them'}.`,
+      section.type === 'testimonials'
+        ? `We made these reviews up as samples, so your shop does not show them: ${samples.join(', ')}. Put a real customer's words in, or remove them.`
+        : `We wrote these samples, so your shop does not show them: ${samples.join(', ')}. Put your own words in, or clear them.`,
     );
   }
   if (isHome) {
+    const [saved] = withoutRetiredSamples([section]);
     const [shown] = shopperSections([section]);
-    if (!shown) {
+    if (saved && !shown) {
       notes.push('Shoppers do not see this section yet. Replace the text in [brackets] to show it.');
-    } else if (shown !== section) {
+    } else if (JSON.stringify(shown) !== JSON.stringify(saved)) {
       notes.push('Shoppers do not see the parts still in [brackets]. Replace them to show them.');
     }
   }

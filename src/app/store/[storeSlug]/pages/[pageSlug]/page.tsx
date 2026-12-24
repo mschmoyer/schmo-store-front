@@ -5,6 +5,7 @@ import { StorefrontShell } from '@/components/store/StorefrontShell';
 import { SectionList } from '@/components/store/sections';
 import { SectionHeading, StoreBand, StoreContainer } from '@/components/store/ui';
 import { storefrontUrl } from '@/lib/seo/siteUrl';
+import { withoutRetiredSamples } from '@/lib/storefront-theme';
 import { getDraftPage, getPublishedPage } from '@/lib/storefront-theme/pages.db';
 
 import { loadStorefront, type SearchParams } from '../../../_lib/load';
@@ -96,13 +97,14 @@ export default async function StoreCustomPage({ params, searchParams }: StorePag
   const page = await readPage(store.id, pageSlug, isPreview);
   if (!page) notFound();
 
-  const enabled = page.sections.filter((section) => section.enabled);
+  const sections = withoutRetiredSamples(page.sections);
+  const enabled = sections.filter((section) => section.enabled);
 
   return (
     <StorefrontShell {...result.data}>
       {enabled.length > 0 ? (
         <SectionList
-          sections={page.sections}
+          sections={sections}
           ctx={{ store, theme, categories, isPreview }}
           title={page.title}
         />

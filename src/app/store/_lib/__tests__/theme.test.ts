@@ -6,6 +6,7 @@ jest.mock('../../../../lib/storefront-theme/db', () => ({ getThemeForRender: jes
 
 import { getThemeForRender } from '@/lib/storefront-theme/db';
 import {
+  createSection,
   mintPreviewToken,
   presetSections,
   resolveTheme,
@@ -46,4 +47,15 @@ it('shows them to the merchant, in the preview', async () => {
   const { sections, isPreview } = await getStorefrontTheme(shop, token);
   expect(isPreview).toBe(true);
   expect(sections).toEqual(presetSections('studio'));
+});
+
+it('shows neither of them a sample we no longer ship', async () => {
+  const old = createSection('rich-text', '1', {
+    heading: 'A note from the bench',
+    body: 'We keep the workshop small on purpose. One kiln, two benches, and a rule that nothing leaves until it would be good enough for our own table.',
+  });
+  const own = createSection('rich-text', '2', { heading: 'About', body: 'We mend clocks.' });
+  stored.mockResolvedValue(row([old, own]));
+  expect((await getStorefrontTheme(shop)).sections).toEqual([own]);
+  expect((await getStorefrontTheme(shop, await mintPreviewToken(shop.id))).sections).toEqual([own]);
 });

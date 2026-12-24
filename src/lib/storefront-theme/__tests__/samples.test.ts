@@ -2,10 +2,27 @@
  * What shoppers get when a merchant has not finished, and what no one gets.
  */
 
+import { PAGE_TEMPLATE_IDS, pageTemplateSections } from '../page-templates';
 import { PRESET_IDS, presetSections } from '../presets';
-import { isSampleHeroCopy, isSampleReview, isUnfilledPrompt, shopperSections } from '../samples';
+import {
+  isSampleHeroCopy,
+  isUnfilledPrompt,
+  retiredSamplesIn,
+  shopperSections,
+  withoutRetiredSamples,
+} from '../samples';
 import { createSection, defaultSections, normalizeSections } from '../sections';
-import type { Section } from '../types';
+import { SECTION_TYPES, type Section, type SectionType } from '../types';
+// Every sample with copy in it that a version before 3.26.0 could save into a shop, from the git history.
+import retired from './fixtures/retired-samples.json';
+
+interface Saved {
+  type: SectionType;
+  settings: Record<string, unknown>;
+}
+
+/** One of each section, as the editor adds it. */
+const newSections = SECTION_TYPES.map((type) => createSection(type, type));
 
 /** Every string a page would render, outside addresses and option values. */
 const text = (sections: Section[]) => JSON.stringify(sections.map((section) => section.settings));
@@ -105,14 +122,85 @@ describe('prompts that shops have saved', () => {
   });
 });
 
-describe('the reviews we made up', () => {
-  it('match word for word, by the same name', () => {
-    const sample = { quote: 'Arrived next morning, exactly as described.', author: 'Dana R.', rating: 5 };
-    expect(isSampleReview(sample)).toBe(true);
-    expect(isSampleReview({ ...sample, rating: 3 })).toBe(true);
-    expect(isSampleReview({ ...sample, author: 'Dana Reyes' })).toBe(false);
-    expect(isSampleReview({ ...sample, quote: 'Arrived next morning.' })).toBe(false);
-    expect(isSampleReview({})).toBe(false);
+describe('samples we no longer ship', () => {
+  const saved = (retired as Saved[]).map(({ type, settings }, index) => createSection(type, String(index), settings));
+
+  it('leaves only copy that is true of any shop', () => {
+    const shipping = text([...PRESET_IDS.flatMap(presetSections), ...defaultSections(), ...newSections]);
+    const words = (value: unknown): string[] =>
+      typeof value === 'string' ? [value] : Object.values(value ?? {}).flatMap(words);
+    const left = shopperSections(saved)
+      .flatMap((section) => words(section.settings))
+      .filter((value) => /^[A-Z].* /.test(value) && !shipping.includes(JSON.stringify(value)));
+    expect([...new Set(left)].sort()).toEqual([
+      'By room',
+      'Search the catalogue',
+      'See the edit',
+      'Shop by aisle',
+      'Shop by concern',
+      'The edit',
+    ]);
+  });
+
+  it('are gone from the preview too, which keeps the prompts', () => {
+    const [section] = withoutRetiredSamples([
+      createSection('hero', '1', {
+        heading: 'Gear that ships before you finish reading this.',
+        subheading: '[One line on why someone should buy from you. Say only what you will honour.]',
+      }),
+    ]);
+    expect(section.settings).toMatchObject({ heading: '', subheading: expect.stringMatching(/^\[One line/) });
+  });
+
+  it('touch nothing we ship now', () => {
+    const now = [
+      ...PRESET_IDS.flatMap(presetSections),
+      ...defaultSections(),
+      ...PAGE_TEMPLATE_IDS.flatMap((id) => pageTemplateSections(id)),
+      ...newSections,
+    ];
+    expect(withoutRetiredSamples(now)).toEqual(now);
+    expect(now.flatMap(retiredSamplesIn)).toEqual([]);
+  });
+
+  it('are ours only word for word, and a review only by the same name', () => {
+    const quote = 'Arrived next morning, exactly as described.';
+    const shown = (items: Record<string, unknown>[]) => withoutRetiredSamples([createSection('testimonials', '1', { items })]);
+    expect(shown([{ quote, author: 'Dana R.', rating: 3 }])).toEqual([]);
+    for (const own of [{ quote, author: 'Dana Reyes' }, { quote: 'Arrived next morning.', author: 'Dana R.' }]) {
+      expect(shown([own])[0].settings.items).toEqual([own]);
+    }
+  });
+
+  it('leave a short heading alone once the merchant has written what is under it', () => {
+    const heading = (settings: Record<string, unknown>) =>
+      shopperSections([createSection('featured-collection', '1', settings)])[0].settings.heading;
+    expect(heading({ heading: 'Best sellers', subheading: 'What people are actually buying this month.' })).toBe('Featured products');
+    expect(heading({ heading: 'Best sellers', subheading: 'Counted every Monday.' })).toBe('Best sellers');
+    expect(heading({ heading: 'Best sellers', subheading: '' })).toBe('Best sellers');
+    expect(heading({ heading: 'Back in stock', collection: '', products: [] })).toBe('Featured products');
+    expect(heading({ heading: 'Back in stock', products: ['a'] })).toBe('Back in stock');
+    const [newsletter] = shopperSections([createSection('newsletter', '1', { heading: 'Get restock alerts' })]);
+    expect(newsletter.settings.heading).toBe('Get restock alerts');
+  });
+
+  it('leave a badge alone once half of it is the merchant\'s', () => {
+    const own = { icon: 'IconShieldCheck', title: 'Lifetime warranty', body: 'Covered against defects.' };
+    const ours = { icon: 'IconShieldCheck', title: 'Two-year warranty', body: 'Covered against defects.' };
+    const page = createSection('value-props', '1', { items: [ours, own] });
+    expect(withoutRetiredSamples([page])[0].settings.items).toEqual([own]);
+    expect(retiredSamplesIn(page)).toEqual(['Two-year warranty']);
+    expect(page.settings.items).toEqual([ours, own]);
+  });
+
+  it('take the question with the answer, and the section with the last of them', () => {
+    const ours = {
+      question: 'What if it arrives faulty?',
+      answer: 'Tell us within two years and we replace it. You do not pay return postage.',
+    };
+    const own = { question: 'Do you repair?', answer: 'Yes.' };
+    expect(shopperSections([createSection('faq', '1', { items: [ours, own] })])[0].settings.items).toEqual([own]);
+    expect(shopperSections([createSection('faq', '1', { items: [ours] })])).toEqual([]);
   });
 });
 

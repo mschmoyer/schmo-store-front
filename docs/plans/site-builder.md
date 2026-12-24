@@ -145,4 +145,4 @@ Added alongside the phases: a logo, browser title, tab icon and app icon for eve
 - [ ] Videos have no captions track, so the merchant has to rely on YouTube's or Vimeo's.
 - [ ] Rich text is still an HTML box, with tags in view.
 - [x] The first six presets carried sample facts and reviews. They are prompts now, and shoppers never see one that
-      is unfilled. Shops that signed up before still have the old copy saved, less the reviews.
+      is unfilled. Shops that signed up before still have the old copy saved, but it is not shown.

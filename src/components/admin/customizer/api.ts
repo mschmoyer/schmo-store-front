@@ -234,9 +234,7 @@ export const publishPage = (slug: string, includeTheme: boolean): Promise<{ page
  * @returns Versions, newest first
  */
 export const loadVersions = (slug?: string): Promise<{ versions: PublishedVersion[] }> =>
-  request(
-    `/api/admin/storefront-theme/versions${slug ? `?page=${encodeURIComponent(slug)}` : ''}`,
-  );
+  request(`/api/admin/storefront-theme/versions?${new URLSearchParams(slug ? { page: slug } : {})}`);
 
 /**
  * Copy a published version into the draft. The live shop does not change.

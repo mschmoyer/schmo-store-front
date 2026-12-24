@@ -16,7 +16,7 @@ export function Newsletter({ section, ctx }: SectionProps) {
   return (
     <SectionBand section={section} ctx={ctx} tone="sunken">
       <div className={styles.newsletter}>
-        <SectionTitle settings={settings} heading={str(settings, 'heading', 'Get restock alerts')} align="center" />
+        <SectionTitle settings={settings} heading={str(settings, 'heading', 'Stay in touch')} align="center" />
         {str(settings, 'body') ? <p>{str(settings, 'body')}</p> : null}
         <NewsletterForm
           buttonLabel={str(settings, 'buttonLabel', 'Subscribe')}

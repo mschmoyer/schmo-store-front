@@ -107,7 +107,17 @@ describe('what shoppers are not shown', () => {
   it('explains a sample review on any page', () => {
     const sample = { quote: 'The only shop I trust for hard-to-find parts.', author: 'Marcus T.', rating: 5 };
     setup(createSection('testimonials', '1', { items: [sample] }));
-    expect(screen.getByText(/One of these reviews is a sample we made up/)).toBeInTheDocument();
+    expect(screen.getByText(/We made these reviews up.*The only shop I trust/)).toBeInTheDocument();
+  });
+
+  it('names the samples we no longer ship, on any page', () => {
+    const old = {
+      question: 'What if it arrives faulty?',
+      answer: 'Tell us within two years and we replace it. You do not pay return postage.',
+    };
+    setup(createSection('faq', '1', { items: [old, { question: 'Do you repair?', answer: 'Yes.' }] }));
+    expect(screen.getByText(/We wrote these samples.*“Tell us within two years/)).toBeInTheDocument();
+    expect(screen.queryByText(/in \[brackets\]/)).toBeNull();
   });
 });
 
