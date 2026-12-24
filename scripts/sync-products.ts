@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { db } from '../src/lib/database/connection';
 import { isDeadImage } from '../src/lib/media/references';
+import { linkVariant } from '../src/lib/shipstation/sync';
 
 interface SyncResult {
   totalCount: number;
@@ -137,6 +138,12 @@ async function syncProducts(apiKey: string, storeId: string): Promise<SyncResult
         // As in the app's own sync: a link to one of our images that has been deleted leaves the
         // product's current image alone, and so does an image the merchant chose themselves.
         await db.transaction(async (tx) => {
+          // One size of a product that has options is that size, not a product of its own.
+          const variant = await linkVariant(tx, storeId, product.product_id, product.sku, null);
+          if (variant.outcome === 'check') console.warn(variant.warning);
+          if (variant.outcome === 'linked') result.updatedCount++;
+          if (variant.outcome !== 'none') return;
+
           const deadImage = await isDeadImage(tx, product.thumbnail_url);
 
           if (existingProduct.rows.length > 0) {
@@ -150,9 +157,7 @@ async function syncProducts(apiKey: string, storeId: string): Promise<SyncResult
                 featured_image_url = CASE WHEN 'featured_image_url' = ANY(field_locks) OR $11::boolean
                                           THEN featured_image_url ELSE $5 END,
                 is_active = $6,
-                stock_quantity = CASE WHEN EXISTS (SELECT 1 FROM product_options o
-                                        WHERE o.product_id = products.id AND o.store_id = products.store_id)
-                                      THEN stock_quantity ELSE $7 END,
+                stock_quantity = $7,
                 category_id = $8,
                 updated_at = NOW()
               WHERE shipstation_product_id = $9 AND store_id = $10

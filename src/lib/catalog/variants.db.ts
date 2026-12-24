@@ -330,6 +330,16 @@ export async function saveProductVariants(
         storeId,
         productId,
       ]);
+      // From here the product row is copied over its only variant on every write. These three were
+      // never part of the summary, so the product has to be given the variant's first.
+      await tx.query(
+        `UPDATE products p
+            SET low_stock_threshold = v.low_stock_threshold, reorder_point = v.reorder_point,
+                shipstation_product_id = v.shipstation_product_id, updated_at = NOW()
+           FROM product_variants v
+          WHERE p.id = $2 AND p.store_id = $1 AND v.product_id = p.id AND v.store_id = p.store_id`,
+        [storeId, productId]
+      );
     }
 
     await tx.query('SET CONSTRAINTS ALL IMMEDIATE');

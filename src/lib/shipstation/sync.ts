@@ -725,7 +725,7 @@ async function resolveCategoryId(
 }
 
 /** What became of a ShipStation record: no variant here, linked, or matched with something to report. */
-type VariantLink = { outcome: 'none' | 'linked' } | { outcome: 'check'; warning: string };
+export type VariantLink = { outcome: 'none' | 'linked' } | { outcome: 'check'; warning: string };
 
 /**
  * Match a ShipStation product to a variant of a product that has options.
@@ -738,28 +738,28 @@ type VariantLink = { outcome: 'none' | 'linked' } | { outcome: 'check'; warning:
  *
  * @param client - Transaction client.
  * @param storeId - Owning store.
- * @param shipStationId - ShipStation's product id.
+ * @param shipStationId - ShipStation's product id, or null when the record has none.
  * @param sku - ShipStation's SKU.
  * @param weight - ShipStation's weight, if any.
  * @returns What happened, with the merchant's warning when the two sides disagree.
  */
-async function linkVariant(
+export async function linkVariant(
   client: PoolClient,
   storeId: string,
-  shipStationId: string,
+  shipStationId: string | null,
   sku: string,
   weight: ShipStationWeight | null | undefined
 ): Promise<VariantLink> {
   const { rows } = await client.query<{ id: string; sku: string; shipstation_product_id: string | null }>(
     `SELECT v.id, v.sku, v.shipstation_product_id FROM product_variants v
-      WHERE v.store_id = $1 AND (v.shipstation_product_id = $2 OR lower(v.sku) = lower($3))
+      WHERE v.store_id = $1 AND (v.shipstation_product_id = $2::text OR lower(v.sku) = lower($3))
         AND EXISTS (SELECT 1 FROM product_options o
                      WHERE o.product_id = v.product_id AND o.store_id = v.store_id)`,
     [storeId, shipStationId, sku]
   );
   if (rows.length === 0) return { outcome: 'none' };
 
-  const byId = rows.find((row) => row.shipstation_product_id === shipStationId);
+  const byId = rows.find((row) => shipStationId !== null && row.shipstation_product_id === shipStationId);
   const bySku = rows.find((row) => sameSku(row.sku, sku));
   if (!bySku) return { outcome: 'check', warning: changedSku(byId?.sku ?? '', sku) };
   if (byId && byId !== bySku) {
@@ -768,7 +768,7 @@ async function linkVariant(
       warning: `ShipStation's ${sku} was linked to ${byId.sku} here. Check which is right.`
     };
   }
-  if (!byId && bySku.shipstation_product_id) {
+  if (!byId && shipStationId !== null && bySku.shipstation_product_id) {
     return {
       outcome: 'check',
       warning: `More than one ShipStation product has used SKU ${sku}. The first one stays linked.`
@@ -778,13 +778,13 @@ async function linkVariant(
   const stored = toStoredWeight(weight);
   await client.query(
     `UPDATE product_variants
-        SET shipstation_product_id = $3::text,
+        SET shipstation_product_id = COALESCE($3::text, shipstation_product_id),
             weight = COALESCE(weight, $4::numeric),
             weight_unit = CASE WHEN weight IS NULL AND $4::numeric IS NOT NULL
                                THEN $5::text ELSE weight_unit END,
             updated_at = NOW()
       WHERE id = $1 AND store_id = $2
-        AND (shipstation_product_id IS DISTINCT FROM $3::text
+        AND (shipstation_product_id IS DISTINCT FROM COALESCE($3::text, shipstation_product_id)
              OR (weight IS NULL AND $4::numeric IS NOT NULL))`,
     [bySku.id, storeId, shipStationId, stored?.value ?? null, stored?.unit ?? 'lb']
   );

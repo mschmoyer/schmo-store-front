@@ -15,6 +15,7 @@ import { NextRequest } from 'next/server';
 
 import { PUT as variantsPut } from '@/app/api/admin/products/[productId]/variants/route';
 import { DELETE, GET, PUT } from '@/app/api/admin/products/[productId]/route';
+import { GET as list } from '@/app/api/admin/products/route';
 import { POST as bulk } from '@/app/api/admin/products/bulk/route';
 import { requireAuth } from '@/lib/auth/session';
 import { readProductVariants } from '@/lib/catalog/variants.db';
@@ -180,6 +181,38 @@ async function hold(productId: string, expires: string, released = false): Promi
       ]);
     }
   );
+
+  it('counts a product as low when one size has run out, and out only when all have', async () => {
+    const id = await sized();
+    const [small, medium] = (await readProductVariants(storeId, id))!.variants;
+    const stock = async (variantId: string, delta: number) => {
+      await db.query(`SELECT post_inventory_movement(p_store_id => $1, p_product_id => $2, p_delta => $3::int,
+                             p_reason => 'cycle_count', p_variant_id => $4)`, [storeId, id, delta, variantId]);
+    };
+    const listed = async (status: string) => {
+      const response = await list(new NextRequest(`http://test/api?stock_status=${status}&limit=100`));
+      const { data } = await response.json();
+      const mine = data.products.find((entry: { id: string }) => entry.id === id);
+      return { state: mine?.stock_status, counted: data.pagination.total, tabs: data.statistics };
+    };
+    await db.query('UPDATE product_variants SET low_stock_threshold = 2 WHERE product_id = $1', [id]);
+    await stock(small.id, -3);
+    await stock(medium.id, 20);
+    const low = await listed('low_stock');
+    expect(low.state).toBe('low_stock');
+    expect(low.counted).toBe(low.tabs.lowStock);
+    expect((await listed('in_stock')).state).toBeUndefined();
+
+    // A hidden size is not for sale, so it says nothing about the product.
+    await db.query('UPDATE product_variants SET is_active = FALSE WHERE id = $1', [small.id]);
+    expect((await listed('in_stock')).state).toBe('in_stock');
+    await db.query('UPDATE product_variants SET is_active = TRUE WHERE id = $1', [small.id]);
+
+    await stock(medium.id, -20);
+    const out = await listed('out_of_stock');
+    expect(out.state).toBe('out_of_stock');
+    expect(out.counted).toBe(out.tabs.outOfStock);
+  });
 
   it('refuses to delete while a variant is held, then deletes once the hold lapses', async () => {
     const id = await sized();

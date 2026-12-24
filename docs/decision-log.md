@@ -4585,6 +4585,7 @@ is not supported.
 - [ ] Shoppers cannot filter a listing by option.
 - [ ] No per-variant sale dates, digital files or size charts.
 - [ ] SKU mismatches with ShipStation are shown after a manual sync; a background sync only logs them.
-- [ ] Holds can be abused by starting checkouts and leaving. The existing limit per address (40) is the only brake.
+- [ ] Holding stock is free, so a visitor with many addresses can still make a small shop look sold out. One
+      address may have 10 unpaid checkouts open, of at most 99 of an item.
 - [ ] On checkout, leaving an address field reprices the cart and disables the pay button for a moment, so a
       click at that instant is lost. Older than this change.

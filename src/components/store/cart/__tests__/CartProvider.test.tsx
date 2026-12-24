@@ -66,6 +66,12 @@ describe('the cart with variants', () => {
     show();
     expect(await screen.findByText(/Choose the options you want for T-Shirt\./)).toBeInTheDocument();
     await waitFor(() => expect(stored().map((line: Line) => line.variant_id)).toEqual(['L']));
+    // Pruning it asks the server again, which now finds nothing wrong. The reason has to survive that.
+    await waitFor(() => expect(sent).toHaveLength(2));
+    await waitFor(() => expect(screen.getByRole('button', { name: /Increase quantity/ })).toBeEnabled());
+    expect(screen.getByText(/Choose the options you want for T-Shirt\./)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Increase quantity/ }));
+    await waitFor(() => expect(screen.queryByText(/Choose the options/)).not.toBeInTheDocument());
   });
 
   it('names its own hold when it asks what is left', async () => {

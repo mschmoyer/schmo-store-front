@@ -89,15 +89,28 @@ export function buildOrderBy(key: ProductSortKey, direction: 'ASC' | 'DESC'): st
   return `ORDER BY ${PRODUCT_SORT_SQL[key]} ${direction} ${nulls}, p.id ASC`;
 }
 
-/** Stock states the list can filter to. Derived, not stored — see {@link STOCK_STATUS_SQL}. */
+/**
+ * A product's stock state, judged by its variants. Expects `products p`.
+ *
+ * Adding the sizes up first hid the one that had run out: twenty medium and no small read as in stock.
+ * Out of stock means nothing is left to sell; low means at least one variant is at or below its own
+ * level. A product without options has one variant, so for it this is the plain comparison. Hidden
+ * variants do not count, unless the whole product is unpublished.
+ */
+export const PRODUCT_STOCK_STATUS_SQL = `(CASE WHEN NOT p.track_inventory THEN 'not_tracked' ELSE (
+  SELECT CASE WHEN COALESCE(bool_and(vs.on_hand <= 0), TRUE) THEN 'out_of_stock'
+              WHEN bool_or(vs.on_hand <= COALESCE(vs.low_stock_threshold, 0)) THEN 'low_stock'
+              ELSE 'in_stock' END
+    FROM variant_stock vs
+   WHERE vs.product_id = p.id AND vs.store_id = p.store_id AND vs.track_inventory
+     AND (vs.is_active OR NOT p.is_active)) END)`;
+
+/** Stock states the list can filter to. Derived, not stored. */
 export const STOCK_STATUS_SQL = {
   not_tracked: 'p.track_inventory = false',
-  out_of_stock: 'p.track_inventory = true AND p.stock_quantity <= 0',
-  low_stock:
-    'p.track_inventory = true AND p.stock_quantity > 0 ' +
-    'AND p.stock_quantity <= COALESCE(p.low_stock_threshold, 0)',
-  in_stock:
-    'p.track_inventory = true AND p.stock_quantity > COALESCE(p.low_stock_threshold, 0)'
+  out_of_stock: `${PRODUCT_STOCK_STATUS_SQL} = 'out_of_stock'`,
+  low_stock: `${PRODUCT_STOCK_STATUS_SQL} = 'low_stock'`,
+  in_stock: `${PRODUCT_STOCK_STATUS_SQL} = 'in_stock'`
 } as const;
 
 export type StockStatus = keyof typeof STOCK_STATUS_SQL;

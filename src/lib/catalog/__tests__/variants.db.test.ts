@@ -29,6 +29,7 @@ import { randomUUID } from 'crypto';
 import { NextRequest } from 'next/server';
 
 import { POST as checkoutRoute } from '@/app/api/checkout/session/route';
+import { upsertProduct } from '@/app/api/onboarding/_lib/import-writer';
 import { repriceCart } from '@/lib/billing/cart';
 import { expireCheckout, getCheckoutSnapshot } from '@/lib/billing/checkout-sessions';
 import { createPaidOrder } from '@/lib/billing/orders';
@@ -136,7 +137,7 @@ async function held(variantId: string): Promise<number> {
 const stripe = { created: [] as Record<string, unknown>[], expired: [] as string[], paid: new Set<string>(), fail: false };
 
 /** Check out through the real route. */
-async function checkout(items: ClientCartItem[], over: Record<string, unknown> = {}) {
+async function checkout(items: ClientCartItem[], over: Record<string, unknown> = {}, ip?: string) {
   (getStripe as unknown as ReturnType<typeof jest.fn>).mockReturnValue({
     checkout: { sessions: {
       create: async (params: Record<string, unknown>) => {
@@ -152,6 +153,7 @@ async function checkout(items: ClientCartItem[], over: Record<string, unknown> =
   });
   const response = await checkoutRoute(new NextRequest('https://shop.test/api/checkout/session', {
     method: 'POST',
+    ...(ip ? { headers: { 'x-forwarded-for': ip } } : {}),
     body: JSON.stringify({
       storeId, items,
       customer: { firstName: 'A', lastName: 'B', email: 'a@example.test' },
@@ -338,6 +340,33 @@ suite('product variants', () => {
 
       await db.query('UPDATE products SET base_price = 42 WHERE id = $1', [productId]);
       expect((await readProductVariants(storeId, productId))!.variants[0].priceCents).toBe(4200);
+    });
+
+    it('keeps the last variant’s own reorder point, low-stock level and link when options go', async () => {
+      const { productId, saved, pick } = await shirt([1, 5, 1, 1]);
+      const kept = pick(saved.variants[1].title);
+      await db.query(`UPDATE product_variants SET reorder_point = 10, low_stock_threshold = 7,
+                             shipstation_product_id = $2 WHERE id = $1`, [kept.id, `keep-${productId}`]);
+      const current = resend((await readProductVariants(storeId, productId))!);
+      const only = current.variants.find((variant) => variant.id === kept.id)!;
+      await saveProductVariants(storeId, productId, {
+        ...current, options: [], confirmRemoval: true, variants: [{ ...only, options: [] }] }, null);
+      // Any later write to the product copies it over the variant. A sale is one; so is a rename.
+      await postMovement({ storeId, productId, delta: -1, reason: 'damage' });
+      await db.query(`UPDATE products SET cost_price = 3 WHERE id = $1`, [productId]);
+      const { rows } = await db.query(
+        'SELECT id, reorder_point, low_stock_threshold, shipstation_product_id AS link FROM product_variants WHERE product_id = $1', [productId]);
+      expect(rows).toEqual([{ id: kept.id, reorder_point: 10, low_stock_threshold: 7, link: `keep-${productId}` }]);
+    });
+
+    it('can sell stock counted before tracking was turned on', async () => {
+      const id = await product();
+      await db.query('UPDATE products SET track_inventory = FALSE WHERE id = $1', [id]);
+      await db.query('UPDATE products SET stock_quantity = 50 WHERE id = $1', [id]);
+      await db.query('UPDATE products SET track_inventory = TRUE WHERE id = $1', [id]);
+      const ask = (quantity: number) => repriceCart({ storeId, items: [{ product_id: id, quantity }] });
+      expect((await ask(50)).rejected).toEqual([]);
+      expect((await ask(51)).rejected).toMatchObject([{ reason: 'insufficient_stock', available: 50 }]);
     });
 
     it('keeps one store out of another', async () => {
@@ -548,6 +577,38 @@ suite('product variants', () => {
       jest.spyOn(console, 'error').mockImplementationOnce(() => undefined);
       expect((await checkout(one(pick('L / Black'), productId))).status).toBe(500);
       expect(await held(pick('L / Black').id)).toBe(0);
+    });
+
+    it('stops one address holding a shop many times over, and nobody else', async () => {
+      const { productId, pick } = await shirt([500, 0, 0, 0]);
+      const line = [{ product_id: productId, variant_id: pick('L / Black').id, quantity: 1 }];
+      const ip = '203.0.113.7';
+      const open: string[] = [];
+      for (let n = 0; n < 10; n += 1) {
+        const { status, body } = await checkout(line, {}, ip);
+        expect(status).toBe(200);
+        open.push(body.data.sessionId);
+      }
+      const refused = await checkout(line, {}, ip);
+      expect(refused).toMatchObject({ status: 429, body: { code: 'TOO_MANY_CHECKOUTS' } });
+      expect(await held(pick('L / Black').id)).toBe(10);
+      expect((await checkout(line, {}, '203.0.113.8')).status).toBe(200);
+      // A finished checkout makes room, and so does one whose session expired.
+      await pay(open[0]);
+      expect((await checkout(line, {}, ip)).status).toBe(200);
+      await expireCheckout(open[1]);
+      expect((await checkout(line, {}, ip)).status).toBe(200);
+      const { rows } = await db.query<{ client_key: string }>(
+        'SELECT DISTINCT client_key FROM checkout_reservations WHERE product_id = $1', [productId]);
+      expect(JSON.stringify(rows)).not.toContain('203.0.113');
+    });
+
+    it('holds no more of one item than the shop lets a shopper pick, however it is split', async () => {
+      const { productId, pick } = await shirt([500, 0, 0, 0]);
+      const line = (quantity: number) => ({ product_id: productId, variant_id: pick('L / Black').id, quantity });
+      expect(await checkout([line(60), line(40)])).toMatchObject({ status: 400, body: { code: 'ORDER_TOO_LARGE' } });
+      expect(await held(pick('L / Black').id)).toBe(0);
+      expect((await checkout([line(99)])).status).toBe(200);
     });
 
     it('will not remove a variant someone is paying for', async () => {
@@ -786,6 +847,21 @@ suite('product variants', () => {
         expect((await feed(record('moved-1', renamed))).warnings).toEqual([]);
         await stockFeed(renamed, 50);
         expect(await onHand(xl.id)).toBe(50);
+      });
+
+      it('imports a size as that size when the onboarding import is run again', async () => {
+        const { saved, pick } = await shirt([1, 1, 1, 1]);
+        const { sku, id } = pick('XL / White');
+        const again = (product_id: string | undefined, named: string) =>
+          upsertProduct({ product_id, sku: named, name: 'From ShipStation' } as never, storeId, 5);
+        expect(await again(undefined, sku)).toBe(true);
+        expect(await linkOf(id)).toBeNull();
+        expect(await again('on-1', sku.toUpperCase())).toBe(true);
+        expect(await linkOf(id)).toBe('on-1');
+        expect(await again('on-2', saved.variants[0].sku)).toBe(true);
+        expect(await productsWith(sku)).toBe(0);
+        expect((await db.query('SELECT name, stock_quantity FROM products WHERE id = (SELECT product_id FROM product_variants WHERE id = $1)', [id])).rows)
+          .toEqual([{ name: 'T-Shirt', stock_quantity: 4 }]);
       });
 
       it('says so for a plain product whose SKU the merchant owns', async () => {

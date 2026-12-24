@@ -43,11 +43,16 @@ import {
 } from '@/lib/billing/payment-accounts';
 import {
   CHECKOUT_LIFETIME_SECONDS,
+  MAX_ITEMS_PER_ORDER,
+  MAX_UNITS_PER_ITEM,
   abandonHold,
   attachHoldToSession,
+  clientKey,
+  hasTooManyHolds,
   holdStock,
   releaseHold,
 } from '@/lib/billing/reservations';
+import { sourceOf } from '@/lib/auth/events';
 import type {
   CartTotals,
   CheckoutCustomerDetails,
@@ -376,6 +381,34 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return cartChanged(priced.rejected);
     }
 
+    const units = new Map<string, number>();
+    for (const item of priced.items) {
+      const id = item.variantId ?? item.productId;
+      units.set(id, (units.get(id) ?? 0) + item.quantity);
+    }
+    if (units.size > MAX_ITEMS_PER_ORDER || Math.max(...units.values()) > MAX_UNITS_PER_ITEM) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `One order can have up to ${MAX_UNITS_PER_ITEM} of an item and ${MAX_ITEMS_PER_ORDER} different items. Contact the store for more.`,
+          code: 'ORDER_TOO_LARGE',
+        },
+        { status: 400 }
+      );
+    }
+
+    const client = clientKey(sourceOf(request.headers).ip);
+    if (await hasTooManyHolds(store.id, client)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Several checkouts from your network are still open. Finish one of them, or try again in an hour.',
+          code: 'TOO_MANY_CHECKOUTS',
+        },
+        { status: 429 }
+      );
+    }
+
     const shippingOption = resolveShippingOption(priced.shippingMethod);
     const holdId = randomUUID();
     held = { storeId: store.id, holdId };
@@ -391,6 +424,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         holdId,
         items: priced.items,
         sessionExpiresAtSeconds: expiresAtSeconds,
+        client,
       });
       if (short.length > 0) return cartChanged(short);
 
@@ -512,6 +546,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       holdId,
       items: priced.items,
       sessionExpiresAtSeconds: expiresAtSeconds,
+      client,
     });
     if (short.length > 0) return cartChanged(short);
 

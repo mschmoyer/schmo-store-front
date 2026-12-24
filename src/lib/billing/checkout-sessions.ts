@@ -128,6 +128,7 @@ export async function getCheckoutSnapshot(
  */
 export async function expireCheckout(stripeCheckoutSessionId: string): Promise<boolean> {
   return db.transaction(async (client) => {
+    // No store to filter by: Stripe names only the session, and this row is what says whose it is.
     const closed = await client.query<{ store_id: string }>(
       `UPDATE checkout_sessions SET status = 'expired', updated_at = NOW()
         WHERE stripe_checkout_session_id = $1 AND order_id IS NULL AND status NOT IN ('completed', 'expired')

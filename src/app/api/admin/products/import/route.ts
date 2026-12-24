@@ -563,7 +563,7 @@ async function readUpload(request: NextRequest): Promise<string> {
  */
 function failureMessage(error: unknown): string {
   if (!(error instanceof Error)) return 'Could not import this row';
-  if (/duplicate key/i.test(error.message)) return 'A different product already uses that SKU or handle';
+  if (/duplicate key|exclusion constraint/i.test(error.message)) return 'A different product already uses that SKU or handle';
   return error.message.split('\n')[0].slice(0, 500);
 }
 

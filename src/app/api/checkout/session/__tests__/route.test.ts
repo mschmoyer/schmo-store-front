@@ -15,6 +15,8 @@ jest.mock('../../../../../lib/auth/public-limit', () => ({ limitByIp: jest.fn(as
 jest.mock('../../../../../lib/billing/cart', () => ({ repriceCart: jest.fn() }));
 // Holding stock is locks and constraints; `variants.db.test.ts` runs it on a real database.
 jest.mock('../../../../../lib/billing/reservations', () => ({
+  ...jest.requireActual('../../../../../lib/billing/reservations'),
+  hasTooManyHolds: async () => false,
   CHECKOUT_LIFETIME_SECONDS: 3600,
   holdStock: jest.fn(async () => []),
   attachHoldToSession: jest.fn(),

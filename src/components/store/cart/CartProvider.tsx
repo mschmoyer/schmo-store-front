@@ -254,9 +254,9 @@ export function CartProvider({ storeId, children }: CartProviderProps) {
           const dead = new Set(removed.map((line) => cartLineKey(line.product_id, line.variant_id)));
           const survivors = stored.filter((line) => !dead.has(keyOf(line)));
           if (survivors.length !== stored.length) writeStorage(survivors);
-        } else {
-          setRemovedNotice(null);
         }
+        // Not cleared here: pruning the line is what triggers the next check, which finds nothing
+        // wrong, and the shopper would never see why it went.
       } catch {
         // Offline or a failing endpoint: show what we have rather than an empty
         // cart, but keep it clearly derived from stored hints only.
@@ -295,6 +295,7 @@ export function CartProvider({ storeId, children }: CartProviderProps) {
    * @param next - The lines to persist
    */
   const commit = React.useCallback((next: StoredCartLine[]) => {
+    setRemovedNotice(null);
     setStored(next);
     writeStorage(next);
   }, []);

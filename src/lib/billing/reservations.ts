@@ -13,6 +13,8 @@
  * Every function here is safe to repeat. Releasing a released hold changes nothing.
  */
 
+import { createHash } from 'crypto';
+
 import type { PoolClient } from 'pg';
 
 import { db } from '@/lib/database/connection';
@@ -28,6 +30,21 @@ export const CHECKOUT_LIFETIME_SECONDS = 60 * 60;
  * it, and the units must still be there when it is.
  */
 export const HOLD_GRACE_SECONDS = 10 * 60;
+
+/**
+ * The most of one item an order can hold. The storefront's quantity box stops here too, so only a
+ * request that did not come from it can ask for more.
+ */
+export const MAX_UNITS_PER_ITEM = 99;
+
+/** The most different items one order can hold, as many as the cart will show. */
+export const MAX_ITEMS_PER_ORDER = 100;
+
+/**
+ * Unpaid checkouts one address may have open in one shop. Loose, because an office or a phone network
+ * shares an address, and a finished checkout stops counting.
+ */
+export const MAX_OPEN_HOLDS = 10;
 
 /** How a hold ended. */
 export type HoldOutcome = 'sold' | 'expired' | 'cancelled';
@@ -126,6 +143,38 @@ export interface HoldStockInput {
   readonly items: readonly PricedLineItem[];
   /** When the Stripe session stops being payable, in epoch seconds. */
   readonly sessionExpiresAtSeconds: number;
+  /** From {@link clientKey}. Null when the address is unknown. */
+  readonly client?: string | null;
+}
+
+/**
+ * Reduce a shopper's address to something that can be counted but not read back at a glance.
+ *
+ * @param ip - The address, if known.
+ * @returns A hash, or null.
+ */
+export function clientKey(ip: string | null): string | null {
+  return ip ? createHash('sha256').update(`hold:${ip}`).digest('hex') : null;
+}
+
+/**
+ * Whether an address already has as many unpaid checkouts open here as it may.
+ *
+ * Holding stock costs a visitor nothing, so without this one script could make a whole shop look
+ * sold out.
+ *
+ * @param storeId - The tenant.
+ * @param client - From {@link clientKey}.
+ * @returns True when a new hold should be refused.
+ */
+export async function hasTooManyHolds(storeId: string, client: string | null): Promise<boolean> {
+  if (!client) return false;
+  const result = await db.query<{ open: number }>(
+    `SELECT COUNT(DISTINCT hold_id)::int AS open FROM checkout_reservations
+      WHERE store_id = $1 AND client_key = $2 AND released_at IS NULL AND expires_at > NOW()`,
+    [storeId, client]
+  );
+  return result.rows[0].open >= MAX_OPEN_HOLDS;
 }
 
 /**
@@ -154,8 +203,8 @@ export async function holdStock(input: HoldStockInput): Promise<RejectedLineItem
 
     await client.query(
       `INSERT INTO checkout_reservations
-         (store_id, hold_id, product_id, variant_id, quantity, expires_at)
-       SELECT $1, $2, l.product_id, l.variant_id, l.quantity, to_timestamp($6)
+         (store_id, hold_id, product_id, variant_id, quantity, expires_at, client_key)
+       SELECT $1, $2, l.product_id, l.variant_id, l.quantity, to_timestamp($6), $7
          FROM unnest($3::uuid[], $4::uuid[], $5::int[]) AS l (product_id, variant_id, quantity)
        ON CONFLICT (hold_id, variant_id) DO NOTHING`,
       [
@@ -165,6 +214,7 @@ export async function holdStock(input: HoldStockInput): Promise<RejectedLineItem
         [...quantities.keys()],
         [...quantities.values()].map((line) => line.quantity),
         input.sessionExpiresAtSeconds + HOLD_GRACE_SECONDS,
+        input.client ?? null,
       ]
     );
     return [];

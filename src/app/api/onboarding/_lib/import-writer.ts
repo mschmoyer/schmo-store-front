@@ -9,6 +9,7 @@
 
 import { db } from '@/lib/database/connection';
 import { isDeadImage } from '@/lib/media/references';
+import { linkVariant } from '@/lib/shipstation/sync';
 import { toStoredWeight } from '@/lib/shipstation/weight';
 import type { ShipStationProduct, ProductWriter } from './import';
 
@@ -58,6 +59,10 @@ export const upsertProduct: ProductWriter = async (product, storeId, stock) => {
   if (!sku || !name) return false;
 
   const shipstationId = typed.product_id ? String(typed.product_id) : null;
+  // One size of a product that has options is that size, not a product of its own.
+  const variant = await db.transaction((tx) => linkVariant(tx, storeId, shipstationId, sku, typed.weight));
+  if (variant.outcome !== 'none') return variant.outcome === 'linked';
+
   const price = Number(typed.customs_value?.amount ?? 0) || 0;
   const active = typed.active !== false;
   const category = await categoryId(
@@ -67,11 +72,8 @@ export const upsertProduct: ProductWriter = async (product, storeId, stock) => {
   const weight = toStoredWeight(typed.weight);
   const slug = sku.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || sku;
 
-  const existing = await db.query<{ id: string; has_options: boolean }>(
-    `SELECT id, EXISTS (SELECT 1 FROM product_options o
-                          WHERE o.product_id = products.id AND o.store_id = products.store_id)
-              AS has_options
-       FROM products
+  const existing = await db.query<{ id: string }>(
+    `SELECT id FROM products
       WHERE store_id = $1
         AND ((($2::text IS NOT NULL) AND shipstation_product_id = $2) OR lower(sku) = lower($3))
       ORDER BY (shipstation_product_id = $2) DESC NULLS LAST
@@ -92,10 +94,7 @@ export const upsertProduct: ProductWriter = async (product, storeId, stock) => {
                 sku = $3, name = $4, short_description = $5, base_price = $6,
                 featured_image_url = CASE WHEN 'featured_image_url' = ANY(field_locks) OR $13::boolean
                                           THEN featured_image_url ELSE $7 END,
-                /* With options the total belongs to the variants; one figure from upstream
-                 * cannot say which of them it describes. */
-                is_active = $8,
-                stock_quantity = CASE WHEN $15::boolean THEN stock_quantity ELSE $9 END,
+                is_active = $8, stock_quantity = $9,
                 category_id = $10, weight = COALESCE($11::numeric, weight),
                 weight_unit = COALESCE($12::text, weight_unit), updated_at = NOW()
           WHERE id = $1 AND store_id = $14`,
@@ -114,7 +113,6 @@ export const upsertProduct: ProductWriter = async (product, storeId, stock) => {
           weight?.unit ?? null,
           deadImage,
           storeId,
-          existing.rows[0].has_options,
         ]
       );
       return;

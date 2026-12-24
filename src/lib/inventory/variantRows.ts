@@ -59,7 +59,7 @@ export function salesLineMatch(oi = 'oi', v = 'v', idColumn: 'id' | 'variant_id'
     OR (${oi}.variant_id IS NULL AND (
       lower(${oi}.product_sku) = lower(${v}.sku)
       OR NOT EXISTS (SELECT 1 FROM product_variants sib
-                      WHERE sib.product_id = ${v}.product_id AND sib.id <> ${v}.${idColumn})
+                      WHERE sib.product_id = ${v}.product_id AND sib.store_id = ${v}.store_id AND sib.id <> ${v}.${idColumn})
     ))
   )`;
 }

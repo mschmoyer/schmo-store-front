@@ -537,6 +537,8 @@ CREATE TABLE IF NOT EXISTS public.checkout_reservations (
   product_id UUID NOT NULL,
   variant_id UUID NOT NULL,
   quantity INTEGER NOT NULL CHECK (quantity > 0),
+  -- A hash of the address that asked, so one visitor cannot hold a shop's stock many times over.
+  client_key CHAR(64),
   expires_at TIMESTAMPTZ NOT NULL,
   released_at TIMESTAMPTZ,
   outcome VARCHAR(16) CHECK (outcome IN ('sold', 'expired', 'cancelled')),
@@ -552,6 +554,9 @@ CREATE INDEX IF NOT EXISTS checkout_reservations_active_idx
 CREATE INDEX IF NOT EXISTS checkout_reservations_session_idx
   ON public.checkout_reservations (stripe_checkout_session_id)
   WHERE stripe_checkout_session_id IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS checkout_reservations_client_idx
+  ON public.checkout_reservations (store_id, client_key) WHERE released_at IS NULL;
 
 COMMENT ON TABLE public.checkout_reservations IS
   'Units promised to a checkout that has not finished. Active means released_at IS NULL AND '

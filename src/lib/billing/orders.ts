@@ -112,12 +112,14 @@ async function settleVariants(
 ): Promise<{ items: PricedLineItem[]; problems: string[] }> {
   const { rows } = await client.query<CurrentVariant>(
     `SELECT v.id, v.product_id, v.sku, v.weight, v.weight_unit,
-            EXISTS (SELECT 1 FROM product_options o WHERE o.product_id = v.product_id) AS has_options
+            EXISTS (SELECT 1 FROM product_options o
+                     WHERE o.product_id = v.product_id AND o.store_id = v.store_id) AS has_options
        FROM product_variants v
       WHERE v.store_id = $1
         AND (v.id = ANY($2::uuid[]) OR (v.product_id = ANY($3::uuid[]) AND (
               lower(v.sku) = ANY($4::text[])
-              OR NOT EXISTS (SELECT 1 FROM product_options o WHERE o.product_id = v.product_id))))`,
+              OR NOT EXISTS (SELECT 1 FROM product_options o
+                              WHERE o.product_id = v.product_id AND o.store_id = v.store_id))))`,
     [
       storeId,
       items.flatMap((item) => (item.variantId ? [item.variantId] : [])),
@@ -168,8 +170,8 @@ export async function createPaidOrder(input: CreatePaidOrderInput): Promise<Crea
   const created = await db.transaction(async (client: PoolClient) => {
     // Two deliveries of one event can run at once. Whoever is second waits here, then finds the order.
     await client.query(
-      `SELECT 1 FROM checkout_sessions WHERE stripe_checkout_session_id = $1 FOR UPDATE`,
-      [input.stripeCheckoutSessionId]
+      `SELECT 1 FROM checkout_sessions WHERE stripe_checkout_session_id = $1 AND store_id = $2 FOR UPDATE`,
+      [input.stripeCheckoutSessionId, input.storeId]
     );
 
     // Idempotency: another delivery of the same event may already have written this order.
