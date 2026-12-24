@@ -1,8 +1,5 @@
 /**
  * Three presets built on the dressed card styles: paper, mounted pictures and tickets.
- *
- * Their home pages state nothing as fact, not even in brand voice: sign-up saves these pages for the
- * merchant (`starterSections`), so anything untrue would be in their shop before they had read it.
  */
 
 import { createSection } from './sections';

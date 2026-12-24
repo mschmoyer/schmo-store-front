@@ -98,7 +98,7 @@ const heroFields: SettingField[] = [
     ],
     help: 'Choose the accent font under Theme, Typography.',
   },
-  { id: 'heading', label: 'Headline', type: 'text', default: 'Built to last. Priced to move.' },
+  { id: 'heading', label: 'Headline', type: 'text', default: '[Your headline]' },
   {
     id: 'headingImage',
     label: 'Headline artwork',
@@ -298,8 +298,7 @@ const richTextFields: SettingField[] = [
     id: 'body',
     label: 'Body',
     type: 'richtext',
-    default:
-      'We started in a garage with one pallet of stock and a label printer. Ten years later we still pack every order ourselves.',
+    default: '[Who you are, and how the shop started.]',
   },
   { id: 'align', label: 'Alignment', type: 'select', default: 'center', options: HEADING_ALIGN_OPTIONS },
   {
@@ -317,7 +316,7 @@ const richTextFields: SettingField[] = [
 const imageWithTextFields: SettingField[] = [
   { id: 'image', label: 'Image', type: 'image', default: '' },
   altField('imageAlt'),
-  { id: 'heading', label: 'Heading', type: 'text', default: 'Why people keep coming back' },
+  { id: 'heading', label: 'Heading', type: 'text', default: 'Why shop with us' },
   {
     id: 'tagline',
     label: 'Tagline',
@@ -329,7 +328,7 @@ const imageWithTextFields: SettingField[] = [
     id: 'body',
     label: 'Body',
     type: 'textarea',
-    default: 'Real stock counts, honest shipping estimates and a human on the other end of the email.',
+    default: '[What you do that a bigger shop would not.]',
   },
   { id: 'ctaLabel', label: 'Button label', type: 'text', default: '' },
   { id: 'ctaHref', label: 'Button link', type: 'text', default: '' },
@@ -419,9 +418,10 @@ const testimonialsFields: SettingField[] = [
       { id: 'rating', label: 'Stars', type: 'range', default: 5, min: 0, max: 5, step: 1 },
     ],
     default: [
-      { quote: 'Arrived next morning, exactly as described.', author: 'Dana R.', rating: 5 },
-      { quote: 'The only shop I trust for hard-to-find parts.', author: 'Marcus T.', rating: 5 },
-      { quote: 'Straight answers on stock. Rare these days.', author: 'Priya K.', rating: 5 },
+      // No stars either: a rating is something a customer gave.
+      { quote: '[What a customer told you, in their words.]', author: '[Their name]', rating: 0 },
+      { quote: '[Another one. Ask before you quote them.]', author: '[Their name]', rating: 0 },
+      { quote: '[And a third, or remove this one.]', author: '[Their name]', rating: 0 },
     ],
   },
   {
@@ -456,12 +456,12 @@ const faqFields: SettingField[] = [
 ];
 
 const newsletterFields: SettingField[] = [
-  { id: 'heading', label: 'Heading', type: 'text', default: 'Get restock alerts' },
+  { id: 'heading', label: 'Heading', type: 'text', default: 'Stay in touch' },
   {
     id: 'body',
     label: 'Supporting copy',
     type: 'text',
-    default: 'One email when something you want is back in stock. Nothing else.',
+    default: '[What you will write about, and how often.]',
   },
   { id: 'buttonLabel', label: 'Button label', type: 'text', default: 'Subscribe' },
   { id: 'placeholder', label: 'Input placeholder', type: 'text', default: 'you@example.com' },
@@ -919,19 +919,18 @@ export function createSection(
 /**
  * The section list a brand-new store starts with.
  *
- * Every setting is pre-filled with copy that reads as intentional, so a merchant
- * who signs up and publishes without touching the customizer still gets a
- * storefront that looks designed rather than empty.
+ * Headings are true of any shop and the rest is prompts, which shoppers never see
+ * (`samples.ts`). So a shop published without opening the customizer looks
+ * designed, and claims nothing.
  *
  * @returns A fresh, ordered section list
  */
 export function defaultSections(): Section[] {
   return [
     createSection('hero', '1', {
-      eyebrow: 'New arrivals',
+      eyebrow: '',
       heading: '[Your headline]',
-      subheading:
-        'Live inventory straight from our warehouse, so what you see is genuinely on the shelf.',
+      subheading: '[One sentence on what you sell, and who it is for.]',
       primaryLabel: 'Shop all products',
       primaryHref: '/products',
       layout: 'split',
@@ -941,13 +940,12 @@ export function defaultSections(): Section[] {
       style: 'bar',
     }),
     createSection('featured-collection', '1', {
-      heading: 'Best sellers',
-      subheading: 'What people are actually buying this month.',
+      heading: 'Featured products',
       limit: 8,
       columns: 4,
     }),
     createSection('image-with-text', '1', {
-      heading: 'Run by people who pack the boxes',
+      heading: 'About us',
       body:
         '[Two or three sentences on who you are and why someone should buy from you.]',
       imageSide: 'left',

@@ -250,6 +250,7 @@ export function Rail(props: RailProps): React.ReactElement {
           <ThemeProvider value={workingTheme}>
             <SectionSettingsPanel
               section={selectedSection}
+              isHome={!page}
               canDuplicate={canDuplicate(selectedSection)}
               openGroups={openGroups}
               onToggleGroup={onToggleGroup}

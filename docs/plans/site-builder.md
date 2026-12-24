@@ -140,10 +140,9 @@ Added alongside the phases: a logo, browser title, tab icon and app icon for eve
 
 - [ ] A manual pass on iOS Safari. CI covers Chromium only.
 - [x] Quick add on a phone: the button was clipped by the picture and could not be tapped. It now sits under the price.
-      Older than this work; fixing it changes how those shops look.
 - [ ] Section links only go to pages of the shop. An outside address falls back to the product list, on purpose
       (`resolveStoreHref`), and the editor should say so beside the field.
 - [ ] Videos have no captions track, so the merchant has to rely on YouTube's or Vimeo's.
 - [ ] Rich text is still an HTML box, with tags in view.
-- [ ] The first six presets carry sample facts ("tell us within two years and we replace it"). A shop that has
-      never saved its sections shows them. New shops do not get them at sign-up.
+- [x] The first six presets carried sample facts and reviews. They are prompts now, and shoppers never see one that
+      is unfilled. Shops that signed up before still have the old copy saved, less the reviews.

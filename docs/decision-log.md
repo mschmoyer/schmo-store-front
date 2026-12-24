@@ -22,9 +22,6 @@ section type needs no colour code, and why a merchant cannot pick a combination 
 
 **A few named choices, not numbers.** "Paper" and "slight" always work. A tilt in degrees does not.
 
-**Sign-up saves a preset's own page only if its copy is all bracketed prompts.** The first six presets state
-invented facts, which a shop would be publishing as its own.
-
 **Existing shops keep their look, except where text could not be read.** Status and brand-coloured text got
 darker or lighter, the hero's second button turned light over a photo, and long menus wrap.
 
@@ -49,6 +46,28 @@ it: a logo belongs to the shop, not to a look.
 - [x] Under the price on a phone or tablet, at 44px. Before, it sat below the photograph's fixed height, where the
       photograph clipped it and the product link covered it. Desktop is unchanged
 - [x] **Shops with quick add on gain a visible button on phones**, which makes each card about 50px taller
+
+### Sample copy that says nothing about the shop
+
+**Problem**: the first six presets carried invented facts, promises and five-star reviews ("tell us within two
+years and we replace it"). Sign-up saves the preset's page and publishes it, so they went live as the merchant's
+own word. A shop that never saved a page showed them too.
+
+- [x] Headings are true of any shop, everything longer is a `[prompt]`, and the samples carry no reviews or stars
+- [x] Shoppers never see an unfilled prompt on a home page, or the gap it leaves. The preview still shows them,
+      and the editor says which parts are held back
+- [x] The nine reviews we made up are never shown, word for word and by the same name, wherever they are saved
+- [x] The test fails on a sample fact, not only on a promise, and checks itself against all the old copy
+- [x] A shop that never published opens Page Design on its own look. Before, it got a generic one, and publishing
+      would have put that over the shop
+- [ ] Owner: shops that signed up have the rest of the old copy saved, and it still shows. The worst line is
+      Voltage's two-year replacement with free return postage
+
+**Hidden when rendered, not removed from the database.** Nobody's saved page changes, and a merchant who edits one
+letter of a sample owns it.
+
+**The hero remembers the old samples.** It shows the shop's name in place of an untouched sample, by comparing the
+two. Changing the samples alone would have put the old headlines on every shop that had saved them.
 
 ### View Site Admin
 

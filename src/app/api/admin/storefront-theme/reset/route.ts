@@ -14,7 +14,7 @@ import { z } from 'zod';
 
 import { requireAuth } from '@/lib/auth/session';
 import { getDraftTheme, resetDraft, saveDraft } from '@/lib/storefront-theme/db';
-import { getPreset, starterSections } from '@/lib/storefront-theme/presets';
+import { getPreset, presetSections } from '@/lib/storefront-theme/presets';
 import { auditContrast } from '@/lib/storefront-theme/resolve';
 
 import { badRequest, resolveStoreId, unauthorized, zodFieldErrors } from '../auth';
@@ -70,7 +70,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       draft = await saveDraft(
         storeId,
         { preset: preset.id, ...(identity ? { identity } : {}) },
-        starterSections(preset.id),
+        presetSections(preset.id),
       );
     } else {
       draft = await resetDraft(storeId);

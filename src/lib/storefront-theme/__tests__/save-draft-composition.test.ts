@@ -7,8 +7,9 @@ jest.mock('../../database', () => ({
 
 import { db } from '@/lib/database';
 import { asQueryMock } from '../../billing/test-support/query-mock';
-import { saveDraft } from '../db';
+import { getDraftTheme, resetDraft, saveDraft } from '../db';
 import { presetSections } from '../presets';
+import { defaultSections } from '../sections';
 
 /**
  * `saveDraft` must not replace a store's home page as a side effect.
@@ -118,6 +119,12 @@ describe('saveDraft does not replace a home page as a side effect', () => {
     expect(JSON.parse(sectionsJson)).toEqual(sections);
   });
 
+  it('saves the generic starter page as it is, whatever the preset', async () => {
+    mockInsert();
+    await saveDraft('store-1', { preset: 'marquee' }, defaultSections());
+    expect(JSON.parse(String(query.mock.calls[0][1][2]))).toEqual(defaultSections());
+  });
+
   it('leaves navigation null when the caller does not send one', async () => {
     // Null is what makes the COALESCE keep the stored menus; sending `{}`
     // would quietly wipe a merchant's nav on every unrelated theme save.
@@ -128,5 +135,25 @@ describe('saveDraft does not replace a home page as a side effect', () => {
 
     const navigationParam = query.mock.calls[0][1][4];
     expect(navigationParam).toBeNull();
+  });
+});
+
+describe('a shop that has never published opens the editor on its own look', () => {
+  // `teal` maps to Fresh with a teal brand colour, which is what its shoppers see.
+  const look = { preset: 'fresh', brand: { color: '#0d9488' } };
+
+  it.each([
+    ['opening it for the first time', getDraftTheme, 2],
+    ['discarding changes', resetDraft, 1],
+  ] as const)('%s', async (_name, run, lookupsBefore) => {
+    for (let lookup = 0; lookup < lookupsBefore; lookup += 1) query.mockResolvedValueOnce({ rows: [] });
+    query.mockResolvedValueOnce({ rows: [{ theme_name: 'teal' }] });
+    mockInsert();
+
+    await run('store-never-published');
+
+    const insert = query.mock.calls.at(-1)?.[1] as unknown[];
+    expect(JSON.parse(String(insert[1]))).toEqual(look);
+    expect(JSON.parse(String(insert[2]))).toEqual(presetSections('fresh'));
   });
 });

@@ -3,7 +3,7 @@ import Image, { getImageProps } from 'next/image';
 
 import { imageSrc, num, pick, str } from '@/app/store/_lib/settings';
 import { resolveStoreHref } from '@/app/store/_lib/present';
-import { pageBackground, presetSectionDefault, usableGround } from '@/lib/storefront-theme';
+import { isSampleHeroCopy, pageBackground, usableGround } from '@/lib/storefront-theme';
 
 import { StoreBand, StoreContainer, StoreLinkButton, cx, storeUi } from '../ui';
 import { Sticker, bandFrame, stickerClass } from './SectionBand';
@@ -35,10 +35,8 @@ const LAYOUTS = ['split', 'overlay', 'panel', 'text-only'] as const;
  *     wrote, just in store settings rather than in the section editor;
  *  3. the preset's placeholder.
  *
- * A preset ships real copy so a brand-new shop looks designed, but that copy is
- * written for a *vertical*, not for this shop. If the value still matches the
- * preset's default it has not been touched, so it yields to the merchant's own
- * words and only wins when there are none.
+ * If the value still matches the preset's own it has not been touched, so it
+ * yields to the merchant's words, and to the shop's name when there are none.
  *
  * @param settings - The hero section's settings
  * @param key - `heading` or `subheading`
@@ -52,7 +50,7 @@ function merchantCopy(
 ): string {
   const value = str(settings, key);
   if (!value) return '';
-  return value === presetSectionDefault(ctx.theme.preset, 'hero', key).trim() ? '' : value;
+  return isSampleHeroCopy(ctx.theme.preset, key, value) ? '' : value;
 }
 
 const FOCUS_CLASS = {

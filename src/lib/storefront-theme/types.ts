@@ -441,8 +441,6 @@ export interface PresetDefinition {
    * `presets.test.ts` fails if any two presets share a composition.
    */
   sections: Section[];
-  /** Sign-up saves `sections` as the shop's home page. Only for copy that is all prompts. */
-  startWithSections?: boolean;
 }
 
 /* ------------------------------------------------------------------ *

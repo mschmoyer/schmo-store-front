@@ -13,11 +13,10 @@ import {
   PRESET_LIST,
   getPreset,
   presetSections,
-  starterSections,
   themeFromLegacyName,
 } from '../presets';
 import { resolveTheme } from '../resolve';
-import { SECTION_REGISTRY, defaultSections, normalizeSections } from '../sections';
+import { SECTION_REGISTRY, normalizeSections } from '../sections';
 import { sectionsSchema, storefrontThemeInputSchema, type SectionType } from '../types';
 
 describe('preset registry', () => {
@@ -33,22 +32,6 @@ describe('preset registry', () => {
       'plinth',
       'matinee',
     ]);
-  });
-
-  it('saves a preset page into a shop only when all of its copy is prompts', () => {
-    // Set-up is saved for the merchant, so a sample fact here would be a claim in their shop.
-    for (const preset of PRESET_LIST) {
-      if (!preset.startWithSections) {
-        expect(starterSections(preset.id)).toEqual(defaultSections());
-        continue;
-      }
-      expect(starterSections(preset.id)).toEqual(preset.sections);
-      const longCopy = JSON.stringify(preset.sections.map((section) => section.settings)).match(
-        /"(?:body|subheading|answer|quote|tagline|eyebrow)":"[^"]+"/g,
-      );
-      expect(longCopy?.filter((line) => !/:"\[[^\]]+\]"$/.test(line))).toEqual([]);
-      expect(preset.sections.map((section) => section.type)).not.toContain('testimonials');
-    }
   });
 
   it('gives every preset a name, description and register', () => {

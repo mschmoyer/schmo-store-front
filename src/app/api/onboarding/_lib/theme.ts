@@ -23,7 +23,7 @@
  */
 
 import { db } from '@/lib/database/connection';
-import { getPreset, starterSections } from '@/lib/storefront-theme/presets';
+import { getPreset, presetSections } from '@/lib/storefront-theme/presets';
 import { legacyNameForPreset } from '@/components/onboarding/lib/theme-mapping';
 import { publishDraft, saveDraft } from '@/lib/storefront-theme/db';
 
@@ -64,7 +64,7 @@ export async function persistTheme(storeId: string, presetId: string): Promise<T
 
   if (await tableExists()) {
     try {
-      await saveDraft(storeId, preset.theme, starterSections(preset.id));
+      await saveDraft(storeId, preset.theme, presetSections(preset.id));
       return 'storefront_themes';
     } catch (error) {
       console.warn('[onboarding/theme] draft save failed, falling back to legacy:', error);

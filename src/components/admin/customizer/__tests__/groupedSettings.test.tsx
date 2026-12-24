@@ -12,7 +12,7 @@ import { diffDocs } from '../state/diff';
 import { customizerReducer, initialState } from '../state/reducer';
 
 /** The panel over the real reducer, so undo can be checked too. */
-function setup(section: Section) {
+function setup(section: Section, isHome = false) {
   const store = { state: initialState({ theme: {}, sections: [section] }) };
   function Harness(): React.ReactElement {
     const [state, dispatch] = React.useReducer(customizerReducer, store.state);
@@ -23,6 +23,7 @@ function setup(section: Section) {
     return (
       <SectionSettingsPanel
         section={state.present.sections[0]}
+        isHome={isHome}
         openGroups={open}
         onToggleGroup={(group) =>
           setOpen((current) => new Set(current.has(group) ? [] : [...current, group]))
@@ -82,6 +83,31 @@ describe('style groups', () => {
       bandVeil: 20,
     });
     expect(customizerReducer(store.state, { type: 'undo' }).present.sections[0]).toEqual(changed);
+  });
+});
+
+describe('what shoppers are not shown', () => {
+  it('says so while a home page section still has prompts, and stops once they are answered', () => {
+    setup(createSection('rich-text', '1'), true);
+    expect(screen.getByText(/Shoppers do not see this section yet/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Body'), { target: { value: 'We mend lamps.' } });
+    expect(screen.queryByText(/Shoppers do not see/)).toBeNull();
+  });
+
+  it('says when only parts are missing', () => {
+    setup(createSection('hero', '1'), true);
+    expect(screen.getByText(/the parts still in \[brackets\]/)).toBeInTheDocument();
+  });
+
+  it('says nothing on a custom page, where shoppers do see them', () => {
+    setup(createSection('rich-text', '1'));
+    expect(screen.queryByText(/Shoppers do not see/)).toBeNull();
+  });
+
+  it('explains a sample review on any page', () => {
+    const sample = { quote: 'The only shop I trust for hard-to-find parts.', author: 'Marcus T.', rating: 5 };
+    setup(createSection('testimonials', '1', { items: [sample] }));
+    expect(screen.getByText(/One of these reviews is a sample we made up/)).toBeInTheDocument();
   });
 });
 

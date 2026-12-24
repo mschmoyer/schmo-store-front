@@ -223,7 +223,6 @@ const PRESET_LIST: PresetDefinition[]
 getPreset(id: string | undefined): PresetDefinition | undefined
 presetSections(id: string | undefined): Section[]   // deep copy; falls back to
                                                     // defaultSections()
-starterSections(id: string): Section[]              // what sign-up may save into a shop
 
 const LEGACY_THEME_MAP: Record<string, { preset: string; brandColor?: string;
                                          scheme?: 'light' | 'dark' }>
@@ -463,6 +462,18 @@ instead, which is what the renderer and `saveDraft` do.
 dropped and reported, never thrown. One bad section must not blank a storefront.
 
 ---
+
+## `samples.ts`
+
+```ts
+shopperSections(sections: Section[]): Section[]      // a home page without unfilled prompts, or gaps
+isUnfilledPrompt(value: unknown): boolean            // exactly one we ship; "[archive]" is the merchant's
+isSampleReview(item): boolean                        // one of the nine we made up; never rendered
+isSampleHeroCopy(presetId, key, value): boolean      // untouched hero copy, current or retired
+```
+
+Sign-up saves and publishes a preset's page unread, so the samples are prompts and shoppers do not see them.
+Shops hold saved copies: **a prompt or hero line you reword has to stay recognised here.**
 
 ## `preview.ts`
 

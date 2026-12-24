@@ -196,9 +196,8 @@ differentiated *looks*, not hue rotations of one design. Minimum six, each inter
 
 A preset is a starting point — every field stays editable afterwards.
 
-Sign-up saves a preset's own home page only when all of its copy is bracketed prompts (`startWithSections`;
-the last three). The first six illustrate a voice with invented facts, so a shop that picks one gets the
-generic starter page.
+Sign-up saves a preset's own home page and publishes it, so its copy states nothing about the shop: headings
+true of any shop, and `[prompts]`. Shoppers never see an unfilled prompt on a home page (`samples.ts`).
 
 ## 7. Custom CSS safety
 

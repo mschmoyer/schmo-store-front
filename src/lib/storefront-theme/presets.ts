@@ -29,9 +29,7 @@
  * onboarding published a strip across the top of the merchant's live shop
  * reading things like "Next-day dispatch on every order placed before 3pm" or
  * "Free samples with every order" — delivery terms and offers the merchant had
- * never seen, on a step with no preview, that they then had to honour. Sample
- * copy inside a section is a starting point a merchant will edit; a promise in
- * the header is a commitment made on their behalf. The bar now ships off and
+ * never seen, on a step with no preview, that they then had to honour. The bar now ships off and
  * empty, and the customizer's Header panel carries the example wording as help
  * text instead.
  */
@@ -363,10 +361,14 @@ const fresh: StorefrontTheme = {
  * A preset is a design, and half of a design is *composition*. Colour and type
  * make a shop look different; the order of the page and the words on it make it
  * a different shop. Each preset therefore ships its own home page: a different
- * set of section types, in a different order, carrying copy written for that
+ * set of section types, in a different order, with prompts written for that
  * preset's vertical.
  *
  * Rules these six follow, so the set stays honest:
+ *  - they state nothing about the shop. Sign-up saves this page and publishes it,
+ *    so a sample fact or review is live before the merchant has read it. Headings
+ *    are true of any shop; everything else is a `[prompt]`, which shoppers never
+ *    see (`samples.ts`);
  *  - no two presets share a sequence of section types;
  *  - no two presets share a hero headline;
  *  - what a preset leads with matches its register. Depot opens on a category
@@ -382,10 +384,9 @@ const fresh: StorefrontTheme = {
 function studioSections(): Section[] {
   return [
     createSection('hero', '1', {
-      eyebrow: 'Small batch',
-      heading: 'Made slowly, in a workshop you could visit.',
-      subheading:
-        'Every piece is finished by hand, so no two are identical. What is on the shelf is what we have.',
+      eyebrow: '[How you work, in two or three words]',
+      heading: '[What you make, and what is special about it]',
+      subheading: '[A sentence or two on how your pieces are made.]',
       primaryLabel: 'Browse the collection',
       primaryHref: '/products',
       layout: 'split',
@@ -393,34 +394,34 @@ function studioSections(): Section[] {
       align: 'left',
     }),
     createSection('rich-text', '1', {
-      heading: 'A note from the bench',
-      body: 'We keep the workshop small on purpose. One kiln, two benches, and a rule that nothing leaves until it would be good enough for our own table.',
+      heading: 'A note from the maker',
+      body: '[Who makes these, where, and what you will not compromise on.]',
       align: 'center',
       width: 'narrow',
     }),
     createSection('featured-collection', '1', {
-      heading: 'New this season',
-      subheading: 'Fresh off the bench, in the quantities we could actually make.',
+      heading: 'From the collection',
+      subheading: '',
       limit: 6,
       columns: 3,
       showViewAll: true,
     }),
     createSection('image-with-text', '1', {
-      heading: 'Why our things cost what they cost',
-      body: 'Hand work is slow work. A mug takes four days from wheel to wrapping, most of which is drying and firing. We would rather charge honestly for that than thin the clay.',
+      heading: 'How it is made',
+      body: '[Take one product and walk someone through making it. If it explains the price, say so.]',
       imageSide: 'right',
       imageRatio: 'portrait',
     }),
     createSection('collection-grid', '1', {
-      heading: 'By room',
+      heading: 'Browse by category',
       limit: 8,
       columns: 4,
       shape: 'portrait',
       showCount: false,
     }),
     createSection('newsletter', '1', {
-      heading: 'Know when the kiln opens',
-      body: 'One email per firing, with what came out of it. Nothing else.',
+      heading: 'Keep in touch',
+      body: '[What you will write about, and how often.]',
       buttonLabel: 'Keep me posted',
       background: 'surface',
     }),
@@ -431,8 +432,8 @@ function studioSections(): Section[] {
 function voltageSections(): Section[] {
   return [
     createSection('hero', '1', {
-      eyebrow: 'In stock now',
-      heading: 'Gear that ships before you finish reading this.',
+      eyebrow: '[What is new, in two or three words]',
+      heading: '[What you sell, in one bold line]',
       subheading:
         '[Say what makes ordering from you easy — stock accuracy, dispatch speed, whatever is true.]',
       primaryLabel: 'Shop the range',
@@ -454,8 +455,8 @@ function voltageSections(): Section[] {
       ],
     }),
     createSection('featured-collection', '1', {
-      heading: 'Just landed',
-      subheading: 'The newest stock, still warm from receiving.',
+      heading: 'Take a look',
+      subheading: '',
       limit: 8,
       columns: 4,
       showViewAll: true,
@@ -472,18 +473,18 @@ function voltageSections(): Section[] {
       items: [
         {
           question: 'Is the stock count real?',
-          answer: 'Yes. It is read straight from the warehouse, not from a nightly export.',
+          answer: '[Where your stock counts come from, if you show them.]',
         },
         {
           question: 'What if it arrives faulty?',
-          answer: 'Tell us within two years and we replace it. You do not pay return postage.',
+          answer: '[What you do about it, for how long, and who pays the postage.]',
         },
       ],
       openFirst: false,
     }),
     createSection('newsletter', '1', {
-      heading: 'Get the drop first',
-      body: 'One message when something lands or comes back in stock.',
+      heading: 'Get on the list',
+      body: '[What you will write about, and how often.]',
       buttonLabel: 'Notify me',
       background: 'brand',
     }),
@@ -494,52 +495,46 @@ function voltageSections(): Section[] {
 function bloomSections(): Section[] {
   return [
     createSection('hero', '1', {
-      eyebrow: 'Skin first',
-      heading: 'Short ingredient lists. Nothing you have to look up.',
-      subheading:
-        'Formulated with the fewest things that work, and the full list printed on the front of the bottle.',
-      primaryLabel: 'Shop skincare',
+      eyebrow: '[What you care about, in two words]',
+      heading: '[What your products do for someone]',
+      subheading: '[What goes into them, and what you leave out.]',
+      primaryLabel: 'Shop all',
       primaryHref: '/products',
       layout: 'split',
       height: 'medium',
       align: 'center',
     }),
     createSection('featured-collection', '1', {
-      heading: 'Loved right now',
-      subheading: 'What is repurchased most often, this month.',
+      heading: 'Shop the collection',
+      subheading: '',
       limit: 6,
       columns: 3,
       showViewAll: true,
     }),
     createSection('image-with-text', '1', {
-      heading: 'A routine you will actually keep',
-      body: 'Three steps, twice a day, four minutes. We would rather you finish a small routine than abandon a big one.',
+      heading: 'How to use it',
+      body: '[A simple routine with your products: what comes first, and how long it takes.]',
       imageSide: 'left',
       imageRatio: 'square',
-      ctaLabel: 'Build your routine',
+      ctaLabel: 'Shop all',
       ctaHref: '/products',
     }),
     createSection('testimonials', '1', {
       heading: 'In their words',
       layout: 'single',
       showRatings: true,
-      items: [
-        { quote: 'Six weeks in and my skin has stopped arguing with me.', author: 'Nadia S.', rating: 5 },
-        { quote: 'The only serum that did not make me break out.', author: 'Joelle P.', rating: 5 },
-        { quote: 'I can pronounce everything on the label. That sold me.', author: 'Ren M.', rating: 5 },
-      ],
     }),
     createSection('collection-grid', '1', {
-      heading: 'Shop by concern',
+      heading: 'Shop by category',
       limit: 4,
       columns: 2,
       shape: 'portrait',
       showCount: false,
     }),
     createSection('newsletter', '1', {
-      heading: 'Restock reminders',
-      body: 'We will nudge you roughly when your bottle should be running out.',
-      buttonLabel: 'Remind me',
+      heading: 'Stay in touch',
+      body: '[What you will write about, and how often.]',
+      buttonLabel: 'Sign up',
       background: 'sunken',
     }),
   ];
@@ -549,11 +544,11 @@ function bloomSections(): Section[] {
 function depotSections(): Section[] {
   return [
     createSection('hero', '1', {
-      eyebrow: 'Trade counter',
-      heading: 'Parts, in stock, with the numbers on them.',
+      eyebrow: '[Who you supply]',
+      heading: '[What a buyer can find here]',
       subheading:
         '[How buyers find a part here, and the account terms you actually offer.]',
-      primaryLabel: 'Search the catalogue',
+      primaryLabel: 'Browse the catalogue',
       primaryHref: '/products',
       layout: 'text-only',
       height: 'small',
@@ -567,8 +562,8 @@ function depotSections(): Section[] {
       showCount: true,
     }),
     createSection('featured-collection', '1', {
-      heading: 'Fast movers',
-      subheading: 'The lines that leave the shelf most often.',
+      heading: 'Featured products',
+      subheading: '',
       limit: 12,
       columns: 4,
       showViewAll: false,
@@ -579,7 +574,7 @@ function depotSections(): Section[] {
       items: [
         { icon: 'IconTruck', title: '[Dispatch speed]', body: '[On which lines, ordered by when?]' },
         { icon: 'IconReceipt', title: '[Payment terms]', body: '[Which terms do you offer, and to whom?]' },
-        { icon: 'IconRuler', title: 'Full specifications', body: 'Dimensions and weights on every line.' },
+        { icon: 'IconRuler', title: '[Specifications]', body: '[Which details do you list for every item?]' },
         { icon: 'IconPackages', title: '[Volume pricing]', body: '[Where do your price breaks start?]' },
       ],
     }),
@@ -608,9 +603,9 @@ function depotSections(): Section[] {
 function marqueeSections(): Section[] {
   return [
     createSection('hero', '1', {
-      heading: 'The Autumn Edit',
-      subheading: 'Eighteen pieces. Cut once, in a mill we have used for nine years.',
-      primaryLabel: 'See the edit',
+      heading: '[The name of this collection]',
+      subheading: '[How many pieces, and what ties them together.]',
+      primaryLabel: 'See the collection',
       primaryHref: '/products',
       layout: 'overlay',
       height: 'large',
@@ -618,22 +613,22 @@ function marqueeSections(): Section[] {
       overlayOpacity: 25,
     }),
     createSection('featured-collection', '1', {
-      heading: 'The edit',
+      heading: 'The collection',
       subheading: '',
       limit: 4,
       columns: 2,
       showViewAll: false,
     }),
     createSection('image-with-text', '1', {
-      heading: 'One mill, nine years',
-      body: 'We buy the whole run rather than a sample, which is why a colour disappears and does not come back.',
+      heading: 'Where it comes from',
+      body: '[Who makes your products, and why you chose them.]',
       imageSide: 'right',
       imageRatio: 'portrait',
-      ctaLabel: 'Read the notes',
+      ctaLabel: 'Shop all',
       ctaHref: '/products',
     }),
     createSection('featured-collection', '2', {
-      heading: 'Back in stock',
+      heading: 'More to see',
       subheading: '',
       limit: 8,
       columns: 4,
@@ -661,13 +656,13 @@ function freshSections(): Section[] {
   return [
     createSection('hero', '1', {
       eyebrow: '[Your subscription offer]',
-      heading: 'Order it once. It turns up on schedule.',
+      heading: '[What arrives, and how often]',
       subheading:
         '[What a subscriber can change, and how easily. Only promise what you will honour.]',
-      primaryLabel: 'Start a subscription',
+      primaryLabel: 'Shop all',
       primaryHref: '/products',
-      secondaryLabel: 'How it works',
-      secondaryHref: '/products',
+      secondaryLabel: 'New arrivals',
+      secondaryHref: '/products?sort=newest',
       layout: 'split',
       height: 'medium',
       align: 'left',
@@ -676,27 +671,22 @@ function freshSections(): Section[] {
       style: 'cards',
       columns: 3,
       items: [
-        { icon: 'IconCalendarEvent', title: 'Skip any delivery', body: 'From the app or the email.' },
+        { icon: 'IconCalendarEvent', title: '[Skipping a delivery]', body: '[Can they, and how?]' },
         { icon: 'IconTruck', title: '[Shipping offer]', body: '[Free over what, on which orders?]' },
         { icon: 'IconRotateClockwise', title: '[How to cancel]', body: '[Describe your cancellation policy.]' },
       ],
     }),
     createSection('featured-collection', '1', {
-      heading: 'Customer favourites',
-      subheading: 'Reordered more than anything else on the site.',
+      heading: 'Featured products',
+      subheading: '',
       limit: 8,
       columns: 4,
       showViewAll: true,
     }),
     createSection('testimonials', '1', {
-      heading: 'What subscribers say',
+      heading: 'What customers say',
       layout: 'grid',
       showRatings: true,
-      items: [
-        { quote: 'Cancelled twice, came back twice. That is my review.', author: 'Tom A.', rating: 5 },
-        { quote: 'Turns up on the day it says it will, every time.', author: 'Bea C.', rating: 5 },
-        { quote: 'Skipping a week takes one tap. That is rarer than it should be.', author: 'Iva L.', rating: 5 },
-      ],
     }),
     createSection('faq', '1', {
       heading: 'The awkward questions',
@@ -707,15 +697,15 @@ function freshSections(): Section[] {
       openFirst: true,
     }),
     createSection('collection-grid', '1', {
-      heading: 'Shop by aisle',
+      heading: 'Shop by category',
       limit: 8,
       columns: 4,
       shape: 'square',
       showCount: true,
     }),
     createSection('newsletter', '1', {
-      heading: 'News and restocks',
-      body: 'One email a week: what is new, and what came back in stock.',
+      heading: 'News from the shop',
+      body: '[What you will write about, and how often.]',
       buttonLabel: 'Sign me up',
       background: 'brand',
     }),
@@ -832,7 +822,6 @@ export const PRESETS: Record<string, PresetDefinition> = {
     thumbnail: thumbnailFor(corkboard, '#2b1a08'),
     theme: corkboard,
     sections: corkboardSections(),
-    startWithSections: true,
   },
   plinth: {
     id: 'plinth',
@@ -843,7 +832,6 @@ export const PRESETS: Record<string, PresetDefinition> = {
     thumbnail: thumbnailFor(plinth, '#ffffff'),
     theme: plinth,
     sections: plinthSections(),
-    startWithSections: true,
   },
   matinee: {
     id: 'matinee',
@@ -854,7 +842,6 @@ export const PRESETS: Record<string, PresetDefinition> = {
     thumbnail: thumbnailFor(matinee, '#ffffff'),
     theme: matinee,
     sections: matineeSections(),
-    startWithSections: true,
   },
 };
 
@@ -905,19 +892,6 @@ export function presetSections(id: string | undefined): Section[] {
     ...section,
     settings: JSON.parse(JSON.stringify(section.settings)) as Record<string, unknown>,
   }));
-}
-
-/**
- * The page to save into a shop that has just picked a preset.
- *
- * Only presets whose copy is all prompts bring their own. The others illustrate a voice with
- * invented facts, which is fine in a preview and not in someone's shop.
- *
- * @param id - Preset id
- * @returns A fresh, ordered section list
- */
-export function starterSections(id: string): Section[] {
-  return getPreset(id)?.startWithSections ? presetSections(id) : defaultSections();
 }
 
 /**

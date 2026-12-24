@@ -142,3 +142,23 @@ describe('the composition settings', () => {
     expect(word('Hand-thrown pots')).toBe('6');
   });
 });
+
+describe('sample copy', () => {
+  it('still gives way to the shop\'s name in a shop that saved the old wording', () => {
+    const marquee = {
+      ...ctx,
+      theme: resolveTheme({ preset: 'marquee' }),
+    } as SectionContext;
+    const { sections } = normalizeSections([
+      {
+        id: 'hero-1',
+        type: 'hero',
+        enabled: true,
+        settings: { ...BEFORE, heading: 'The Autumn Edit', subheading: 'Eighteen pieces. Cut once, in a mill we have used for nine years.' },
+      },
+    ]);
+    const root = render(<Hero section={sections[0]} ctx={marquee} />).container;
+    expect(root.querySelector('h1')).toHaveTextContent('A Shop');
+    expect(root).not.toHaveTextContent('Eighteen');
+  });
+});

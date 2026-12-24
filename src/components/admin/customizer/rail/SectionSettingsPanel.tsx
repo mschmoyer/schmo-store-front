@@ -12,13 +12,21 @@ import * as React from 'react';
 import { IconCopy, IconEye, IconEyeOff, IconTrash } from '@tabler/icons-react';
 
 import { Button } from '@/components/ui';
-import { getSectionDefinition, type Section, type SettingGroup } from '@/lib/storefront-theme';
+import {
+  getSectionDefinition,
+  isSampleReview,
+  shopperSections,
+  type Section,
+  type SettingGroup,
+} from '@/lib/storefront-theme';
 
 import { GroupedSettingsForm } from '../controls/GroupedSettingsForm';
 import styles from '../Customizer.module.css';
 
 export interface SectionSettingsPanelProps {
   section: Section;
+  /** Whether this is the home page, where shoppers never see a prompt nobody filled in. */
+  isHome?: boolean;
   /**
    * Change one setting.
    * @param fieldId - The schema field id
@@ -40,12 +48,39 @@ export interface SectionSettingsPanelProps {
 }
 
 /**
+ * What of this section shoppers are not being shown, though the merchant can see it here.
+ * @param section - The section
+ * @param isHome - Whether it is on the home page
+ * @returns One sentence or two per reason
+ */
+function heldBack(section: Section, isHome: boolean): string[] {
+  const notes: string[] = [];
+  const items = Array.isArray(section.settings.items) ? section.settings.items : [];
+  const samples = section.type === 'testimonials' ? items.filter(isSampleReview).length : 0;
+  if (samples > 0) {
+    notes.push(
+      `${samples === 1 ? 'One of these reviews is a sample' : `${samples} of these reviews are samples`} we made up, so your shop does not show ${samples === 1 ? 'it' : 'them'}. Put a real customer's words in, or remove ${samples === 1 ? 'it' : 'them'}.`,
+    );
+  }
+  if (isHome) {
+    const [shown] = shopperSections([section]);
+    if (!shown) {
+      notes.push('Shoppers do not see this section yet. Replace the text in [brackets] to show it.');
+    } else if (shown !== section) {
+      notes.push('Shoppers do not see the parts still in [brackets]. Replace them to show them.');
+    }
+  }
+  return notes;
+}
+
+/**
  * The settings panel for one section.
  * @param props - {@link SectionSettingsPanelProps}
  * @returns A generated settings form plus the section's own actions
  */
 export function SectionSettingsPanel({
   section,
+  isHome = false,
   onChange,
   onToggle,
   onDuplicate,
@@ -76,10 +111,16 @@ export function SectionSettingsPanel({
       <div className={styles.railGroup}>
         <p className={styles.railHint}>{definition.description}</p>
         {!section.enabled ? (
-          <p className={styles.railHint} style={{ color: 'var(--warning-text)' }}>
+          <p className={styles.railWarning}>
             This section is hidden, so it will not appear on your live storefront.
           </p>
-        ) : null}
+        ) : (
+          heldBack(section, isHome).map((note) => (
+            <p key={note} className={styles.railWarning}>
+              {note}
+            </p>
+          ))
+        )}
       </div>
 
       <div className={styles.railDivided}>

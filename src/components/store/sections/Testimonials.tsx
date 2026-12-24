@@ -1,6 +1,7 @@
 import { IconStar, IconStarFilled } from '@tabler/icons-react';
 
 import { bool, list, pick, str } from '@/app/store/_lib/settings';
+import { isSampleReview } from '@/lib/storefront-theme';
 
 import { cx } from '../ui';
 import { cardLook } from '../ui/cards';
@@ -40,6 +41,8 @@ function Stars({ rating }: { rating: number }) {
  * are deliberately kept out of the product's structured data — emitting them as
  * `AggregateRating` would be fabricating review signal for search engines.
  *
+ * The ones we once shipped as samples never render, in the shop or in the preview.
+ *
  * The `carousel` layout is a scroll-snap rail rather than a JavaScript
  * slideshow, so every quote stays in the DOM, reachable by keyboard and by
  * find-in-page.
@@ -49,7 +52,7 @@ function Stars({ rating }: { rating: number }) {
  */
 export function Testimonials({ section, ctx }: SectionProps) {
   const { settings } = section;
-  const items = list(settings, 'items', 12);
+  const items = list(settings, 'items', 12).filter((item) => !isSampleReview(item));
   if (items.length === 0) return null;
 
   const layout = pick(settings, 'layout', ['grid', 'carousel', 'single'] as const, 'grid');

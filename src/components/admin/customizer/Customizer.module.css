@@ -453,10 +453,15 @@
   color: var(--text-tertiary);
 }
 
-.railHint {
+.railHint,
+.railWarning {
   font-size: var(--text-xs);
   line-height: 1.5;
   color: var(--text-secondary);
+}
+
+.railWarning {
+  color: var(--warning-text);
 }
 
 /* -- Rail navigation rows (theme groups) --------------------------------- */

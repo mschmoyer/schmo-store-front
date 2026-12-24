@@ -23,6 +23,7 @@ export * from './surfaces';
 export * from './section-style';
 export * from './sanitize';
 export * from './sections';
+export * from './samples';
 export * from './preview';
 export * from './navigation';
 export * from './pages';

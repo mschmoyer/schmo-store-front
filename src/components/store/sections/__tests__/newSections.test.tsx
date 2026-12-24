@@ -7,6 +7,7 @@ import { Columns } from '../Columns';
 import { Comparison } from '../Comparison';
 import { Gallery } from '../Gallery';
 import { LogoBar } from '../LogoBar';
+import { Testimonials } from '../Testimonials';
 import { Video } from '../Video';
 import type { SectionComponent, SectionContext } from '../types';
 
@@ -137,6 +138,25 @@ describe('comparison', () => {
   it('draws nothing without a column and a row', () => {
     expect(draw(Comparison, 'comparison', { ...settings, columns: [] }).innerHTML).toBe('');
     expect(draw(Comparison, 'comparison', { ...settings, rows: [] }).innerHTML).toBe('');
+  });
+});
+
+describe('testimonials', () => {
+  const sample = { quote: 'Arrived next morning, exactly as described.', author: 'Dana R.', rating: 5 };
+  const real = { quote: 'The hinge finally stopped squeaking.', author: 'A customer', rating: 4 };
+
+  it('never draws a review we made up, live or in the preview', () => {
+    for (const context of [ctx, preview]) {
+      const root = draw(Testimonials, 'testimonials', { items: [sample, real] }, context);
+      expect(root.querySelectorAll('figure')).toHaveLength(1);
+      expect(root.textContent).toContain(real.quote);
+      expect(draw(Testimonials, 'testimonials', { items: [sample] }, context).innerHTML).toBe('');
+    }
+  });
+
+  it('puts the first real one forward when only one is shown', () => {
+    const root = draw(Testimonials, 'testimonials', { items: [sample, real], layout: 'single' });
+    expect(root.textContent).toContain(real.quote);
   });
 });
 
