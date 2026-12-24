@@ -447,6 +447,11 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+.railDivided,
+.railDivided + .railGroup {
+  border-top: 1px solid var(--border-subtle);
+}
+
 .railLabel {
   font-size: var(--text-eyebrow);
   line-height: var(--text-eyebrow--line-height);

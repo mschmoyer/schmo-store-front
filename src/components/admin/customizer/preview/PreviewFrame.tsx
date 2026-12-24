@@ -201,7 +201,7 @@ export function PreviewFrame({
   }, [sections, ready, post]);
 
   // Section *content* only the server can render, so it follows the save rather
-  // than the keystroke. A string, so saving a theme tweak refreshes nothing.
+  // than the keystroke. A string, so saving a new colour refreshes nothing.
   const renderedSections = React.useRef(savedSections);
   React.useEffect(() => {
     if (!ready || renderedSections.current === savedSections) return;

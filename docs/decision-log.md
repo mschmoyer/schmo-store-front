@@ -1,5 +1,16 @@
 # Decision Log
 
+## 2026-12-24
+
+### Controls for every site builder setting
+
+- [x] Theme panels for surfaces, cards, label and accent fonts, dividing lines and product card details
+- [x] Section settings fold into Style, Image behind, Cards and Devices, each with a count and a reset
+- [x] Lists edit with ordinary controls. Before, the 61st character swapped the box and lost the cursor
+- [x] Icon picker, and "Choose from your images" so one upload can be used again
+- [x] The preview renders again when a saved theme edit changes markup. Before, only its CSS moved
+- [x] A test walks the theme schema: a setting without a control or a publish-summary name fails
+
 ## 2026-12-23
 
 ### Heroes that are more than a rectangle

@@ -12,9 +12,9 @@ import * as React from 'react';
 import { IconCopy, IconEye, IconEyeOff, IconTrash } from '@tabler/icons-react';
 
 import { Button } from '@/components/ui';
-import { getSectionDefinition, type Section } from '@/lib/storefront-theme';
+import { getSectionDefinition, type Section, type SettingGroup } from '@/lib/storefront-theme';
 
-import { SettingsForm } from '../controls/SettingsForm';
+import { GroupedSettingsForm } from '../controls/GroupedSettingsForm';
 import styles from '../Customizer.module.css';
 
 export interface SectionSettingsPanelProps {
@@ -23,12 +23,20 @@ export interface SectionSettingsPanelProps {
    * Change one setting.
    * @param fieldId - The schema field id
    * @param value - Its new value
+   * @param mergeKey - Shared by changes that should undo together
    */
-  onChange: (fieldId: string, value: unknown) => void;
+  onChange: (fieldId: string, value: unknown, mergeKey?: string) => void;
   onToggle: () => void;
   onDuplicate: () => void;
   onRemove: () => void;
   canDuplicate: boolean;
+  /** Which style groups are open. */
+  openGroups: ReadonlySet<SettingGroup>;
+  /**
+   * Open or close a style group.
+   * @param group - The group
+   */
+  onToggleGroup: (group: SettingGroup) => void;
 }
 
 /**
@@ -43,6 +51,8 @@ export function SectionSettingsPanel({
   onDuplicate,
   onRemove,
   canDuplicate,
+  openGroups,
+  onToggleGroup,
 }: SectionSettingsPanelProps): React.ReactElement {
   const definition = getSectionDefinition(section.type);
 
@@ -72,11 +82,15 @@ export function SectionSettingsPanel({
         ) : null}
       </div>
 
-      <div className={styles.railGroup}>
-        <SettingsForm
+      <div className={styles.railDivided}>
+        <GroupedSettingsForm
+          // Rows and drafts inside belong to one section.
+          key={section.id}
           schema={definition.settingsSchema}
           values={section.settings}
           idPrefix={`section-${section.id}`}
+          openGroups={openGroups}
+          onToggleGroup={onToggleGroup}
           onChange={onChange}
         />
       </div>

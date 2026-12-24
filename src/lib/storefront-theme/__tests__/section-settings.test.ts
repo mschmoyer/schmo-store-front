@@ -171,14 +171,15 @@ describe('coerceSectionSettings', () => {
       expect(settings.items).toEqual(SECTION_REGISTRY['value-props'].defaultSettings.items);
     });
 
-    it('caps a runaway list', () => {
+    it('caps a runaway list, at the number its section draws where that is fewer', () => {
       const many = Array.from({ length: SETTING_LIMITS.listItems + 10 }, (_, index) => ({
-        icon: 'IconTruck',
         title: `Item ${index}`,
-        body: 'Copy',
+        quote: 'Copy',
       }));
-      const { settings } = coerceSectionSettings('value-props', { items: many });
-      expect(settings.items).toHaveLength(SETTING_LIMITS.listItems);
+      const kept = (type: 'testimonials' | 'value-props') =>
+        coerceSectionSettings(type, { items: many }).settings.items;
+      expect(kept('testimonials')).toHaveLength(SETTING_LIMITS.listItems);
+      expect(kept('value-props')).toHaveLength(8);
     });
 
     it('accepts an empty list as a deliberate deletion', () => {

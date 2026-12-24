@@ -1,26 +1,24 @@
 'use client';
 
 /**
- * Image control.
+ * Image control: upload one, choose one uploaded before, or paste an address.
  *
- * There is no media library in the product yet, so this takes a URL or a store
- * path and — importantly — *shows it*, so a typo is visible here rather than
- * discovered on the live shop. When an upload endpoint lands, only this file
- * changes.
+ * It *shows* the image, so a typo is visible here rather than discovered on the live shop.
  */
 
 import * as React from 'react';
-import { IconPhoto, IconUpload, IconX } from '@tabler/icons-react';
+import { IconLibraryPhoto, IconPhoto, IconUpload, IconX } from '@tabler/icons-react';
 
 import { Input } from '@/components/ui';
 import { uploadImages } from '@/lib/media/upload-client';
 
 import { asText } from './BasicControls';
+import { MediaPicker } from './MediaPicker';
 import type { SettingControlProps } from './types';
 import styles from './controls.module.css';
 
 /**
- * URL entry with a live thumbnail.
+ * Upload, library and URL entry, with a live thumbnail.
  * @param props - {@link SettingControlProps}
  * @returns A labelled image field
  */
@@ -36,6 +34,9 @@ export function ImageControl({
   const [broken, setBroken] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
   const [uploadError, setUploadError] = React.useState<string | null>(null);
+  const [picking, setPicking] = React.useState(false);
+  /** Mounted on first use: every image field having a dialog in waiting would be a lot of dialogs. */
+  const [pickerUsed, setPickerUsed] = React.useState(false);
   const fileInput = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
@@ -74,6 +75,9 @@ export function ImageControl({
 
   return (
     <div className={styles.field}>
+      <label className={styles.label} htmlFor={controlId}>
+        {field.label}
+      </label>
       <div className={styles.imagePreview}>
         {url && !broken ? (
           // A merchant-supplied URL on any host: next/image cannot serve it
@@ -82,7 +86,7 @@ export function ImageControl({
           <img src={url} alt="" onError={() => setBroken(true)} />
         ) : (
           <span>
-            <IconPhoto size={18} style={{ verticalAlign: '-4px', marginRight: 6 }} aria-hidden="true" />
+            <IconPhoto size={18} className={styles.inlineIcon} aria-hidden="true" />
             {url ? 'That image did not load' : 'No image yet'}
           </span>
         )}
@@ -97,6 +101,18 @@ export function ImageControl({
         >
           <IconUpload size={14} aria-hidden="true" />
           {uploading ? 'Uploading…' : 'Upload image'}
+        </button>
+        <button
+          type="button"
+          className={styles.uploadButton}
+          onClick={() => {
+            setPickerUsed(true);
+            setPicking(true);
+          }}
+          disabled={disabled || uploading}
+        >
+          <IconLibraryPhoto size={14} aria-hidden="true" />
+          Choose from your images
         </button>
         <input
           ref={fileInput}
@@ -115,8 +131,7 @@ export function ImageControl({
 
       <Input
         id={controlId}
-        label={field.label}
-        hint={field.help ?? 'Upload an image above, or paste an image URL (https).'}
+        hint={field.help ?? 'Or paste an image URL (https).'}
         value={url}
         size="sm"
         spellCheck={false}
@@ -137,6 +152,14 @@ export function ImageControl({
         onChange={(event) => onChange(event.currentTarget.value)}
       />
       {notice}
+      {pickerUsed ? (
+        <MediaPicker
+          opened={picking}
+          onClose={() => setPicking(false)}
+          currentUrl={url}
+          onChoose={onChange}
+        />
+      ) : null}
     </div>
   );
 }

@@ -379,6 +379,7 @@ const valuePropsFields: SettingField[] = [
     label: 'Items',
     type: 'list',
     itemName: 'item',
+    maxItems: 8,
     itemFields: [
       { id: 'icon', label: 'Icon', type: 'icon', default: 'IconSparkles' },
       itemText('title', 'Title'),

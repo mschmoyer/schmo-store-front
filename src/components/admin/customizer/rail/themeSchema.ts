@@ -13,8 +13,15 @@
  * "Roomy") is a product decision, not a type.
  */
 
-import { BASE_THEME, type SettingField } from '@/lib/storefront-theme';
+import {
+  BASE_THEME,
+  PRESET_LIST,
+  surfaceTokens,
+  type ResolvedTheme,
+  type SettingField,
+} from '@/lib/storefront-theme';
 
+import type { ChoiceDrawing } from '../controls/ChoiceTiles';
 import type { ThemeGroupId } from '../state/types';
 
 export interface ThemeFieldDescriptor {
@@ -29,6 +36,15 @@ export interface ThemeFieldDescriptor {
   coerce?: (value: unknown) => unknown;
   /** Render a select as a segmented control. Set for short, scannable choices. */
   segmented?: boolean;
+  /** Render a select as small drawings, for looks a word does not describe. */
+  drawing?: ChoiceDrawing;
+  /**
+   * What an optional colour comes out as while it is unset.
+   * @param theme - The resolved theme
+   */
+  automatic?: (theme: ResolvedTheme) => string | undefined;
+  /** The engine fills this in, so the resolved value is not something anybody chose. */
+  derived?: boolean;
   /**
    * Hide the control while it would have no effect.
    * @param read - Reads the effective value at a theme path
@@ -79,7 +95,12 @@ function select(
   path: string,
   label: string,
   options: Array<[string, string]>,
-  extra: { segmented?: boolean; coerce?: (value: unknown) => unknown; help?: string } = {},
+  extra: {
+    segmented?: boolean;
+    drawing?: ChoiceDrawing;
+    coerce?: (value: unknown) => unknown;
+    help?: string;
+  } = {},
 ): ThemeFieldDescriptor {
   return {
     path,
@@ -92,6 +113,7 @@ function select(
       help: extra.help,
     },
     segmented: extra.segmented ?? options.length <= 4,
+    drawing: extra.drawing,
     coerce: extra.coerce,
   };
 }
@@ -101,10 +123,11 @@ function select(
  * @param path - Dotted theme path
  * @param label - Merchant-facing label
  * @param help - Optional help text
+ * @param on - Its state in a theme that says nothing
  * @returns A theme field descriptor
  */
-function toggle(path: string, label: string, help?: string): ThemeFieldDescriptor {
-  return { path, field: { id: path, label, type: 'toggle', default: false, help } };
+function toggle(path: string, label: string, help?: string, on = false): ThemeFieldDescriptor {
+  return { path, field: { id: path, label, type: 'toggle', default: on, help } };
 }
 
 /**
@@ -123,18 +146,22 @@ const toNumber = (value: unknown): number => Number(value);
 
 export const COLOR_FIELDS: ThemeFieldDescriptor[] = [
   color('brand.color', 'Brand colour', 'Buttons, links and accents across your shop.'),
-  color(
-    'brand.colorOnBrand',
-    'Text on brand',
-    'Leave on auto and this is always readable, whatever brand colour you pick.',
-    true,
-  ),
+  {
+    ...color(
+      'brand.colorOnBrand',
+      'Text on brand',
+      'Leave on automatic and this is always readable, whatever brand colour you pick.',
+      true,
+    ),
+    automatic: (theme) => theme.brand.colorOnBrand,
+    derived: true,
+  },
   color(
     'brand.surface',
     'Page background',
     'The colour behind every page. To put a picture there, see Background image.',
   ),
-  color('brand.surfaceRaised', 'Card background'),
+  color('brand.surfaceRaised', 'Card background', 'For the text on cards, see Surfaces.'),
   color('brand.text', 'Text'),
   color('brand.textMuted', 'Muted text', 'Captions, meta lines and secondary copy.'),
   color('brand.border', 'Borders'),
@@ -149,6 +176,91 @@ export const COLOR_FIELDS: ThemeFieldDescriptor[] = [
       ['dark', 'Dark'],
     ],
     { segmented: true, help: 'Tells the engine how to build shadows and overlays.' },
+  ),
+];
+
+/** The surfaces a merchant can edit, in the order the panel shows them. */
+export type EditableSurface = 'card' | 'one' | 'two';
+
+/**
+ * The optional inks of one surface.
+ * @param id - The surface
+ * @returns Its text, accent and tagline colours
+ */
+function surfaceInks(id: EditableSurface): ThemeFieldDescriptor[] {
+  return [
+    {
+      ...color(`surfaces.${id}.text`, 'Text', 'Automatic picks a colour from your palette that reads well here.', true),
+      automatic: (theme) => surfaceTokens(theme, id)?.text,
+    },
+    {
+      ...color(`surfaces.${id}.accent`, 'Buttons and links', 'Automatic uses your brand colour.', true),
+      automatic: (theme) => surfaceTokens(theme, id)?.brand,
+    },
+    {
+      ...color(`surfaces.${id}.note`, 'Taglines', 'For lines in your accent font. Automatic matches the links.', true),
+      automatic: (theme) => {
+        const tokens = surfaceTokens(theme, id);
+        return tokens?.noteInk ?? tokens?.brandInk;
+      },
+    },
+  ];
+}
+
+/** Each surface's own fields. The card's background is the palette's, so both panels edit one value. */
+export const SURFACE_FIELDS: Record<EditableSurface, ThemeFieldDescriptor[]> = {
+  card: [color('brand.surfaceRaised', 'Background'), ...surfaceInks('card')],
+  one: [color('surfaces.one.background', 'Background'), ...surfaceInks('one')],
+  two: [color('surfaces.two.background', 'Background'), ...surfaceInks('two')],
+};
+
+/** Where to go for a surface that is not on offer yet. */
+const MORE_SURFACES = 'Set up more colours under Surfaces.';
+
+export const CARD_FIELDS: ThemeFieldDescriptor[] = [
+  select(
+    'cards.style',
+    'Style',
+    [
+      ['theme', 'Standard'],
+      ['flat', 'Flat'],
+      ['outline', 'Outline'],
+      ['raised', 'Raised'],
+      ['paper', 'Paper'],
+      ['ticket', 'Ticket'],
+    ],
+    { drawing: 'card' },
+  ),
+  select(
+    'cards.surface',
+    'Colour',
+    [
+      ['card', 'Card colour'],
+      ['brand', 'Brand colour'],
+      ['one', 'Surface one'],
+      ['two', 'Surface two'],
+    ],
+    { segmented: false, help: `Text adjusts so it stays readable. ${MORE_SURFACES}` },
+  ),
+  select(
+    'cards.decoration',
+    'Decoration',
+    [
+      ['none', 'None'],
+      ['tape', 'Tape'],
+      ['pin', 'Pin'],
+      ['corners', 'Corner marks'],
+    ],
+    { drawing: 'decoration' },
+  ),
+  select(
+    'cards.tilt',
+    'Angle',
+    [
+      ['none', 'Straight'],
+      ['slight', 'Slightly tilted'],
+    ],
+    { drawing: 'tilt' },
   ),
 ];
 
@@ -226,6 +338,41 @@ export const PAGE_BACKGROUND_FIELDS: ThemeFieldDescriptor[] = [
     },
     showWhen: hasPageImage,
   },
+  {
+    path: 'pageBackground.phoneImage',
+    field: {
+      id: 'pageBackground.phoneImage',
+      label: 'Image on phones',
+      type: 'image',
+      default: '',
+      help: 'Optional. A tall picture suits a phone better than a wide one cropped. Leave empty to use the same image.',
+    },
+    showWhen: hasPageImage,
+  },
+];
+
+/** The fonts a merchant picks, each drawn by the previewing font picker. */
+export const FONT_FIELDS: ReadonlyArray<{
+  path: string;
+  label: string;
+  help?: string;
+  /** Offers "Same as body text", stored as `body`. */
+  followsBody?: boolean;
+}> = [
+  { path: 'typography.headingFont', label: 'Heading font' },
+  { path: 'typography.bodyFont', label: 'Body font' },
+  {
+    path: 'typography.labelFont',
+    label: 'Label font',
+    help: 'Menus, buttons, badges, prices and the small lines above headings.',
+    followsBody: true,
+  },
+  {
+    path: 'typography.accentFont',
+    label: 'Accent font',
+    help: 'Taglines and product summaries. A handwritten or display font works well here.',
+    followsBody: true,
+  },
 ];
 
 export const TYPOGRAPHY_FIELDS: ThemeFieldDescriptor[] = [
@@ -253,6 +400,15 @@ export const TYPOGRAPHY_FIELDS: ThemeFieldDescriptor[] = [
   select(
     'typography.headingCase',
     'Heading case',
+    [
+      ['none', 'As typed'],
+      ['uppercase', 'UPPERCASE'],
+    ],
+    { segmented: true },
+  ),
+  select(
+    'typography.labelCase',
+    'Menu link case',
     [
       ['none', 'As typed'],
       ['uppercase', 'UPPERCASE'],
@@ -316,6 +472,16 @@ export const SHAPE_FIELDS: ThemeFieldDescriptor[] = [
     ],
     { segmented: true, help: 'Scales every gap and page width at once.' },
   ),
+  select(
+    'shape.rules',
+    'Dividing lines',
+    [
+      ['solid', 'Solid'],
+      ['dashed', 'Dashed'],
+      ['dotted', 'Dotted'],
+    ],
+    { drawing: 'rule' },
+  ),
 ];
 
 export const BUTTON_FIELDS: ThemeFieldDescriptor[] = [
@@ -340,6 +506,7 @@ export const PRODUCT_CARD_FIELDS: ThemeFieldDescriptor[] = [
       ['square', 'Square'],
       ['portrait', 'Portrait'],
       ['landscape', 'Landscape'],
+      ['wide', 'Wide'],
     ],
     { segmented: true },
   ),
@@ -372,7 +539,58 @@ export const PRODUCT_CARD_FIELDS: ThemeFieldDescriptor[] = [
     ],
     { segmented: true },
   ),
+  select(
+    'productCard.imageFrame',
+    'Image frame',
+    [
+      ['none', 'None'],
+      ['line', 'Thin line'],
+      ['mat', 'Mat'],
+      ['duotone', 'Two-tone'],
+    ],
+    { drawing: 'frame', help: 'Two-tone recolours photos in your brand colour.' },
+  ),
+  select(
+    'productCard.badgeStyle',
+    'Badge style',
+    [
+      ['pill', 'Pill'],
+      ['stamp', 'Stamp'],
+      ['tag', 'Tag'],
+    ],
+    { drawing: 'badge', help: 'For Sale, Sold out and similar.' },
+  ),
+  select(
+    'productCard.nameSize',
+    'Name size',
+    [
+      ['normal', 'Normal'],
+      ['large', 'Large'],
+    ],
+    { segmented: true },
+  ),
+  toggle('productCard.showSummary', 'Show the short description', 'The product’s own, under its name.'),
+  {
+    ...select(
+      'productCard.summaryStyle',
+      'Description style',
+      [
+        ['plain', 'Plain'],
+        ['accent', 'Accent font'],
+      ],
+      { segmented: true, help: 'Choose the accent font under Typography.' },
+    ),
+    showWhen: (read) => read('productCard.showSummary') === true,
+  },
   toggle('productCard.showVendor', 'Show the vendor name'),
+  toggle('productCard.showSku', 'Show the SKU', 'On a small line above the photo.'),
+  toggle('productCard.showTag', 'Show the first tag as a badge'),
+  toggle(
+    'productCard.showStock',
+    'Say when something is in stock',
+    'Low stock and sold out are always shown.',
+    true,
+  ),
   toggle('productCard.showQuickAdd', 'Show a quick-add button'),
 ];
 
@@ -382,6 +600,18 @@ export const HEADER_FIELDS: ThemeFieldDescriptor[] = [
     ['logo-center', 'Logo centered'],
     ['logo-left-nav-below', 'Logo left, nav below'],
   ]),
+  select(
+    'header.surface',
+    'Colour',
+    [
+      ['page', 'Page background'],
+      ['card', 'Card colour'],
+      ['brand', 'Brand colour'],
+      ['one', 'Surface one'],
+      ['two', 'Surface two'],
+    ],
+    { segmented: false, help: MORE_SURFACES },
+  ),
   toggle('header.sticky', 'Stick to the top when scrolling'),
   toggle('header.announcement.enabled', 'Show an announcement bar'),
   // Deliberately an *example*, not a default. Presets used to ship this bar
@@ -407,6 +637,18 @@ export const FOOTER_FIELDS: ThemeFieldDescriptor[] = [
     ],
     { segmented: true },
   ),
+  select(
+    'footer.surface',
+    'Colour',
+    [
+      ['page', 'Standard'],
+      ['card', 'Card colour'],
+      ['brand', 'Brand colour'],
+      ['one', 'Surface one'],
+      ['two', 'Surface two'],
+    ],
+    { segmented: false, help: MORE_SURFACES },
+  ),
   toggle('footer.showNewsletter', 'Show the newsletter signup'),
 ];
 
@@ -416,7 +658,7 @@ export const THEME_GROUPS: ThemeGroup[] = [
     id: 'presets',
     label: 'Presets',
     icon: 'IconTemplate',
-    description: 'Six complete looks to start from',
+    description: `${PRESET_LIST.length} complete looks to start from`,
     fields: [],
   },
   {
@@ -432,6 +674,13 @@ export const THEME_GROUPS: ThemeGroup[] = [
     icon: 'IconPhoto',
     description: 'A picture or pattern behind every page.',
     fields: PAGE_BACKGROUND_FIELDS,
+  },
+  {
+    id: 'surfaces',
+    label: 'Surfaces',
+    icon: 'IconColorSwatch',
+    description: 'Colours for cards and sections',
+    fields: [...SURFACE_FIELDS.card, ...SURFACE_FIELDS.one, ...SURFACE_FIELDS.two],
   },
   {
     id: 'typography',
@@ -455,24 +704,31 @@ export const THEME_GROUPS: ThemeGroup[] = [
     fields: BUTTON_FIELDS,
   },
   {
+    id: 'cards',
+    label: 'Cards',
+    icon: 'IconCards',
+    description: 'Style, colour, decoration, angle',
+    fields: CARD_FIELDS,
+  },
+  {
     id: 'product-card',
     label: 'Product cards',
     icon: 'IconLayoutBoard',
-    description: 'Image shape, alignment, hover',
+    description: 'Photo, badges and what each one says',
     fields: PRODUCT_CARD_FIELDS,
   },
   {
     id: 'header',
     label: 'Header',
     icon: 'IconLayoutNavbar',
-    description: 'Layout, sticky, announcement bar',
+    description: 'Layout, colour, announcement bar',
     fields: HEADER_FIELDS,
   },
   {
     id: 'footer',
     label: 'Footer',
     icon: 'IconLayoutBottombar',
-    description: 'Layout and newsletter',
+    description: 'Layout, colour, newsletter',
     fields: FOOTER_FIELDS,
   },
   {

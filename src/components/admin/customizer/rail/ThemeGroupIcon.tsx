@@ -9,8 +9,10 @@
 import * as React from 'react';
 import {
   IconBorderRadius,
+  IconCards,
   IconClick,
   IconCode,
+  IconColorSwatch,
   IconLayoutBoard,
   IconLayoutBottombar,
   IconLayoutNavbar,
@@ -24,8 +26,10 @@ import {
 
 const ICONS: Record<string, React.ComponentType<IconProps>> = {
   IconBorderRadius,
+  IconCards,
   IconClick,
   IconCode,
+  IconColorSwatch,
   IconLayoutBoard,
   IconLayoutBottombar,
   IconLayoutNavbar,

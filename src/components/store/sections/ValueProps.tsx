@@ -1,49 +1,13 @@
 import type * as React from 'react';
-import {
-  IconAward,
-  IconClock,
-  IconCreditCard,
-  IconHeadset,
-  IconLeaf,
-  IconLock,
-  IconPackage,
-  IconRotateClockwise,
-  IconShieldCheck,
-  IconSparkles,
-  IconTag,
-  IconTruck,
-} from '@tabler/icons-react';
 
 import { list, num, pick, str } from '@/app/store/_lib/settings';
 
 import { cx } from '../ui';
 import { cardLook } from '../ui/cards';
+import { itemIcon } from '../ui/item-icons';
 import { SectionBand } from './SectionBand';
 import type { SectionProps } from './types';
 import styles from './Sections.module.css';
-
-/**
- * The icons a value prop may name.
- *
- * A curated map rather than a dynamic lookup across the whole Tabler set: the
- * icon name is merchant input, and `import(...)` on an arbitrary string is both
- * a bundle-size problem and an easy way to get a runtime crash from a typo.
- * Anything unrecognised falls back to a neutral mark.
- */
-export const ICONS: Record<string, React.ComponentType<{ size?: number }>> = {
-  IconTruck,
-  IconRotateClockwise,
-  IconShieldCheck,
-  IconPackage,
-  IconClock,
-  IconAward,
-  IconLeaf,
-  IconLock,
-  IconCreditCard,
-  IconHeadset,
-  IconSparkles,
-  IconTag,
-};
 
 /**
  * Short reasons to buy here.
@@ -67,8 +31,7 @@ export function ValueProps({ section, ctx }: SectionProps) {
   const look = style === 'cards' ? cardLook(ctx.theme, settings) : {};
 
   const props = items.map((item, index) => {
-    const iconName = typeof item.icon === 'string' ? item.icon : '';
-    const Icon = ICONS[iconName] ?? IconSparkles;
+    const Icon = itemIcon(item.icon);
     const title = typeof item.title === 'string' ? item.title : '';
     const body = typeof item.body === 'string' ? item.body : '';
     if (!title && !body) return null;

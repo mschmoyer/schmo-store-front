@@ -11,7 +11,11 @@
 
 import * as React from 'react';
 
-import { SETTING_CONTROLS } from '../controls/registry';
+import type { ResolvedTheme, SettingField } from '@/lib/storefront-theme';
+
+import { ChoiceTiles } from '../controls/ChoiceTiles';
+import { controlFor } from '../controls/registry';
+import { isSurfaceField, missingSurface } from '../controls/SurfaceSelect';
 import { SegmentedControl } from '../controls/SegmentedControl';
 import { ContrastNoticeList } from '../controls/ContrastNotice';
 import type { ContrastFinding } from '../contrast/findings';
@@ -42,6 +46,24 @@ export interface ThemeFieldsPanelProps {
 }
 
 /**
+ * Offer only surfaces that have a colour. One already chosen stays, or the select would show
+ * something the merchant did not pick.
+ * @param field - A theme field
+ * @param theme - The resolved theme
+ * @param current - The stored choice
+ * @returns The field, with any surface nobody has set up left out
+ */
+function usableOptions(field: SettingField, theme: ResolvedTheme, current: unknown): SettingField {
+  if (!isSurfaceField(field)) return field;
+  return {
+    ...field,
+    options: field.options?.filter(
+      ({ value }) => value === current || !missingSurface(theme, value),
+    ),
+  };
+}
+
+/**
  * A generated theme settings panel.
  * @param props - {@link ThemeFieldsPanelProps}
  * @returns One control per descriptor
@@ -55,45 +77,46 @@ export function ThemeFieldsPanel({
   onApplyFix,
   disabled,
 }: ThemeFieldsPanelProps): React.ReactElement {
+  const full = resolved as unknown as ResolvedTheme;
   const read = (path: string): unknown => getIn(theme, path) ?? getIn(resolved, path);
 
   return (
-    <div className={controlStyles.field} style={{ gap: 16 }}>
+    <div className={controlStyles.form}>
       {fields.map((descriptor) => {
         if (descriptor.showWhen && !descriptor.showWhen(read)) return null;
 
-        const Control =
-          descriptor.segmented && descriptor.field.type === 'select'
-            ? SegmentedControl
-            : SETTING_CONTROLS[descriptor.field.type];
-
         // Show the merchant the value their shop actually uses: the resolved
-        // theme, which already has the preset merged in. `colorOnBrand` is the
-        // exception — it is optional, so an empty patch value must stay empty
-        // or the control could never show "Auto".
+        // theme, which already has the preset merged in. A colour the engine
+        // derives is the exception: showing it would make "Automatic" look chosen.
         const patched = getIn(theme, descriptor.path);
-        const optional = descriptor.field.default === '';
-        const effective = optional ? patched : (patched ?? getIn(resolved, descriptor.path));
+        const fromPreset = descriptor.derived ? undefined : getIn(resolved, descriptor.path);
+        const effective = patched ?? fromPreset;
 
         const attached = findingsForPath(findings, descriptor.path);
 
-        return (
-          <Control
-            key={descriptor.path}
-            field={descriptor.field}
-            value={effective ?? descriptor.field.default}
-            controlId={`theme-${descriptor.path.replace(/\./g, '-')}`}
-            disabled={disabled}
-            notice={
-              attached.length > 0 ? (
-                <ContrastNoticeList findings={attached} onApplyFix={onApplyFix} />
-              ) : undefined
-            }
-            onChange={(value) =>
-              onChange(descriptor.path, descriptor.coerce ? descriptor.coerce(value) : value)
-            }
-          />
-        );
+        const field = usableOptions(descriptor.field, full, effective);
+        const shared = {
+          field,
+          value: effective ?? field.default,
+          controlId: `theme-${descriptor.path.replace(/\./g, '-')}`,
+          disabled,
+          automatic: descriptor.automatic?.(full),
+          inherited: patched === undefined && Boolean(fromPreset),
+          notice:
+            attached.length > 0 ? (
+              <ContrastNoticeList findings={attached} onApplyFix={onApplyFix} />
+            ) : undefined,
+          onChange: (value: unknown) =>
+            onChange(descriptor.path, descriptor.coerce ? descriptor.coerce(value) : value),
+        };
+
+        if (descriptor.drawing) {
+          return <ChoiceTiles key={descriptor.path} drawing={descriptor.drawing} {...shared} />;
+        }
+        // Picked from the full field: with its missing surfaces left out it no longer looks like one.
+        const Control =
+          descriptor.segmented && field.type === 'select' ? SegmentedControl : controlFor(descriptor.field);
+        return <Control key={descriptor.path} {...shared} />;
       })}
     </div>
   );

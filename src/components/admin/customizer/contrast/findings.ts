@@ -28,6 +28,8 @@ import {
   isDark,
   pageBackground,
   resolveTheme,
+  surfaceTokens,
+  type ResolvedTheme,
   type StorefrontThemeInput,
 } from '@/lib/storefront-theme';
 
@@ -179,6 +181,75 @@ function darkenToContrast(color: string, background: string, required: number): 
   return candidate;
 }
 
+/** What a merchant calls each surface they can colour. */
+const SURFACES = [
+  ['card', 'cards'],
+  ['one', 'Surface one'],
+  ['two', 'Surface two'],
+] as const;
+
+/**
+ * Say where a surface does not use exactly the colour that was picked for it.
+ *
+ * Never blocks: whatever was picked, what ships is readable.
+ *
+ * @param theme - The resolved theme
+ * @returns One finding per adjusted colour
+ */
+function surfaceFindings(theme: ResolvedTheme): ContrastFinding[] {
+  const findings: ContrastFinding[] = [];
+
+  for (const [id, name] of SURFACES) {
+    const tokens = surfaceTokens(theme, id);
+    if (!tokens) continue;
+    const { text, accent, note } = theme.surfaces?.[id] ?? {};
+
+    const picked: Array<{ key: string; from?: string; to: string; detail: string }> = [
+      {
+        key: 'text',
+        from: text,
+        to: tokens.text,
+        detail: 'so your shop uses the closest shade that reads well',
+      },
+      {
+        key: 'accent',
+        from: accent,
+        to: tokens.brandInk,
+        // A colour too close to the ground is swapped out of buttons too, or they would vanish.
+        detail:
+          accent && normalizeHex(tokens.brand) === normalizeHex(accent)
+            ? 'so links use a stronger shade. Buttons keep your colour'
+            : 'so buttons and links use a colour that shows',
+      },
+      {
+        key: 'note',
+        from: note,
+        to: tokens.noteInk ?? tokens.brandInk,
+        detail: 'so taglines use a stronger shade',
+      },
+    ];
+
+    for (const { key, from, to, detail } of picked) {
+      if (!from) continue;
+      const chosen = normalizeHex(from);
+      const used = normalizeHex(to);
+      if (chosen === used) continue;
+      const path = `surfaces.${id}.${key}`;
+      findings.push({
+        id: `adjusted:${path}`,
+        level: 'adjusted',
+        path,
+        title: 'Adjusted for readability',
+        detail: `This colour is hard to read on ${name}, ${detail}.`,
+        from: chosen,
+        to: used,
+        fix: { path, value: used },
+      });
+    }
+  }
+  return findings;
+}
+
 /**
  * Evaluate a working draft and describe everything a merchant should know
  * about its legibility.
@@ -305,7 +376,7 @@ export function contrastFindings(theme: StorefrontThemeInput): ContrastFinding[]
     });
   }
 
-  return findings;
+  return [...findings, ...surfaceFindings(resolved)];
 }
 
 /**

@@ -168,7 +168,8 @@ export async function readMedia(id: string): Promise<MediaBytes | null> {
 }
 
 /**
- * The store's uploaded images, newest first.
+ * The store's uploaded images, newest first. The id breaks ties: images uploaded together share a
+ * timestamp, and without it one could appear on two pages and another on none.
  *
  * @param storeId - The owning store.
  * @param limit - How many to return.
@@ -185,7 +186,7 @@ export async function listMedia(
       `SELECT id, content_type, byte_size, width, height, filename, alt_text, created_at
          FROM product_media
         WHERE store_id = $1
-        ORDER BY created_at DESC
+        ORDER BY created_at DESC, id
         LIMIT $2 OFFSET $3`,
       [storeId, limit, offset]
     ),

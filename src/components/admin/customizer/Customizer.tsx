@@ -67,6 +67,7 @@ import {
   canAddSection,
 } from './state/reducer';
 import type { CustomizerDoc, Selection } from './state/types';
+import { serverRendered } from './state/serverRendered';
 import { useDraftSaver } from './state/useDraftSaver';
 import { useOpenDocument } from './state/useOpenDocument';
 import styles from './Customizer.module.css';
@@ -176,8 +177,14 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
   const themeGoesLive = themeChanged(present, state.published);
   const blocked = (!page || themeGoesLive) && hasBlockingFinding(findings);
   const savedSections = React.useMemo(
-    () => JSON.stringify([state.saved.sections, state.saved.page?.title, state.saved.navigation]),
-    [state.saved.sections, state.saved.page, state.saved.navigation],
+    () =>
+      JSON.stringify([
+        state.saved.sections,
+        state.saved.page?.title,
+        state.saved.navigation,
+        serverRendered(state.saved.theme),
+      ]),
+    [state.saved.sections, state.saved.page, state.saved.navigation, state.saved.theme],
   );
   const changes = React.useMemo(
     () => diffDocuments(state.published, present),
@@ -193,8 +200,8 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
   }, []);
 
   const onSectionSetting = React.useCallback(
-    (id: string, fieldId: string, value: unknown): void => {
-      dispatch({ type: 'sections/setting', id, field: fieldId, value, at: Date.now() });
+    (id: string, fieldId: string, value: unknown, mergeKey?: string): void => {
+      dispatch({ type: 'sections/setting', id, field: fieldId, value, mergeKey, at: Date.now() });
     },
     [],
   );

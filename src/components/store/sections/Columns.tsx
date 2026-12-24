@@ -8,10 +8,10 @@ import { resolveStoreHref } from '@/app/store/_lib/present';
 
 import { cx } from '../ui';
 import { cardLook } from '../ui/cards';
+import { findItemIcon } from '../ui/item-icons';
 import { Placeholder } from './Placeholder';
 import { SectionBand } from './SectionBand';
 import type { SectionProps } from './types';
-import { ICONS } from './ValueProps';
 import styles from './Columns.module.css';
 
 /**
@@ -23,18 +23,15 @@ import styles from './Columns.module.css';
 export function Columns({ section, ctx }: SectionProps) {
   const { settings } = section;
   const items = list(settings, 'items', 8)
-    .map((item) => {
-      const icon = str(item, 'icon');
-      return {
-        image: imageSrc(item, 'image'),
-        alt: str(item, 'alt'),
-        Icon: Object.prototype.hasOwnProperty.call(ICONS, icon) ? ICONS[icon] : null,
-        title: str(item, 'title'),
-        body: str(item, 'body'),
-        linkLabel: str(item, 'linkLabel'),
-        href: str(item, 'href'),
-      };
-    })
+    .map((item) => ({
+      image: imageSrc(item, 'image'),
+      alt: str(item, 'alt'),
+      Icon: findItemIcon(item.icon)?.Icon ?? null,
+      title: str(item, 'title'),
+      body: str(item, 'body'),
+      linkLabel: str(item, 'linkLabel'),
+      href: str(item, 'href'),
+    }))
     .filter((item) => item.image || item.title || item.body || item.linkLabel);
   if (items.length === 0) return null;
 

@@ -16,10 +16,12 @@ import { SelectControl, TextControl, TextareaControl, ToggleControl } from './Ba
 import { CollectionControl, ProductListControl } from './CatalogControls';
 import { ColorControl } from './ColorControl';
 import { DateControl } from './DateControl';
+import { IconControl } from './IconControl';
 import { ImageControl } from './ImageControl';
 import { ListControl } from './ListControl';
 import { RangeControl } from './RangeControl';
 import { RichTextControl } from './RichTextControl';
+import { SurfaceSelect, isSurfaceField } from './SurfaceSelect';
 import type { SettingControlComponent } from './types';
 
 /** Every control type the customizer can render, keyed by schema field type. */
@@ -36,7 +38,7 @@ export const SETTING_CONTROLS: Record<SettingFieldType, SettingControlComponent>
   'product-list': ProductListControl,
   list: ListControl,
   datetime: DateControl,
-  icon: TextControl,
+  icon: IconControl,
 };
 
 /**
@@ -45,5 +47,5 @@ export const SETTING_CONTROLS: Record<SettingFieldType, SettingControlComponent>
  * @returns The control component
  */
 export function controlFor(field: SettingField): SettingControlComponent {
-  return SETTING_CONTROLS[field.type];
+  return isSurfaceField(field) ? SurfaceSelect : SETTING_CONTROLS[field.type];
 }
