@@ -112,9 +112,9 @@ later". Metering orders would break that in public.
 - The intro coupon is a fixed $18.99 off. Pro needs its own, or its first months would not be $1.
 
 **Do not sell Pro yet.** Most of its features sit on a page that nothing links to, beside four "Coming
-Soon" cards. Build the gate, leave everyone on the current plan, and launch Pro when that page is worth paying for.
-"One plan", "no tiers" and "$19.99 is the entire amount" then change in the same release: pricing page, its
-FAQ, the home page FAQ and `docs/marketing-copy.md`.
+Soon" cards. Build the gate, leave everyone on the current plan, and launch Pro when that page is worth
+paying for. "One plan", "no tiers" and "$19.99 is the entire amount" then change in the same release:
+pricing page, its FAQ, the home page FAQ and `docs/marketing-copy.md`.
 
 ---
 
