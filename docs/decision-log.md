@@ -2,6 +2,15 @@
 
 ## 2026-12-24
 
+### Plan: one account, many stores
+
+Written, not built: `docs/plans/multi-store.md`. The MCP plan is amended to match, since both assumed one
+store per user and neither exists yet.
+
+- [ ] Owner: answer the four questions in §10 (what counts as usage, prices, when billing starts, coupons)
+- [ ] Phase 1, switching, before MCP phase 2
+- [ ] Phase 2, add, pay and close. Phase 3, reuse an integration. Phase 4, Basic and Pro
+
 ### ShipStation SKU warnings that were not true
 
 **Problem**: a store got 7 SKU issues from a sync and 13 from the next, with nothing changed. ShipStation
