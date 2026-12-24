@@ -67,6 +67,9 @@ interface OrderDetail {
 
 interface OrderLine {
   id: string;
+  productId: string;
+  /** False when there is no product page left to open. An archived product still has one. */
+  productExists: boolean;
   sku: string;
   name: string;
   variantTitle: string | null;
@@ -339,9 +342,21 @@ export default function OrderDetailPage(): React.ReactElement {
               {items.map((line) => (
                 <Table.Tr key={line.id}>
                   <Table.Td>
-                    <Text size="sm" fw={500}>
-                      {line.name}
-                    </Text>
+                    {line.productExists ? (
+                      <Anchor
+                        component={Link}
+                        href={`/admin/products/${line.productId}`}
+                        size="sm"
+                        fw={500}
+                        underline="always"
+                      >
+                        {line.name}
+                      </Anchor>
+                    ) : (
+                      <Text size="sm" fw={500}>
+                        {line.name}
+                      </Text>
+                    )}
                     {describeLineVariant(line.variantTitle, line.variantOptions) ? (
                       <Text size="xs" c="dimmed">
                         {describeLineVariant(line.variantTitle, line.variantOptions)}

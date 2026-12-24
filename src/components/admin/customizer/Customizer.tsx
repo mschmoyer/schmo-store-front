@@ -27,6 +27,7 @@ import * as React from 'react';
 import { notifications } from '@mantine/notifications';
 import { IconAlertCircle, IconCheck } from '@tabler/icons-react';
 
+import { useStoredSetting } from '@/hooks/useStoredSetting';
 import { Button, Card, CardBody, EmptyState, Spinner } from '@/components/ui';
 import {
   PRESETS,
@@ -105,7 +106,12 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
     defaultTitle: '',
   });
   const [previewToken, setPreviewToken] = React.useState<string | null>(null);
-  const [viewport, setViewport] = React.useState<ViewportId>('desktop');
+  const [viewport, setViewport] = useStoredSetting<ViewportId>({
+    page: 'customizer',
+    name: 'viewport',
+    fallback: 'desktop',
+    allowed: ['desktop', 'tablet', 'mobile'],
+  });
   const [publishing, setPublishing] = React.useState(false);
   const [dialog, setDialog] = React.useState<Dialog>({ kind: 'none' });
   const [pickerOpen, setPickerOpen] = React.useState(false);

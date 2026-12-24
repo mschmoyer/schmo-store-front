@@ -21,6 +21,7 @@ import { IconPlus, IconSearch, IconEye, IconDownload, IconFilter } from '@tabler
 import { notifications } from '@mantine/notifications';
 import Link from 'next/link';
 import { useAdmin } from '@/contexts/AdminContext';
+import { useStoredSetting } from '@/hooks/useStoredSetting';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { TableSkeleton } from '@/components/admin/AdminSkeletons';
 import table from '@/components/admin/adminTable.module.css';
@@ -52,6 +53,20 @@ interface PurchaseOrderListItem {
   items_count: string | number;
 }
 
+/** The statuses `GET /api/admin/purchase-orders` accepts; it answers any other with an error. */
+const STATUS_OPTIONS = [
+  { value: '', label: 'All Statuses' },
+  { value: 'draft', label: 'Draft' },
+  { value: 'pending', label: 'Pending' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'shipped', label: 'Shipped' },
+  { value: 'partially_received', label: 'Partially Received' },
+  { value: 'delivered', label: 'Delivered' },
+  { value: 'closed', label: 'Closed' },
+  { value: 'cancelled', label: 'Cancelled' },
+];
+const STATUS_VALUES = STATUS_OPTIONS.map((option) => option.value);
+
 /**
  * Purchase Orders List Page
  * 
@@ -69,7 +84,12 @@ export default function PurchaseOrdersPage() {
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [statusFilter, setStatusFilter] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useStoredSetting({
+    page: 'purchase-orders',
+    name: 'status',
+    fallback: '',
+    allowed: STATUS_VALUES,
+  });
   const [searchTerm, setSearchTerm] = useState('');
   const [pdfLoading, setPdfLoading] = useState<string | null>(null);
 
@@ -217,17 +237,6 @@ export default function PurchaseOrdersPage() {
     }
   };
 
-  const statusOptions = [
-    { value: '', label: 'All Statuses' },
-    { value: 'draft', label: 'Draft' },
-    { value: 'pending', label: 'Pending' },
-    { value: 'approved', label: 'Approved' },
-    { value: 'sent', label: 'Sent' },
-    { value: 'received', label: 'Received' },
-    { value: 'partially_received', label: 'Partially Received' },
-    { value: 'cancelled', label: 'Cancelled' },
-  ];
-
   if (loading) {
     return (
       <Stack gap="lg">
@@ -277,9 +286,12 @@ export default function PurchaseOrdersPage() {
             />
             <Select
               placeholder="Filter by status"
-              data={statusOptions}
+              data={STATUS_OPTIONS}
               value={statusFilter}
-              onChange={(value) => setStatusFilter(value || '')}
+              onChange={(value) => {
+                setStatusFilter(value || '');
+                setPage(1);
+              }}
               clearable
               leftSection={<IconFilter size={16} />}
               w={200}

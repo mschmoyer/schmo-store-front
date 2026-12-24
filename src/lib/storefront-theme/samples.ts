@@ -43,7 +43,7 @@ export function isUnfilledPrompt(value: unknown): boolean {
 }
 
 /**
- * What we shipped as samples until 3.26.0, less the copy that was true of any shop.
+ * What we shipped as samples until 3.27.0, less the copy that was true of any shop.
  *
  * Shops have it saved, some without ever having read it, and it makes claims: a two-year warranty, stock
  * counts read from the warehouse, a kiln. So no shop shows it, and the editor says why.
@@ -344,7 +344,7 @@ export function retiredSamplesIn(section: Section): string[] {
 }
 
 /**
- * Whether a hero still says what its preset shipped with, now or before 3.26.0.
+ * Whether a hero still says what its preset shipped with, now or before 3.27.0.
  *
  * The hero shows the shop's own name and description instead of a sample.
  *

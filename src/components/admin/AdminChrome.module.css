@@ -105,6 +105,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A phone has no room for it beside the store's name: it was cut off mid-word. */
+@media (max-width: 47.99em) {
+  .crumbs {
+    display: none;
+  }
+
+  .storeName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 /* ============================================================= Sidebar ==== */
 
 .nav {

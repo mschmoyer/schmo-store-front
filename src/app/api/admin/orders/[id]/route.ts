@@ -36,6 +36,7 @@ interface OrderItemRow {
   quantity: number;
   total_price: string;
   discount_amount: string | null;
+  product_exists: boolean;
 }
 
 /**
@@ -93,7 +94,8 @@ export async function GET(
            COALESCE(oi.unit_cost, p.cost_price) AS unit_cost,
            oi.quantity,
            oi.total_price,
-           oi.discount_amount
+           oi.discount_amount,
+           (p.id IS NOT NULL) AS product_exists
          FROM order_items oi
          LEFT JOIN products p ON p.id = oi.product_id AND p.store_id = oi.store_id
         WHERE oi.order_id = $1 AND oi.store_id = $2
@@ -134,6 +136,7 @@ export async function GET(
         lineTotal: lineRevenue,
         discountAmount: parseFloat(row.discount_amount || '0'),
         lineProfit,
+        productExists: row.product_exists,
         // Margin on revenue, not on cost.
         marginPct: lineProfit !== null && lineRevenue > 0 ? (lineProfit / lineRevenue) * 100 : null,
       };

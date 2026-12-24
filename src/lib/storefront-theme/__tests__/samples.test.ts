@@ -13,7 +13,7 @@ import {
 } from '../samples';
 import { createSection, defaultSections, normalizeSections } from '../sections';
 import { SECTION_TYPES, type Section, type SectionType } from '../types';
-// Every sample with copy in it that a version before 3.26.0 could save into a shop, from the git history.
+// Every sample with copy in it that a version before 3.27.0 could save into a shop, from the git history.
 import retired from './fixtures/retired-samples.json';
 
 interface Saved {
@@ -95,7 +95,7 @@ describe('a page the merchant has worked on', () => {
 });
 
 describe('prompts that shops have saved', () => {
-  // As they were before 3.26.0. One that is reworded without being kept would show up in those shops.
+  // As they were before 3.27.0. One that is reworded without being kept would show up in those shops.
   it.each([
     '[Your headline]',
     '[Dispatch speed]',

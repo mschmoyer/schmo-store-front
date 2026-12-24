@@ -10,6 +10,8 @@ import React from 'react';
 import { ActionIcon, Checkbox, NativeSelect, Table, TextInput, UnstyledButton } from '@mantine/core';
 import { IconPhoto, IconTrash } from '@tabler/icons-react';
 
+import { MAX_SOURCING_URL } from '@/lib/catalog/sourcing';
+
 import { DraftInput, moneyFormat, optionalMoneyFormat, stockFormat, weightFormat } from './DraftInput';
 import type { DraftRow, RowFields, WeightUnit } from './editorState';
 import type { RowIssue } from './issues';
@@ -67,8 +69,12 @@ function Row({
 
   return (
     <>
-      <Table.Tr className={issues ? styles.invalidRow : undefined} data-invalid={!!issues}>
-        <Table.Td>
+      <Table.Tr
+        className={issues ? styles.invalidRow : undefined}
+        data-invalid={!!issues}
+        data-row={row.key}
+      >
+        <Table.Td className={styles.selectCell}>
           <Checkbox
             aria-label={`Select ${title}`}
             checked={selected}
@@ -181,6 +187,20 @@ function Row({
           </UnstyledButton>
         </Table.Td>
         <Table.Td>
+          <TextInput
+            size="xs"
+            type="url"
+            className={styles.wide}
+            aria-label={`Sourcing link for ${title}`}
+            aria-invalid={bad('sourcingUrl') || undefined}
+            error={bad('sourcingUrl') || undefined}
+            placeholder="Same as product"
+            value={row.sourcingUrl}
+            maxLength={MAX_SOURCING_URL}
+            onChange={(event) => patch({ sourcingUrl: event.currentTarget.value })}
+          />
+        </Table.Td>
+        <Table.Td>
           <ActionIcon
             variant="subtle"
             color="red"
@@ -194,9 +214,11 @@ function Row({
       </Table.Tr>
       {issues && (
         <Table.Tr className={styles.invalidRow}>
-          <Table.Td />
-          <Table.Td colSpan={14} className={styles.issueText}>
-            {title}: {issues.map((issue) => issue.message).join('. ')}
+          <Table.Td className={styles.selectCell} />
+          <Table.Td colSpan={15} className={styles.issueText}>
+            <div className={styles.issueSticky}>
+              {title}: {issues.map((issue) => issue.message).join('. ')}
+            </div>
           </Table.Td>
         </Table.Tr>
       )}

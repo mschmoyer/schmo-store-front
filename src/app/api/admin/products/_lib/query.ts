@@ -15,12 +15,16 @@
  * params array; only fragments this module itself authored go in the string.
  */
 
+import { shopperPriceSql } from '@/lib/catalog/shopperPrice';
+
+const PRICE_SQL = shopperPriceSql('p');
+
 /** A sort key the catalogue list accepts, mapped to the SQL that orders by it. */
 export const PRODUCT_SORT_SQL = {
   name: 'p.name',
   sku: 'p.sku',
-  /* Sorting by "price" means the price a shopper pays, which is the sale price when one is set. */
-  price: 'COALESCE(p.sale_price, p.base_price)',
+  /* The price a shopper pays, not whichever column it is stored in. */
+  price: PRICE_SQL,
   cost: 'p.cost_price',
   stock: 'p.stock_quantity',
   /* Inventory value at cost — what the shelf is worth, the number a CFO asks for. */
@@ -33,8 +37,7 @@ export const PRODUCT_SORT_SQL = {
   units_sold: 's.total_sales',
   last_sale: 's.last_sale_date',
   /* Margin percent. NULLIF keeps a zero price from dividing by zero. */
-  margin: `(COALESCE(p.sale_price, p.base_price) - COALESCE(p.cost_price, 0))
-           / NULLIF(COALESCE(p.sale_price, p.base_price), 0)`,
+  margin: `(${PRICE_SQL} - COALESCE(p.cost_price, 0)) / NULLIF(${PRICE_SQL}, 0)`,
   completeness: 'p.completeness_score'
 } as const;
 
@@ -138,7 +141,7 @@ export const ISSUE_SQL = {
   missing_weight: 'p.weight IS NULL OR p.weight <= 0',
   missing_seo: "COALESCE(NULLIF(TRIM(p.meta_title), ''), NULLIF(TRIM(p.meta_description), '')) IS NULL",
   /* A price at or below cost. Silent margin leaks are the expensive kind. */
-  negative_margin: 'p.cost_price IS NOT NULL AND COALESCE(p.sale_price, p.base_price) <= p.cost_price',
+  negative_margin: `p.cost_price IS NOT NULL AND ${PRICE_SQL} <= p.cost_price`,
   /*
    * Materially incomplete: no image, no words, or no price. Deliberately narrower than
    * `completeness_score < 8`, which counts SEO fields and tags — on a freshly imported catalogue
@@ -237,14 +240,14 @@ export function buildProductWhere(storeId: string, filters: ProductListFilters):
   }
 
   /* Price filters compare the price a shopper actually pays. Filtering on `base_price` while the
-   * grid displays the sale price would show rows that contradict the filter. */
+   * grid displays another would show rows that contradict the filter. */
   if (filters.minPrice !== undefined && Number.isFinite(filters.minPrice)) {
-    conditions.push(`COALESCE(p.sale_price, p.base_price) >= ${next()}`);
+    conditions.push(`${PRICE_SQL} >= ${next()}`);
     params.push(filters.minPrice);
   }
 
   if (filters.maxPrice !== undefined && Number.isFinite(filters.maxPrice)) {
-    conditions.push(`COALESCE(p.sale_price, p.base_price) <= ${next()}`);
+    conditions.push(`${PRICE_SQL} <= ${next()}`);
     params.push(filters.maxPrice);
   }
 

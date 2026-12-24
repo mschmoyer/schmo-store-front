@@ -4945,6 +4945,117 @@ save schema would refuse them on every later autosave. If no section survives, t
 
 ---
 
+## Where a product is ordered from, and lists that stay as they were left (2026-12-24)
+
+- [x] A sourcing link on products, and optionally on a variant (migration 050, `src/lib/catalog/sourcing.ts`)
+- [x] Supplier and link are edited on the product page; "Purchase more" there
+- [x] Product names on an order link to the product
+- [x] Products opens on active products
+- [x] Filters, sort, page size and view are remembered per user and store (`src/hooks/useStoredQuery.ts`,
+      `src/hooks/useStoredSetting.ts`)
+- [x] Fixed on the way: deleting a supplier that products still named failed; two purchase-order status
+      filters were not statuses, so choosing them showed an error, and three real ones were missing
+
+**Why**: a merchant who has products made to order needs to get back to the page each was set up on when an
+order comes in. The supplier was stored, but the product page had no field for it and nothing held a link.
+
+### Decisions
+
+**A link, not a purchase.** It opens the supplier's page in a new tab. It raises no purchase order and moves
+no stock, because many of these products are made for one customer and never enter stock.
+
+**The order lists what was sold; the product says where it comes from.** An order's product name links to the
+product, and "Purchase more" is only there. A link on each order line was tried and taken out as clutter.
+
+**A variant can have its own link, and most have none.** When any does, "Purchase more" asks which.
+
+**https only, without a username or password**, checked when saved, by the database, and again when shown.
+
+**The address wins over what is remembered.** Settings are restored only when the address says nothing about
+the view, and are saved only when someone changes one, so opening a shared link does not alter them. Every
+view is written into the address, including All; otherwise Back to All would restore the previous filter.
+
+**Search text, page numbers and picked dates are not remembered.** Searches on orders and customers are
+people's names and email addresses.
+
+### TODO
+
+- [ ] The CSV export and import do not carry sourcing links.
+- [ ] One supplier per product; a variant cannot name a different one. No supplier website or sourcing notes.
+- [ ] An order cannot be turned into a purchase order, and a purchase order is not sent to the supplier.
+- [ ] Settings are kept in one browser and do not follow a person to another.
+
+## The product editor in tabs (2026-12-24)
+
+- [x] Details, Images, Pricing, Stock & shipping, Variants, Sourcing, SEO and Analytics, each on its own tab
+      (`src/components/admin/productTabs.ts` says what is where)
+- [x] The save bar stays on screen while there are unsaved changes; `?tab=` in the address opens a tab
+
+**Why**: ten sections and the variant grid were one page, so finding one meant scrolling past the rest.
+
+### Decisions
+
+**Tabs divide the page, not the save.** The product is still one form with one save, and every tab stays
+mounted, so nothing typed is lost by looking elsewhere. Variants keep their own save, because it can be
+refused for reasons that need an answer; their tab shows when it holds unsaved changes.
+
+**An error opens its tab.** A failed save goes to the first problem and puts the cursor in the field, and
+every tab with a problem shows how many.
+
+**Changing tabs is not a step in the browser's history.** Back leaves the product.
+
+**A row of tabs that runs off the screen says so.** A shadow marks each edge with more past it, because at some
+widths the cut falls between two labels and looks like the end.
+
+## The product editor on a phone (2026-12-24)
+
+- [x] One block of name, status, price and stock, with Purchase more, Preview and Delete in a menu
+- [x] A section menu in place of the tab row, saying what each section holds or lacks
+- [x] "N things to fix": each opens the section that fixes it, at every width, and goes once it is saved
+- [x] Variants as a list; one opens full screen with its name in view. On a computer the name column stays put
+- [x] Edits are not lost silently by the back arrow, the breadcrumb or Discard (was Cancel, which left the page)
+- [ ] Try it on a real iPhone: input zoom, the keyboard over the variant sheet, and the pinned save bars
+- [ ] The browser's own Back, or a swipe back, still leaves without asking; the App Router has no hook for it
+- [ ] In bulk edit on a phone the controls are above the list, so a long selection means scrolling back up
+- [ ] `src/lib/platform` tests total the whole database, so they fail now and then beside tests that write to it
+
+**Why**: at 390px the first field was 640 to 860px down and most tabs were off the screen. In the variant table
+the name had scrolled away by the time the price was in view, so nothing said which variant was being priced.
+
+### Decisions
+
+**Phone means under 48em, the width where the admin's sidebar folds away.** Styles choose the layout, except in
+the variant editor: it draws the list or the table, never both, or every field would exist twice.
+
+**The section menu replaces sideways tabs.** Eight names do not fit, and a row that scrolls hides most of them.
+
+**A sale price is checked against the price alone**, as the database does. It was also refused for being above an
+override price, which means the sale price is not used.
+
+**The phone's 16px text boxes need `!important`.** The theme sets input sizes inline, and iPhones zoom in on
+anything smaller.
+
+## Admin margins use the price a shopper pays (2026-12-24)
+
+- [x] The product page, the Products list (margin, price sort, price filter, "Priced below cost", retail value)
+      and the CSV's margin count an override price (`src/lib/catalog/shopperPrice.ts`)
+- [x] The list shows an override under the price, and a new margin straight after an edit
+- [ ] `variant_stock.price` and `VARIANT_PRICE_SQL` count an override of exactly 0 as a price; the cart does not
+
+**Why**: the cart charges override, then sale, then base. The admin left the override out, so a product costing
+$90 and sold at $120 was listed as selling below cost.
+
+**Unchanged on purpose.** The CSV's price columns still hold the sale and base price, because an import writes
+those two back. A bulk price change still changes the column it names, with or without an override.
+
+## Inventory can be filtered to active products (2026-12-24)
+
+- [x] "Active products" or "Drafts and archived", beside the category and supplier filters. The CSV follows it
+- [x] The choice is remembered like the other filters, and Clear filters removes it
+
+**It is a filter, not the starting view.** Products opens on active products; Inventory still opens on everything,
+because a draft can have stock on the shelf. The counts on the views stay store-wide, as they do for a category.
+
 ## A product can start from a web page (2026-12-24)
 
 - [x] Products → More → "Import from a web page": a link, a review with every field editable, then a draft
