@@ -51,7 +51,18 @@ are deleted, because those addresses were never verified and may have been regis
 | Anything under `/platform` | Within the last 12 hours, always |
 
 To guard another route, call `requireStepUp(session)` from `src/lib/auth/mfa/policy.ts` and send the
-request with `fetchWithStepUp` from `@/components/auth`. The dialog and the retry are handled.
+request with `fetchWithStepUp` from `@/components/auth`. The dialog and the retry are handled. If the
+request carries something the user typed, name it: `{ unsaved: 'Your new ShipStation key' }`.
+
+### What the person sees
+
+The request waits while the dialog (`StepUpHost`) asks, and is sent again once they pass. An account with
+no factor adds one in that same dialog, backup codes included, so what they typed is still on the page.
+
+One case has to leave the page: a first factor needs a Google sign-in under 15 minutes old. The dialog
+says first that anything unsaved must be entered again, and `?two-step=setup` reopens setup on return.
+**Do not carry the typed value across.** A key in browser storage or a URL outlives the reason for it, and
+any injected script could read it. `SecondStepNotice` is the alternative: it says so before they type.
 
 ### Why the second step is not Better Auth's plugin
 

@@ -150,7 +150,8 @@ sync failed on every run, and stock past the first page never loaded.
       links existing SKUs, and survives duplicate SKUs
 - [x] Inventory pages by cursor; onboarding asks for stock in the form ShipStation accepts
 - [x] The mock and test fakes copy the observed behaviour, listed in `src/lib/shipstation/CLAUDE.md`
-- [ ] After deploy: confirm a real webhook arrives. Stores connected earlier must save their key again
+- [ ] After deploy: confirm a real webhook arrives. Stores connected earlier must press Save Integration
+      once; the key can stay blank
 - [x] Email shoppers when an order ships
 - [ ] Cancel in ShipStation when an order is cancelled or refunded here
 
@@ -4651,6 +4652,42 @@ failure inside it cannot abort an order somebody has paid for.
 - [x] `scripts/sync-products.ts` has the dead-link check. Nothing can run it as it stands (no npm command,
       and neither Node nor `jiti` gets as far as its `main`), so deleting it is still an option.
 - [ ] Images stored before this are not compressed.
+
+---
+
+## Setting up two-step verification no longer loses a ShipStation key (2026-12-24)
+
+- [x] The first factor is set up inside the dialog that asks for it, and the paused save then goes through
+- [x] The ShipStation card says two-step verification is needed before a key is typed
+- [x] The card shows which key is stored, marks a typed one "New key not saved", and keeps a failed save on
+      screen. A passed test says the key is not saved yet
+- [x] A blank key field keeps the stored key, so sync settings can be saved without finding it again
+- [x] Saving from the card registers ShipStation's webhooks, as onboarding did, and says when it could not
+
+**Why**: a merchant tested a key, pressed Save and met "Set up two-step verification". Their steps were in
+the right order. The dialog's only button opened the Security page and the dialog came along, covering it.
+Closing it reported "Failed to update", and the key had been lost with the page. With a Google sign-in over
+15 minutes old, "Sign in again" opened *behind* the authenticator dialog, where nobody could press it.
+
+### Decisions
+
+**The key lives in the page and nowhere else.** Keeping it in browser storage would have made the trip to
+Google painless too, at the price of a credential sitting where any injected script can read it.
+
+**The rules for when a second step is needed did not change.** Saving settings without a key needs one too.
+
+**A lost answer is not reported as "not saved".** If the server never replied, the save may have happened.
+
+**One function saves a connection.** Three routes repeated the steps and the card's had missed the webhooks,
+so a store told to "save its key again" to get them never did. Every save registers, not only one with a new
+key, which is how those stores catch up. A different key also clears the recorded subscription: it belonged
+to the old account.
+
+### TODO
+
+- [ ] Replacing a key with another account's leaves the old account's webhooks behind. Harmless extra syncs.
+- [ ] `/admin/integrations/shipstation` is linked from nowhere and describes the removed Custom Store.
+- [ ] Square and PayPal still show Connect and a key form, and the server refuses both.
 
 ---
 
