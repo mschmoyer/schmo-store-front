@@ -4627,3 +4627,36 @@ is not supported.
       address may have 10 unpaid checkouts open, of at most 99 of an item.
 - [ ] On checkout, leaving an address field reprices the cart and disables the pay button for a moment, so a
       click at that instant is lost. Older than this change.
+
+## A product can start from a web page (2026-12-24)
+
+- [x] Products → More → "Import from a web page": a link, a review with every field editable, then a draft
+- [x] `src/lib/net/public-fetch.ts`, the way to fetch any address a user supplied
+- [x] Name, description, brand, type, SKU, barcode, weight, price, images and options from published data
+- [x] Images copied into the store's library
+
+**Why**: moving products from a supplier or an old shop meant copying each field and image by hand.
+
+### Decisions
+
+**No AI.** Shops publish this data for search engines, and an exact copy beats a guess. A model would help
+only on pages without it, and it can invent a price. `docs/product-page-import.md` has the comparison and
+how one would be added.
+
+**The importer cannot publish.** The save body has no status, so this is not a rule somebody can forget.
+
+**The page's price is a question.** It may be what the merchant charges or what they pay.
+
+**A site that refuses is left alone.** An early version let a merchant upload a saved copy of the page
+instead. It was removed: that treats a refusal as a detour. The way on is the ordinary "Add product" form.
+
+**`htmlparser2` 12 is declared, not a new package.** `sanitize-html` already brought it in. `sanitize-html`
+itself cannot do this job: it hides what is inside scripts, which is where shops publish product data.
+
+**No migration and no source address.** PR 25 adds `products.sourcing_url`, so storing it waits for that.
+
+### TODO
+
+- [ ] After PR 25 merges, offer to keep the page as the product's sourcing link.
+- [ ] Read WooCommerce's variants, which are only in its own page script.
+- [ ] Decide whether pages without product data come up often enough to justify an AI fallback.
