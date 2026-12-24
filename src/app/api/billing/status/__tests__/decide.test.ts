@@ -227,4 +227,11 @@ describe('describePendingOffer', () => {
 
     expect(result.kind).toBe('intro');
   });
+
+  it('quotes a returning merchant the standard price, matching what checkout charges', async () => {
+    const result = await describePendingOffer('user-1', fakeDeps(), false);
+
+    expect(result.kind).toBe('standard');
+    expect(result.amountDueTodayCents).toBe(PLATFORM_LIST_AMOUNT_CENTS);
+  });
 });

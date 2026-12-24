@@ -17,6 +17,7 @@ import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse, AdminApiError } from '@/lib/api/adminError';
 import { slugify } from '@/lib/catalog/slug';
+import { saveWithMedia } from '@/lib/media/references';
 
 /**
  * GET /api/admin/categories
@@ -135,7 +136,7 @@ export async function POST(request: NextRequest) {
 
     const slug = await uniqueCategorySlug(user.storeId, body.slug || name);
 
-    const created = await db.query(
+    const insertCategory = (on: Pick<typeof db, 'query'>) => on.query(
       `INSERT INTO categories (
          store_id, name, slug, description, image_url, parent_id, sort_order,
          is_active, meta_title, meta_description
@@ -153,6 +154,13 @@ export async function POST(request: NextRequest) {
         body.meta_title?.trim() || null,
         body.meta_description?.trim() || null
       ]
+    );
+
+    const created = await saveWithMedia(
+      db,
+      [body.image_url, body.description],
+      async () => null,
+      insertCategory
     );
 
     return NextResponse.json({ success: true, data: created.rows[0] }, { status: 201 });

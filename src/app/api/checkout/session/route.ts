@@ -35,6 +35,7 @@ import {
 import { centsToDecimalString } from '@/lib/billing/money';
 import { createPaidOrder } from '@/lib/billing/orders';
 import { resolvePaymentReadiness } from '@/lib/billing/payment-readiness';
+import { ownMediaIds, withLiveThumbnails } from '@/lib/media/references';
 import { scheduleStoreDrain } from '@/lib/services/afterResponse';
 import {
   computeApplicationFeeCents,
@@ -46,6 +47,7 @@ import type {
   CheckoutShippingAddress,
   ClientCartItem,
   PricedCart,
+  PricedLineItem,
 } from '@/lib/billing/types';
 import { StripeNotConfiguredError, getAppBaseUrl, getStripe, isStripeConfigured } from '@/lib/stripe/client';
 import { createOneTimeDiscountCoupon } from '@/lib/stripe/discounts';
@@ -144,13 +146,41 @@ interface PersistSessionInput {
  * path (where the order is written immediately afterwards), so the two flows leave identical
  * records behind and the confirmation endpoint needs no special case.
  *
+ * Images are checked and locked in the same transaction, so the snapshot never records one that has
+ * just been deleted. From then on the snapshot itself keeps them from being deleted.
+ *
  * @param input - The priced snapshot and the identifiers it belongs to.
+ * @returns The items as recorded, which is what the order should be built from.
+ */
+async function persistCheckoutSession(input: PersistSessionInput): Promise<PricedLineItem[]> {
+  const items = [...input.priced.items];
+  if (ownMediaIds(items.map((item) => item.imageUrl)).length === 0) {
+    await insertCheckoutSession(db, input, items);
+    return items;
+  }
+  return db.transaction(async (tx) => {
+    const live = await withLiveThumbnails(tx, items);
+    await insertCheckoutSession(tx, input, live);
+    return live;
+  });
+}
+
+/**
+ * Insert the `checkout_sessions` row for {@link persistCheckoutSession}.
+ *
+ * @param on - The pool, or the transaction holding the images.
+ * @param input - The priced snapshot and the identifiers it belongs to.
+ * @param items - The items to record.
  * @returns Nothing.
  */
-async function persistCheckoutSession(input: PersistSessionInput): Promise<void> {
+async function insertCheckoutSession(
+  on: Pick<typeof db, 'query'>,
+  input: PersistSessionInput,
+  items: readonly PricedLineItem[]
+): Promise<void> {
   const { priced } = input;
 
-  await db.query(
+  await on.query(
     `INSERT INTO checkout_sessions (
         store_id, stripe_checkout_session_id, stripe_payment_intent_id, connected_account_id,
         status, currency, subtotal, discount_amount, shipping_amount, tax_amount, total_amount,
@@ -180,7 +210,7 @@ async function persistCheckoutSession(input: PersistSessionInput): Promise<void>
       JSON.stringify(input.customer),
       JSON.stringify(input.shippingAddress),
       input.shippingMethodId,
-      JSON.stringify(priced.items),
+      JSON.stringify(items),
       input.expiresAtSeconds,
     ]
   );
@@ -307,7 +337,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       const sessionId = `free_${randomUUID().replace(/-/g, '')}`;
       const nowSeconds = Math.floor(Date.now() / 1000);
 
-      await persistCheckoutSession({
+      const items = await persistCheckoutSession({
         storeId: store.id,
         sessionId,
         paymentIntentId: null,
@@ -323,7 +353,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       // transaction, and flips the session row above to `completed`.
       const order = await createPaidOrder({
         storeId: store.id,
-        items: priced.items,
+        items,
         totals: priced.totals,
         currency: priced.currency,
         customer,

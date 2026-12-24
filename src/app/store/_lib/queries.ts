@@ -1,4 +1,6 @@
+import { storeSuspendedSql } from '@/lib/billing/grace';
 import { db } from '@/lib/database/connection';
+import { publicStoreSql } from '@/lib/database/public-store';
 import { sellableStockExpression, sellableStockLateral } from '@/lib/inventory/sellable';
 
 import type {
@@ -146,8 +148,10 @@ function safeImagePath(value: unknown): string | null {
   return raw;
 }
 
+// `is_active` also covers an unpaid subscription, so no page has to check for one separately.
 const STORE_COLUMNS = `s.id, s.store_name, s.store_slug, s.store_description, s.hero_title,
-  s.hero_description, s.theme_name, s.logo_url, s.currency, s.is_active, s.is_public,
+  s.hero_description, s.theme_name, s.logo_url, s.currency, s.is_public,
+  (s.is_active AND NOT ${storeSuspendedSql('s')}) AS is_active,
   s.meta_title, s.meta_description,
   (SELECT c.config_value
      FROM store_config c
@@ -200,7 +204,7 @@ export async function listPublicStores(): Promise<StoreRecord[]> {
   const result = await runQuery<StoreRow>(
     `SELECT ${STORE_COLUMNS}
        FROM stores s
-      WHERE s.is_active = true AND s.is_public = true
+      WHERE ${publicStoreSql('s')}
       ORDER BY s.created_at DESC
       LIMIT 60`,
   );

@@ -27,6 +27,7 @@ import {
 } from './_lib/query';
 import { adminErrorResponse } from '@/lib/api/adminError';
 import { slugify, uniqueProductSlug } from '@/lib/catalog/slug';
+import { saveWithMedia } from '@/lib/media/references';
 
 /** Hard ceiling on page size, so a caller cannot ask for the whole catalogue in one response. */
 const MAX_LIMIT = 250;
@@ -370,7 +371,24 @@ export async function POST(request: NextRequest) {
       ? (body.gallery_images ?? body.images).map((t: unknown) => String(t).trim()).filter(Boolean)
       : [];
 
-    const inserted = await db.query(
+    const attached = [
+      body.featured_image_url,
+      galleryImages,
+      body.description_html,
+      body.long_description ?? body.description,
+      body.short_description
+    ];
+
+    /* A copy may carry a broken image its original already shows. On any other new product, a link to
+     * a deleted image is refused. */
+    const originalOf = (on: Pick<typeof db, 'query'>) =>
+      on.query(
+        `SELECT featured_image_url, gallery_images, description_html, long_description, short_description
+           FROM products WHERE id = $1 AND store_id = $2 FOR SHARE`,
+        [body.copy_of, user.storeId]
+      );
+
+    const insertProduct = (on: Pick<typeof db, 'query'>) => on.query(
       `
       INSERT INTO products (
         store_id, sku, name, slug, barcode, vendor, product_type,
@@ -445,6 +463,13 @@ export async function POST(request: NextRequest) {
         intOrNull(body.lead_time_days),
         intOrNull(body.safety_stock)
       ]
+    );
+
+    const inserted = await saveWithMedia(
+      db,
+      attached,
+      async (tx) => (typeof body.copy_of === 'string' ? originalOf(tx) : null),
+      insertProduct
     );
 
     const product = inserted.rows[0];

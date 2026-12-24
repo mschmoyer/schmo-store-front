@@ -12,6 +12,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 
+import { AdminApiError } from '@/lib/api/AdminApiError';
 import { requireAuth } from '@/lib/auth/session';
 import { countPages, createPage, listPageSummaries } from '@/lib/storefront-theme/pages.db';
 import { createPageBodySchema, MAX_PAGES_PER_STORE } from '@/lib/storefront-theme/pages';
@@ -115,6 +116,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     return NextResponse.json({ success: true, data: { page } }, { status: 201 });
   } catch (error) {
+    if (error instanceof AdminApiError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error('Failed to create store page:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to create the page.' },

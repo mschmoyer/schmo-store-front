@@ -74,6 +74,26 @@ async function rawConnection() {
 }
 
 /**
+ * Tables with a JSON or image-sounding column that never decide whether an image is still in use:
+ * logs and analytics, provider payloads, and the image store itself.
+ */
+const HOLDS_NO_IMAGES = new Set([
+  'auth_events',
+  'integration_alerts',
+  'integration_logs',
+  'inventory_snapshots',
+  'orders',
+  'platform_admin_audit',
+  'product_media',
+  'purchase_order_status_history',
+  'store_integrations',
+  'store_refresh_state',
+  'subscriptions',
+  'sync_logs',
+  'webhook_events',
+]);
+
+/**
  * A fixture store, created and rolled back inside each case.
  *
  * Cases never touch demo or merchant data: they build the two or three rows they need from nothing,
@@ -755,6 +775,73 @@ const CASES = [
       if (Number(afterRebuild[0].redeemed_count) !== 2) {
         throw new Error(
           `rebuild_platform_coupon_counts() disagreed with the trigger: expected 2, got ${afterRebuild[0].redeemed_count}`,
+        );
+      }
+    },
+  },
+  {
+    /* On an ordinary store. The sweep's own suite has to flag its stores as demo ones, to stay out
+     * of the platform totals another suite checks at the same time. */
+    name: 'an image an ordinary store uses is protected from the media sweep',
+    async run(client) {
+      const storeId = await FIXTURE.store(client);
+      const productId = await FIXTURE.product(client, storeId, 'INV-SWEEP');
+      const media = await client.query(
+        `INSERT INTO product_media (store_id, checksum, content_type, byte_size, bytes, unreferenced_since)
+         VALUES ($1, md5(random()::text) || md5(clock_timestamp()::text), 'image/png', 4, '\\x00'::bytea,
+                 NOW() - INTERVAL '30 days')
+         RETURNING id`,
+        [storeId],
+      );
+      const { id } = media.rows[0];
+      const look = async () => {
+        const { rows } = await client.query(
+          `SELECT s.is_demo, m.unreferenced_since IS NOT NULL AS marked,
+                  m.id IN (SELECT referenced_media_ids()) AS used
+             FROM product_media m JOIN stores s ON s.id = m.store_id WHERE m.id = $1`,
+          [id],
+        );
+        return rows[0];
+      };
+      const before = await look();
+      await client.query('UPDATE products SET gallery_images = $2 WHERE id = $1', [
+        productId,
+        [`/api/media/${id}`],
+      ]);
+      const attached = await look();
+      await client.query("UPDATE products SET gallery_images = '{}' WHERE id = $1", [productId]);
+      const removed = await look();
+      if (before.is_demo) throw new Error('the fixture store is a demo store');
+      if (before.used || removed.used) throw new Error('an unused image counts as used');
+      if (!attached.used || attached.marked) throw new Error('attaching an image did not protect it');
+    },
+  },
+  {
+    name: 'every table that can hold an image is known to the media sweep',
+    async run(client) {
+      const { rows } = await client.query(
+        `SELECT t.table_name AS name,
+                EXISTS (SELECT 1 FROM pg_trigger
+                         WHERE tgrelid = format('public.%I', t.table_name)::regclass
+                           AND tgname = 'claim_referenced_media' AND tgenabled = 'O') AS claims,
+                pg_get_functiondef('referenced_media_ids()'::regprocedure)
+                  ~ (' FROM ' || t.table_name || ' t\\M') AS scanned,
+                EXISTS (SELECT 1 FROM information_schema.columns c
+                         WHERE c.table_schema = 'public' AND c.table_name = t.table_name
+                           AND (c.udt_name IN ('json', 'jsonb')
+                                OR c.column_name ~ '(image|photo|picture|logo|favicon|banner|avatar|media|content|html)')
+                       ) AS could_hold
+           FROM information_schema.tables t
+          WHERE t.table_schema = 'public' AND t.table_type = 'BASE TABLE'`,
+      );
+      const wrong = rows.filter(
+        (t) => t.claims !== t.scanned || (t.could_hold && !t.scanned && !HOLDS_NO_IMAGES.has(t.name)),
+      );
+      if (wrong.length > 0) {
+        throw new Error(
+          `${wrong.map((t) => t.name).join(', ')}: add to referenced_media_ids() AND give it the ` +
+            'claim_referenced_media trigger (migration 046), or list it in HOLDS_NO_IMAGES here. ' +
+            'Images used only from an unlisted table are deleted.',
         );
       }
     },

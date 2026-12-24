@@ -3,10 +3,22 @@
  * it: several checked `is_active` alone and served shops their owners had not published.
  */
 
+import { storeSuspendedSql } from '@/lib/billing/grace';
 import { db } from '@/lib/database/connection';
 
-/** SQL that is true for a store the public may see. Expects `stores` unaliased. */
-export const PUBLIC_STORE_SQL = 'is_active = true AND is_public = true';
+/**
+ * SQL that is true for a store the public may see: switched on, published, and not past the grace
+ * period for an unpaid subscription.
+ *
+ * @param stores - How the query refers to the `stores` table.
+ * @returns A boolean SQL expression.
+ */
+export function publicStoreSql(stores: 'stores' | 's'): string {
+  return `(${stores}.is_active = true AND ${stores}.is_public = true AND NOT ${storeSuspendedSql(stores)})`;
+}
+
+/** {@link publicStoreSql} for a query that reads `stores` unaliased. */
+export const PUBLIC_STORE_SQL = publicStoreSql('stores');
 
 /**
  * Whether the public may see a store.

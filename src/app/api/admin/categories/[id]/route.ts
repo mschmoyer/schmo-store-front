@@ -11,6 +11,7 @@ import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse, AdminApiError } from '@/lib/api/adminError';
 import { slugify } from '@/lib/catalog/slug';
+import { saveWithMedia } from '@/lib/media/references';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -133,11 +134,21 @@ export async function PUT(
     }
 
     values.push(id, user.storeId);
-    const updated = await db.query(
-      `UPDATE categories SET ${assignments.join(', ')}, updated_at = NOW()
-        WHERE id = $${values.length - 1} AND store_id = $${values.length}
-        RETURNING *`,
-      values
+    const updated = await saveWithMedia(
+      db,
+      [body.image_url, body.description],
+      (tx) =>
+        tx.query(
+          'SELECT image_url, description FROM categories WHERE id = $1 AND store_id = $2 FOR UPDATE',
+          [id, user.storeId]
+        ),
+      (on) =>
+        on.query(
+          `UPDATE categories SET ${assignments.join(', ')}, updated_at = NOW()
+            WHERE id = $${values.length - 1} AND store_id = $${values.length}
+            RETURNING *`,
+          values
+        )
     );
 
     return NextResponse.json({ success: true, data: updated.rows[0] });

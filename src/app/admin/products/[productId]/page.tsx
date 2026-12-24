@@ -209,7 +209,7 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
           setFormErrors({ [errorData.field || 'general']: errorData.error });
           throw new Error(errorData.error);
         }
-        throw new Error(`HTTP error! status: ${response.status}`);
+        throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
       }
       
       const result = await response.json();

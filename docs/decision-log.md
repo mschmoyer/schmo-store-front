@@ -55,6 +55,20 @@ ShipStation asks for a weight before selling a label, whereas a held order is a 
 
 ## 2026-12-22
 
+### Subscriptions: coming back, not doubling up, and what happens when payment stops
+
+- [x] A merchant whose subscription ended can subscribe again; the page only offered "Manage or cancel"
+- [x] The $1 intro offer is for a first subscription only
+- [x] No second subscription while one is running, overdue, or cancelled but not yet over
+- [x] 14 days after payment stops the storefront goes offline until they pay. Admin stays open
+- [x] Subscription refunds are by request, handled in Stripe. Decided: no in-app refunds
+- [ ] Decide whether a merchant who never subscribes keeps a live storefront
+- [ ] Confirm production uses live Stripe keys, then subscribe, cancel and refund once with a real card
+
+- [ ] `db:verify` can hang: in its two-connection coupon case, the second insert sometimes wins the lock
+
+**Existing lapses got a fresh 14 days** from the migration, because nobody had been warned.
+
 ### Unconnected stores, preview deployments, admin chrome
 
 - [x] A paid checkout is refused unless the store's own Stripe account can take the charge. It used to
@@ -4475,3 +4489,62 @@ data lands.
 down with nothing pointing at them, which is the failure this console's ordering was written to end.
 Now `PlatformNav` lists the overview's sections in the page's own order and carries "Needs an
 operator" straight to `#attention`.
+
+---
+
+## Unused images are deleted, and uploads fit the host's limit (2026-12-23)
+
+- [x] A daily sweep deletes uploaded images nothing has used for 7 days (migration 046,
+      `src/lib/media/cleanup.ts`, `/api/cron/media-sweep`) - 2026-12-23
+- [x] No stored image is over 1 MB: larger ones are compressed to fit, and a refused upload says why -
+      2026-12-23
+- [x] Blog featured-image uploads work. The form sent the wrong field and read the wrong reply -
+      2026-12-23
+- [x] `DELETE /api/admin/media/[id]` refuses with 409 while anything the sweep protects uses the image.
+      It used to detach it from products and delete it regardless - 2026-12-23
+- [x] Product, category, blog, theme and page saves, and CSV rows, refuse a newly added link to an
+      uploaded image that has been deleted (`src/lib/media/references.ts`). External images are never
+      checked - 2026-12-23
+- [x] ShipStation syncs ignore such a link and keep the product's current image. Refusing would stall
+      the catalogue, and nobody is there to correct it - 2026-12-23
+- [x] Blog posts can be created without a date, and editing one no longer clears its image, search
+      fields, category and dates - 2026-12-23
+
+**Why**: a 9.5 MB PNG failed with `Unexpected token 'R', "Request En"... is not valid JSON`. The app
+advertised 10 MB; Vercel refuses any request over 4.5 MB, in plain text. Separately, removing an
+image from a product had only ever unlinked it.
+
+### Decisions
+
+**Removing an image still only unlinks it.** The same row can be on another product, in a blog post,
+a theme or a past order. The sweep decides, after two findings at least 7 days apart, so cancelled
+forms and failed saves need no code of their own.
+
+**"In use" means the image's id appears anywhere in the rows of sixteen tables, in any store.** Whole
+rows, so a new column or theme setting is covered without anyone remembering. A new *table* is not:
+`verify-schema-invariants.js` fails until it is added to the sweep or listed as holding no images.
+
+**A trigger makes saves take the lock a foreign key would.** The references are URLs in text and JSON,
+where Postgres cannot help, and without it a save could land between the sweep's check and its delete.
+
+**The browser compresses and the server checks.** It has to start in the browser, because a large file
+never reaches the server. The server repeats it for what a browser could not finish: Safari cannot
+write WebP, so a transparent PNG arrives still large.
+
+**1 MB (1,000,000 bytes) is a hard limit, checked where images are stored.** A still image that does
+not fit at 1200 pixels and quality 75 is refused rather than spoiled. It is not a database constraint:
+images from before this can be larger, and a constraint would reject every later update to their rows.
+
+**Animations are never re-encoded.** Up to 1 MB they are stored untouched; past that they are refused.
+That rules out many longer GIFs.
+
+**Checkout drops a missing thumbnail; it never refuses one.** Both the checkout snapshot and the order lock
+their images before recording them. A delete in progress is waited for at most 2 seconds, and an image that
+is gone, still locked or could not be checked is recorded as no image. The check runs in a savepoint, so a
+failure inside it cannot abort an order somebody has paid for.
+
+### TODO
+
+- [x] `scripts/sync-products.ts` has the dead-link check. Nothing can run it as it stands (no npm command,
+      and neither Node nor `jiti` gets as far as its `main`), so deleting it is still an option.
+- [ ] Images stored before this are not compressed.

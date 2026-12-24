@@ -13,6 +13,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 
+import { AdminApiError } from '@/lib/api/AdminApiError';
 import { requireAuth } from '@/lib/auth/session';
 import { deletePage, getDraftPage, updatePage } from '@/lib/storefront-theme/pages.db';
 import { updatePageBodySchema } from '@/lib/storefront-theme/pages';
@@ -118,6 +119,9 @@ export async function PUT(
     }
     return NextResponse.json({ success: true, data: { page, problems } });
   } catch (error) {
+    if (error instanceof AdminApiError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error('Failed to update store page:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to save the page.' },

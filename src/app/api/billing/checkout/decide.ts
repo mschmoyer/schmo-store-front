@@ -11,7 +11,8 @@
  *
  *   1. A code supplied in this request.
  *   2. A coupon `attributed` to this user at signup, or from an earlier billing-form attempt.
- *   3. The standard intro offer.
+ *   3. The standard intro offer, for a merchant's first subscription only.
+ *   4. No discount.
  *
  * Only a `status === 'attributed'` claim is honoured — a `redeemed` claim already did its job on an
  * earlier subscription and must count as no claim, or a lapsed free year could be re-triggered
@@ -21,6 +22,7 @@
  */
 
 import type { PlatformCouponRecord } from '@/lib/platform/coupons';
+import { canStartNewSubscription } from '@/lib/billing/grace';
 import { isRedeemable } from '@/lib/billing/platform-coupons';
 import {
   CLAIM_STATUS_ATTRIBUTED,
@@ -39,7 +41,65 @@ export type ChosenDiscount =
       readonly source: 'coupon_request' | 'coupon_claim';
       readonly coupon: PlatformCouponRecord;
     }
-  | { readonly kind: 'intro' };
+  | { readonly kind: 'intro' }
+  | { readonly kind: 'none' };
+
+/** The parts of a Stripe subscription these decisions read. */
+export interface ExistingSubscription {
+  readonly status: string;
+  readonly cancel_at_period_end: boolean;
+  readonly cancel_at?: number | null;
+}
+
+/** Why a second subscription is refused. */
+export interface SubscribeRefusal {
+  readonly code: 'ALREADY_SUBSCRIBED' | 'CANCELLATION_PENDING' | 'PAYMENT_OVERDUE';
+  readonly message: string;
+}
+
+/**
+ * Refuse a checkout that would leave a merchant paying for two subscriptions.
+ *
+ * @param subscriptions - Every subscription Stripe holds for this customer.
+ * @returns The refusal, or `null` when they may subscribe.
+ */
+export function refuseSecondSubscription(
+  subscriptions: readonly ExistingSubscription[]
+): SubscribeRefusal | null {
+  const live = subscriptions.filter((entry) => !canStartNewSubscription(entry.status));
+  if (live.length === 0) return null;
+
+  const current = live.filter((entry) => entry.status === 'active' || entry.status === 'trialing');
+  if (current.length === 0) {
+    return {
+      code: 'PAYMENT_OVERDUE',
+      message: 'Your subscription has an unpaid invoice. Choose Manage or cancel to pay it.',
+    };
+  }
+  if (current.every((entry) => entry.cancel_at_period_end || entry.cancel_at)) {
+    return {
+      code: 'CANCELLATION_PENDING',
+      message: 'Your subscription is still running. Choose Manage or cancel to keep it going.',
+    };
+  }
+  return { code: 'ALREADY_SUBSCRIBED', message: 'You already have an active subscription.' };
+}
+
+/**
+ * Take the intro offer away from a returning merchant, or cancelling every three months would buy
+ * the $1 price forever. A coupon is left alone: an operator chose to give it.
+ *
+ * @param discount - The discount chosen by {@link resolvePlatformCouponDiscount}.
+ * @param subscriptions - Every subscription Stripe holds for this customer.
+ * @returns The discount to charge with.
+ */
+export function limitIntroToFirstSubscription(
+  discount: ChosenDiscount,
+  subscriptions: readonly ExistingSubscription[]
+): ChosenDiscount {
+  const returning = subscriptions.some((entry) => !entry.status.startsWith('incomplete'));
+  return discount.kind === 'intro' && returning ? { kind: 'none' } : discount;
+}
 
 /** The result of {@link resolvePlatformCouponDiscount}. */
 export type ResolveCouponDiscountResult =

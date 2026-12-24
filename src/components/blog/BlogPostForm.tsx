@@ -22,6 +22,7 @@ import { useState, useEffect } from 'react';
 import { notifications } from '@mantine/notifications';
 import { BlogPostFormProps, BlogPostData } from '@/types/blog';
 import { generateSlug, generateExcerpt, validateBlogPost } from '@/lib/blogHelpers';
+import { uploadImages } from '@/lib/media/upload-client';
 import BlogEditor from './BlogEditor';
 
 export default function BlogPostForm({ 
@@ -154,10 +155,10 @@ export default function BlogPostForm({
         color: 'green',
         autoClose: 3000,
       });
-    } catch {
+    } catch (error) {
       notifications.show({
         title: 'Error',
-        message: 'Failed to save blog post. Please try again.',
+        message: error instanceof Error ? error.message : 'Failed to save blog post. Please try again.',
         color: 'red',
         autoClose: 5000,
       });
@@ -166,42 +167,28 @@ export default function BlogPostForm({
 
   const handleImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    // Cleared so choosing the same file again after a failure still fires.
+    event.target.value = '';
     if (!file) return;
 
     // Upload for real through the media library. This used to mint an
     // in-browser `blob:` URL and toast "Image Uploaded" while storing a pointer
     // that vanished when the tab closed. Only a URL the server actually stored
-    // is set, and when uploads are not configured we say so rather than fake it.
+    // is set.
     try {
-      const body = new FormData();
-      body.append('file', file);
-      const response = await fetch('/api/admin/media', {
-        method: 'POST',
-        body,
-      });
-      const result = await response.json().catch(() => null);
-
-      if (response.status === 503) {
-        notifications.show({
-          title: 'Image uploads not set up',
-          message:
-            'This store has no image storage configured yet. Paste an image URL instead, or ask your administrator to enable uploads.',
-          color: 'orange',
-          autoClose: 6000,
-        });
-        return;
-      }
-      if (!response.ok || !result?.success) {
+      const { media, failed } = await uploadImages([file]);
+      const url = media[0]?.url;
+      if (!url) {
         notifications.show({
           title: 'Upload failed',
-          message: result?.error ?? 'The image could not be uploaded.',
+          message: failed[0]?.reason ?? 'The image could not be uploaded.',
           color: 'red',
-          autoClose: 5000,
+          autoClose: 8000,
         });
         return;
       }
 
-      setFormData(prev => ({ ...prev, featured_image: result.data.url }));
+      setFormData(prev => ({ ...prev, featured_image: url }));
       notifications.show({
         title: 'Image uploaded',
         message: 'Featured image has been set.',

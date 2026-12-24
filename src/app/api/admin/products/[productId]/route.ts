@@ -18,6 +18,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { assertNewMediaStored } from '@/lib/media/references';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse, AdminApiError } from '@/lib/api/adminError';
@@ -515,6 +516,14 @@ async function applyUpdate(request: NextRequest, productId: string): Promise<Nex
   }
 
   const updated = await db.transaction(async (tx) => {
+    /* Read again, under a lock. `before` may be stale by now: an image another save has removed since
+     * then, and that has been deleted, would still look like one this product already had. */
+    const current = await tx.query('SELECT * FROM products WHERE id = $1 AND store_id = $2 FOR UPDATE', [
+      productId,
+      storeId
+    ]);
+    if (current.rows.length === 0) throw new AdminApiError('Product not found', 404);
+
     values.push(productId, storeId);
     const result = await tx.query(
       `UPDATE products SET ${assignments.join(', ')}, updated_at = NOW()
@@ -522,6 +531,9 @@ async function applyUpdate(request: NextRequest, productId: string): Promise<Nex
         RETURNING *`,
       values
     );
+
+    /* Whole rows, so an image inside the description counts as well. */
+    await assertNewMediaStored(tx, current.rows, result.rows);
 
     /*
      * Editing a field claims it from ShipStation.

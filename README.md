@@ -431,6 +431,7 @@ Agent instructions live beside the code they govern: `CLAUDE.md` at the root,
 - `/api/cron/sync` - Operator trigger (no longer scheduled): enqueues a ShipStation sync per store
 - `/api/cron/inventory-snapshot` - Vercel Cron (daily safety net): inventory snapshot
 - `/api/cron/coupon-sweep` - Vercel Cron: releases signup-coupon reservations nobody converted
+- `/api/cron/media-sweep` - Vercel Cron: deletes uploaded images unused for 7 days
 - `/api/jobs/process` - Vercel Cron (daily safety net): drains `job_queue` (sync pages, order pushes,
   notifications). Day to day, a storefront visit refreshes its store (throttled to once per 10
   minutes, after the response) and webhooks/checkout drain the store's queue after responding

@@ -176,11 +176,17 @@ async function handleCheckoutExpired(event: Stripe.Event): Promise<void> {
 /**
  * Handle `customer.subscription.created` and `customer.subscription.updated`.
  *
+ * Re-reads the subscription instead of trusting the payload. Stripe does not deliver in order, and a
+ * late `past_due` written over a recovered subscription would end with a paying merchant offline.
+ *
  * @param event - The verified Stripe event.
  * @returns Nothing.
  */
-async function handleSubscriptionUpserted(event: Stripe.Event): Promise<void> {
-  const subscription = event.data.object as Stripe.Subscription;
+export async function handleSubscriptionUpserted(event: Stripe.Event): Promise<void> {
+  const { id } = event.data.object as Stripe.Subscription;
+  const subscription = await getStripe('webhook subscription update').subscriptions.retrieve(id, {
+    expand: ['discounts'],
+  });
   await upsertSubscriptionFromStripe(subscription);
 }
 
