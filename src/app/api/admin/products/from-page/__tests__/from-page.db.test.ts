@@ -323,6 +323,14 @@ const CAP = `<script type="application/ld+json">${JSON.stringify({
       expect(await count('products')).toBe(before);
     });
 
+    it('accepts a category whose id Postgres can store, not only RFC 9562 ones', async () => {
+      const id = randomUUID().replace(/^(.{14})./, '$10');
+      await db.query(`INSERT INTO categories (id, store_id, name, slug) VALUES ($1, $2, 'Hats', $3)`, [id, mine.storeId, id]);
+      const saved = await save(draft({ categoryId: id }));
+      expect(saved.status).toBe(201);
+      expect(await productRow(saved.body.data.product.id)).toMatchObject({ category_id: id });
+    });
+
     it('refuses another store’s category and images', async () => {
       const before = await count('products');
       const { rows } = await db.query<{ id: string }>(

@@ -12,6 +12,8 @@ import { MAX_OPTIONS } from '@/lib/catalog/variants';
 import { MAX_DRAFT_IMAGES, MAX_PAGE_VARIANTS } from './types';
 
 const cents = z.number().int().min(0).max(100_000_000).nullable();
+/** `guid`, not `uuid`: Postgres stores any UUID shape, and `uuid` refuses the ones outside RFC 9562. */
+const rowId = z.guid();
 const text = (limit: number) => z.string().trim().max(limit);
 
 export const pageDraftSchema = z
@@ -22,13 +24,13 @@ export const pageDraftSchema = z
     barcode: text(100),
     vendor: text(200),
     productType: text(200),
-    categoryId: z.string().uuid().nullable(),
+    categoryId: rowId.nullable(),
     priceCents: cents,
     costCents: cents,
     weight: z.number().positive().max(99_999).nullable(),
     weightUnit: z.enum(['lb', 'oz', 'kg', 'g']),
     /** Images already copied into this store's library, in order. */
-    imageIds: z.array(z.string().uuid()).max(MAX_DRAFT_IMAGES, `Choose at most ${MAX_DRAFT_IMAGES} images`),
+    imageIds: z.array(rowId).max(MAX_DRAFT_IMAGES, `Choose at most ${MAX_DRAFT_IMAGES} images`),
     /** Empty for a product with no options. The rules between these two are `saveVariantsSchema`'s. */
     options: z
       .array(z.object({ name: text(60), values: z.array(text(120)).min(1).max(MAX_PAGE_VARIANTS) }).strict())
@@ -42,7 +44,7 @@ export const pageDraftSchema = z
             barcode: text(100),
             priceCents: cents,
             costCents: cents,
-            imageId: z.string().uuid().nullable(),
+            imageId: rowId.nullable(),
           })
           .strict()
       )

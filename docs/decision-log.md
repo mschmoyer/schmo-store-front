@@ -1,5 +1,58 @@
 # Decision Log
 
+## 2026-12-24
+
+### Dependencies with known vulnerabilities (3.22.2)
+
+**Problem**: `npm audit` listed 33 packages, nine of them reaching production. The one the app relies on is
+zod below 4.6.6, which can be made to use unbounded memory checking an oversized list
+(GHSA-mrhx-c7xc-m3w5). Theme, page, menu, product option and store settings saves all pass through it.
+
+- [x] zod 4 and `openai` 7. `openai` had no flaw of its own; its old version only accepted zod 3
+- [x] `critters` removed. It is unmaintained and never ran: `optimizeCss` applies to the Pages Router only
+- [x] Tailwind, Jest and Playwright updated. **Production dependencies now have no known vulnerabilities**
+- [ ] Two test-only packages, `minimatch` and `parse5`, wait on Jest and jsdom. They read only our own files
+- [ ] Turn on Dependabot alerts for the repository. They are off, so nothing told us about any of this
+
+**How zod 4 was checked**: 20,881 altered inputs went through every exported schema under both versions.
+Six gave a different answer, all because `z.uuid()` now refuses ids Postgres accepts, so product options use `z.guid()`.
+zod's own error text also changed, so the limits a merchant can hit in menus and page addresses now have
+our wording.
+
+**Playwright stays at 1.63** until session containers ship a newer browser: 1.64 and later want a video helper
+that is not installed there, and every spec fails.
+
+### Plan: run your store from Claude or ChatGPT
+
+**Problem**: merchants want to check orders and sales, run a sync, and add products or orders from the
+assistant they already use. Nothing is built; the plan is `docs/plans/mcp-server.md`.
+
+- [ ] Owner decisions (§10): second factor for every connection, unpaid manual orders, reviewer sign-in,
+      plugin repository, publishing from an assistant
+- [x] Phase 0a, spike: prove sign-in locally with the real Claude Code and Codex command-line apps
+- [ ] Phase 0b, spike: the same with hosted Claude and ChatGPT, on a project with its own database
+- [x] Upgrade zod to 4 and `openai` to 6 or later; the MCP library will not install without it
+- [ ] Phase 1: move orders, products and reports logic out of route handlers into shared services
+- [ ] Phase 2: sign-in for apps, consent page, and Connected apps on `/admin/security`
+- [ ] Phase 3: read-only tools, the `/docs` pages, and the ways into them from the admin: a section on
+      Integrations, **Documentation** in the left navigation, and links from Security. First release
+- [ ] Phase 4: sync, draft products, and manual orders with **Add order** and **Cancel** in the admin
+- [ ] Phase 5: plugin and skills
+- [ ] Phase 6: directory listings, blocked on published privacy and terms pages
+
+**RebelShops becomes its own authorization server**, through Better Auth's MCP plugin. The alternatives
+were pasted keys, which ChatGPT refuses, or passing Google's token through, which the MCP spec forbids.
+
+**Every call checks the database.** The plugin's access tokens stay valid until they expire, so each call
+also looks up its connection. Otherwise **Disconnect** would take up to ten minutes to mean anything.
+
+**Phase 0a held up the design.** The results are in §7 of the plan. It changed three things: tokens from before
+a reconnect must be refused, sign-in errors need a real page, and Codex asks for every permission we list,
+so the change permissions must start switched off on the consent page.
+
+**Found while planning:** the admin cannot create or cancel an order, and no report uses the store's time
+zone. Both are gaps with or without this feature.
+
 ## 2026-12-23
 
 ### Heroes that are more than a rectangle
@@ -116,8 +169,7 @@ second step before money or credentials move. See `docs/authentication.md`.
       Fixed, with unpublished products and private stores being publicly readable; pinned in
       `src/lib/auth/__tests__/tenant-boundaries.test.ts`
 - [x] Next.js 16.4.6, sharp 0.35.6 and other vulnerable dependencies upgraded
-- [ ] Dependency advisories left: zod 4, openai 7 and critters need major upgrades; Playwright is
-      development-only
+- [x] Dependency advisories left: zod 4, openai 7 and critters. Done in 3.22.2
 - [ ] About 30 admin routes still return raw `error.message` in a 500; move them to `adminErrorResponse`
 - [x] Development sign-in, local operator account and mock ShipStation (`npm run dev:mock`)
 - [ ] Set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in Vercel **before** deploying
