@@ -64,3 +64,9 @@
 .link {
   overflow-wrap: anywhere;
 }
+
+.warnings {
+  /* Mantine puts the bullet inside a full-width line, which pushes text that wraps past the edge. */
+  list-style-position: outside;
+  padding-inline-start: 1.25rem;
+}

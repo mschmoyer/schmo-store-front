@@ -118,6 +118,21 @@ test('a site that refuses leads to adding the product by hand', async ({ page })
   await expect(page.getByRole('heading', { name: 'Add product', level: 1 })).toBeVisible({ timeout: COLD_COMPILE });
 });
 
+test('a warning that wraps is not cut off', async ({ page }) => {
+  test.setTimeout(COLD_COMPILE * 2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route(`${API}/preview`, (route) =>
+    reply(route, 200, { success: true, data: { page: PAGE, storeCurrency: 'USD', existing: null } })
+  );
+  await page.goto('/admin/products/from-page', { timeout: COLD_COMPILE });
+  await page.getByLabel(/Link to the product page/).fill(PAGE.url);
+  await page.getByRole('button', { name: 'Read page' }).click();
+  const hidden = await page.getByRole('list').filter({ hasText: PAGE.warnings[0] }).evaluate(
+    (list) => list.scrollWidth - list.clientWidth
+  );
+  expect(hidden).toBe(0);
+});
+
 test('the real route refuses an address on our own network', async ({ page }) => {
   test.setTimeout(COLD_COMPILE * 2);
   await page.goto('/admin/products/from-page', { timeout: COLD_COMPILE });

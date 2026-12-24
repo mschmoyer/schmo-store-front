@@ -156,7 +156,7 @@ export function ReviewForm({
 
       {page.warnings.length > 0 && (
         <Alert color="yellow" icon={<IconAlertTriangle size={16} />} title="Check these">
-          <List size="sm" listStyleType="disc">
+          <List size="sm" listStyleType="disc" className={styles.warnings}>
             {page.warnings.map((warning) => (
               <List.Item key={warning}>{warning}</List.Item>
             ))}
