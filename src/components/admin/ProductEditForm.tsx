@@ -13,7 +13,6 @@ import {
   Select,
   Stack,
   SimpleGrid,
-  Switch,
   Tabs,
   TagsInput,
   Text,
@@ -23,7 +22,6 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import {
-  IconDeviceFloppy,
   IconAlertTriangle,
   IconEye,
   IconEyeOff,
@@ -35,7 +33,13 @@ import RichTextEditor from './RichTextEditor';
 import ImageGalleryManager from './ImageGalleryManager';
 import { parseSourcingUrl } from '@/lib/catalog/sourcing';
 import { Product } from '@/types/database';
-import { FIELD_TAB, TABS, fieldId, focusField, type ProductTab } from './productTabs';
+import { FIELD_TAB, SECTION_START_ID, TABS, fieldId, focusField, type ProductTab } from './productTabs';
+import type { SectionStatus } from './productSummary';
+import { SaveBar } from './SaveBar';
+import { SectionPicker } from './SectionPicker';
+import { SettingSwitch } from './SettingSwitch';
+import { StockSummary } from './StockSummary';
+import { useUnsavedChangesWarning } from './variants/useUnsavedChangesWarning';
 import { useScrollEdges } from './useScrollEdges';
 import styles from './ProductEditForm.module.css';
 
@@ -64,12 +68,13 @@ const VARIANT_SUMMARY_FIELDS = [
 
 /** Props for {@link ProductEditForm}. */
 export interface ProductEditFormProps {
-  product: Product & { has_options?: boolean };
+  product: Product & { has_options?: boolean; available?: number; committed?: number; on_hand?: number };
   categories: Array<{ id: string; name: string }>;
   /** The store's suppliers. Inactive ones are offered only where already chosen. */
   suppliers?: Array<{ id: string; name: string; is_active: boolean }>;
   onSave: (updatedProduct: Partial<Product>) => Promise<void>;
-  onCancel: () => void;
+  /** The merchant threw their edits away, so what the server refused no longer applies. */
+  onDiscard?: () => void;
   loading?: boolean;
   /** What the server refused, by field. */
   errors?: Record<string, string>;
@@ -81,47 +86,26 @@ export interface ProductEditFormProps {
   /** Whether the variant editor holds unsaved changes, which its tab then shows. */
   variantsUnsaved?: boolean;
   analytics?: React.ReactNode;
+  /** What each section says in the phone's section picker. */
+  statuses?: Partial<Record<ProductTab, SectionStatus>>;
 }
 
 /** Points at the tab holding the fields a product with options does not have here. */
 function VariantNote({ what, onOpen }: { what: string; onOpen: () => void }): React.ReactElement {
   return (
-    <Alert icon={<IconInfoCircle size={16} />} variant="light">
-      This product has options. {what} are set per variant on the{' '}
+    <Alert icon={<IconInfoCircle size={16} />} variant="light" className={styles.note}>
+      This product has options. {what} are set per variant, under{' '}
       <Anchor component="button" type="button" size="sm" underline="always" onClick={onOpen}>
-        Variants tab
+        Variants
       </Anchor>
       .
     </Alert>
   );
 }
 
-/**
- * The product editor's tabs and the form spread across them.
- *
- * It is one form with one save, however many tabs its fields are on. Every panel stays mounted, so
- * switching tabs loses nothing, and a save that fails opens the tab with the first problem and puts
- * the cursor in the field: an error on a tab nobody is looking at is a button that does nothing.
- *
- * @param props - {@link ProductEditFormProps}
- * @returns The tab list, its panels and the save bar.
- */
-export default function ProductEditForm({
-  product,
-  categories,
-  suppliers = [],
-  onSave,
-  onCancel,
-  loading = false,
-  errors = NO_ERRORS,
-  tab,
-  onTabChange,
-  variants,
-  variantsUnsaved = false,
-  analytics
-}: ProductEditFormProps) {
-  // Form state - User-entered values automatically override integration data
-  const [formData, setFormData] = useState({
+/** The form's fields as the stored product has them. */
+function toFormData(product: ProductEditFormProps['product']) {
+  return {
     // Basic Information - These will become override values when user enters data
     name: product.name || '',
     sku: product.sku || '',
@@ -129,20 +113,20 @@ export default function ProductEditForm({
     short_description: product.short_description || '',
     long_description: product.long_description || '',
     description_html: product.description_html || product.long_description || '',
-    
+
     // Pricing
     base_price: product.base_price || 0,
     override_price: product.override_price || null,
     sale_price: product.sale_price || null,
     cost_price: product.cost_price || null,
-    
+
     // Images
     featured_image_url: product.featured_image_url || '',
     gallery_images: product.gallery_images || [],
     // SEO
     meta_title: product.meta_title || '',
     meta_description: product.meta_description || '',
-    
+
     // Categories and Tags
     category_id: product.category_id || '',
     tags: product.tags || [],
@@ -150,7 +134,7 @@ export default function ProductEditForm({
     // Sourcing
     supplier_id: product.supplier_id || '',
     sourcing_url: product.sourcing_url || '',
-    
+
     // Shipping — the fields carriers quote rates against, which used to live in a tab that
     // discarded them.
     weight: product.weight ?? null,
@@ -171,8 +155,37 @@ export default function ProductEditForm({
     is_active: product.is_active || false,
     is_featured: product.is_featured || false,
     is_digital: product.is_digital || false
-  });
+  };
+}
 
+/**
+ * The product editor's tabs and the form spread across them.
+ *
+ * It is one form with one save, however many tabs its fields are on. Every panel stays mounted, so
+ * switching tabs loses nothing, and a save that fails opens the tab with the first problem and puts
+ * the cursor in the field: an error on a tab nobody is looking at is a button that does nothing.
+ *
+ * @param props - {@link ProductEditFormProps}
+ * @returns The tab list, its panels and the save bar.
+ */
+export default function ProductEditForm({
+  product,
+  categories,
+  suppliers = [],
+  onSave,
+  onDiscard,
+  loading = false,
+  errors = NO_ERRORS,
+  tab,
+  onTabChange,
+  variants,
+  variantsUnsaved = false,
+  analytics,
+  statuses = {}
+}: ProductEditFormProps) {
+  const [formData, setFormData] = useState(() => toFormData(product));
+  /* The rich text editor reads its content once, so discarding has to remount it. */
+  const [discards, setDiscards] = useState(0);
   const [hasChanges, setHasChanges] = useState(false);
   const hasOptions = product.has_options ?? false;
 
@@ -198,59 +211,7 @@ export default function ProductEditForm({
     }));
   }
 
-  /*
-   * Warn before the tab is closed or reloaded with unsaved work.
-   *
-   * The form already tracked `hasChanges` and rendered "You have unsaved changes. Don't forget to
-   * save your work!" — and then let the merchant navigate away without a word, losing the lot.
-   * Telling someone they have unsaved changes and then discarding them silently is worse than not
-   * mentioning it.
-   *
-   * `beforeunload` covers closing the tab, reloading, and following an external link. It does not
-   * cover the client-side sidebar links; Next's App Router has no supported navigation guard, so
-   * those are handled by the link interception below rather than left unhandled.
-   */
-  useEffect(() => {
-    if (!hasChanges) return;
-
-    const warn = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      /* Browsers ignore custom text now and show their own wording; assigning is what triggers the
-       * prompt at all. */
-      event.returnValue = '';
-    };
-
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [hasChanges]);
-
-  /*
-   * The in-app equivalent: intercept a click on any admin link while there is unsaved work.
-   *
-   * Capture phase, so it runs before the router's own handler and can stop the navigation.
-   */
-  useEffect(() => {
-    if (!hasChanges) return;
-
-    const intercept = (event: MouseEvent) => {
-      if (event.defaultPrevented) return;
-      const anchor = (event.target as HTMLElement | null)?.closest?.('a[href]');
-      if (!anchor) return;
-
-      const href = anchor.getAttribute('href') ?? '';
-      /* Only in-app navigations. An external link or a download already goes through
-       * `beforeunload`. */
-      if (!href.startsWith('/') || href === window.location.pathname) return;
-
-      if (!window.confirm('You have unsaved changes to this product. Leave without saving?')) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    };
-
-    document.addEventListener('click', intercept, true);
-    return () => document.removeEventListener('click', intercept, true);
-  }, [hasChanges]);
+  useUnsavedChangesWarning(hasChanges, 'You have unsaved changes to this product. Leave without saving?');
 
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
 
@@ -278,7 +239,7 @@ export default function ProductEditForm({
   );
 
   useEffect(() => {
-    /* On a phone the list scrolls sideways, and the open tab may be off the edge of it. */
+    /* In a narrow window the list scrolls sideways, and the open tab may be off the edge of it. */
     const list = listRef.current;
     const open = list?.querySelector<HTMLElement>('[aria-selected="true"]');
     if (list && open) {
@@ -297,7 +258,48 @@ export default function ProductEditForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [errors]);
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+
+  /* The variant editor pins its own bar above this one, so it needs to know how tall this is. */
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const publish = () =>
+      root.style.setProperty('--product-bar-height', `${(hasChanges && barRef.current?.offsetHeight) || 0}px`);
+    publish();
+    if (!hasChanges || !barRef.current || typeof ResizeObserver === 'undefined') return;
+    const sizes = new ResizeObserver(publish);
+    sizes.observe(barRef.current);
+    return () => sizes.disconnect();
+  }, [hasChanges, tab]);
+
+  const handleDiscard = () => {
+    if (!window.confirm('Discard your unsaved changes to this product?')) return;
+    setFormData(toFormData(product));
+    setValidationErrors({});
+    setHasChanges(false);
+    setDiscards((count) => count + 1);
+    onDiscard?.();
+  };
+
+  const errorCounts: Partial<Record<ProductTab, number>> = {};
+  for (const field of Object.keys(validationErrors)) {
+    const section = FIELD_TAB[field];
+    if (section) errorCounts[section] = (errorCounts[section] ?? 0) + 1;
+  }
+  /* Errors that no field can show. */
+  const loose = Object.entries(errors).filter(([field]) => !FIELD_TAB[field]);
+
   const openVariants = () => onTabChange('variants');
+  /** Props every section's panel takes, so a jump can find and focus it. */
+  const panel = (value: ProductTab) => ({
+    value,
+    pt: { base: 4, sm: 'md' },
+    className: styles.panel,
+    tabIndex: -1,
+    'data-section': value
+  });
 
   const handleFieldChange = useCallback((field: string, value: string | number | boolean | null | string[]) => {
     setFormData(prev => ({
@@ -353,10 +355,9 @@ export default function ProductEditForm({
       newErrors.override_price = 'Override price must be 0 or greater';
     }
 
-    // Validate sale price against base price or override price
-    const referencePrice = formData.override_price || formData.base_price;
-    if (!hasOptions && formData.sale_price && formData.sale_price >= referencePrice) {
-      newErrors.sale_price = 'Sale price must be less than the reference price (override or base price)';
+    // Against the price alone, as the database checks it. With an override the sale price is unused.
+    if (!hasOptions && formData.sale_price && formData.sale_price >= formData.base_price) {
+      newErrors.sale_price = 'The sale price must be below the price';
     }
 
     if (formData.meta_title && formData.meta_title.length > 60) {
@@ -436,7 +437,7 @@ export default function ProductEditForm({
   }));
 
   return (
-    <Tabs className={styles.root} value={tab} onChange={(value) => value && onTabChange(value as ProductTab)}>
+    <Tabs ref={rootRef} className={styles.root} value={tab} onChange={(value) => value && onTabChange(value as ProductTab)}>
       <Tabs.List
         ref={listRef}
         className={styles.list}
@@ -445,7 +446,7 @@ export default function ProductEditForm({
         data-more-end={more.end || undefined}
       >
         {TABS.map(({ value, label }) => {
-          const count = Object.keys(validationErrors).filter((field) => FIELD_TAB[field] === value).length;
+          const count = errorCounts[value] ?? 0;
           return (
             <Tabs.Tab key={value} value={value} className={styles.tab}>
               {label}
@@ -465,51 +466,73 @@ export default function ProductEditForm({
         })}
       </Tabs.List>
 
-      <Box mt="md" className={styles.errors}>
-        {/* Form Errors */}
-        {Object.keys(errors).length > 0 && (
-          <Alert icon={<IconAlertTriangle size={16} />} color="red" variant="light">
+      <SectionPicker
+        tab={tab}
+        onTabChange={onTabChange}
+        statuses={statuses}
+        errorCounts={errorCounts}
+        variantsUnsaved={variantsUnsaved}
+      />
+      <div id={SECTION_START_ID} className={styles.sectionStart} />
+
+      <Box className={styles.errors}>
+        {loose.length > 0 && (
+          <Alert icon={<IconAlertTriangle size={16} />} color="red" variant="light" mt="md">
             <Stack gap="xs">
-              {Object.entries(errors).map(([field, error]) => (
-                <Text key={field} size="sm">• {error}</Text>
+              {loose.map(([field, error]) => (
+                <Text key={field} size="sm">{error}</Text>
               ))}
             </Stack>
           </Alert>
         )}
       </Box>
 
-        <Tabs.Panel value="details" pt="md">
+        <Tabs.Panel {...panel('details')}>
           <Stack gap="md">
             {hasOptions && <VariantNote what="SKU and barcode" onOpen={openVariants} />}
             {/* Basic Information */}
-            <Card withBorder p="md">
+            <Card withBorder padding="md" className={styles.card}>
               <Stack gap="md">
-                <Text size="md" fw={600}>Basic Information</Text>
+                <Text size="md" fw={600} className={styles.wideOnly}>Basic Information</Text>
             
-                <SimpleGrid cols={{ base: 1, sm: hasOptions ? 1 : 2 }}>
-                  <TextInput
-                    label="Product Name"
-                    placeholder="Enter product name"
-                    value={formData.name || product.name || ''}
-                    onChange={(e) => handleFieldChange('name', e.target.value)}
-                    id={fieldId('name')}
-                    error={validationErrors.name}
-                    description={product.name && !formData.name ? `Using integration value: ${product.name}` : undefined}
-                  />
-                  {!hasOptions && (
-                    <TextInput
-                      label="SKU"
-                      placeholder="Enter SKU"
-                      value={formData.sku}
-                      onChange={(e) => handleFieldChange('sku', e.target.value)}
-                      id={fieldId('sku')}
-                      error={validationErrors.sku}
-                      required
-                    />
-                  )}
-                </SimpleGrid>
+                <TextInput
+                  label="Product Name"
+                  placeholder="Enter product name"
+                  value={formData.name || product.name || ''}
+                  onChange={(e) => handleFieldChange('name', e.target.value)}
+                  id={fieldId('name')}
+                  error={validationErrors.name}
+                  description={product.name && !formData.name ? `Using integration value: ${product.name}` : undefined}
+                />
 
-                <Group>
+                <SettingSwitch
+                  label="Visible in store"
+                  help="Shoppers can find and buy it"
+                  checked={formData.is_active}
+                  onChange={(checked) => handleFieldChange('is_active', checked)}
+                  color="green"
+                  thumbIcon={
+                    formData.is_active ? (
+                      <IconEye size={12} color="var(--success-text)" />
+                    ) : (
+                      <IconEyeOff size={12} color="var(--text-secondary)" />
+                    )
+                  }
+                />
+
+                {!hasOptions && (
+                  <TextInput
+                    label="SKU"
+                    placeholder="Enter SKU"
+                    value={formData.sku}
+                    onChange={(e) => handleFieldChange('sku', e.target.value)}
+                    id={fieldId('sku')}
+                    error={validationErrors.sku}
+                    required
+                  />
+                )}
+
+                <div className={styles.slugRow}>
                   <TextInput
                     label="URL Slug"
                     placeholder="product-url-slug"
@@ -518,17 +541,17 @@ export default function ProductEditForm({
                     id={fieldId('slug')}
                     error={validationErrors.slug}
                     required
-                    style={{ flex: 1 }}
+                    className={styles.slugField}
                   />
                   <Button
                     variant="light"
                     onClick={generateSlug}
                     disabled={!formData.name}
-                    mt={24}
+                    className={styles.slugButton}
                   >
                     Generate
                   </Button>
-                </Group>
+                </div>
 
                 <Textarea
                   label="Short Description"
@@ -539,6 +562,8 @@ export default function ProductEditForm({
                 />
 
                 <RichTextEditor
+                  key={discards}
+                  compactOnPhones
                   label="Long Description"
                   description={product.long_description ? 
                     `Custom product description. Integration: ${product.long_description?.substring(0, 100)}${product.long_description?.length > 100 ? '...' : ''}` : 
@@ -556,7 +581,7 @@ export default function ProductEditForm({
             </Card>
 
             {/* Categories and Tags */}
-            <Card withBorder p="md">
+            <Card withBorder padding="md" className={styles.card}>
               <Stack gap="md">
                 <Group gap="xs">
                   <IconTag size={20} />
@@ -583,71 +608,35 @@ export default function ProductEditForm({
             </Card>
 
             {/* Product Settings */}
-            <Card withBorder p="md">
+            <Card withBorder padding="md" className={styles.card}>
               <Stack gap="md">
                 <Text size="md" fw={600}>Product Settings</Text>
             
-                <Stack gap="sm">
-                  <Group justify="space-between">
-                    <Box>
-                      <Text size="sm" fw={500}>Product Visibility</Text>
-                      <Text size="xs" c="dimmed">
-                        Make product visible in store
-                      </Text>
-                    </Box>
-                    <Switch
-                      checked={formData.is_active}
-                      onChange={(e) => handleFieldChange('is_active', e.currentTarget.checked)}
-                      color="green"
-                      thumbIcon={
-                        formData.is_active ? (
-                          <IconEye size={12} color="var(--success-text)" />
-                        ) : (
-                          <IconEyeOff size={12} color="var(--text-secondary)" />
-                        )
-                      }
-                    />
-                  </Group>
-
-                  <Group justify="space-between">
-                    <Box>
-                      <Text size="sm" fw={500}>Featured Product</Text>
-                      <Text size="xs" c="dimmed">
-                        Show in featured products section
-                      </Text>
-                    </Box>
-                    <Switch
-                      checked={formData.is_featured}
-                      onChange={(e) => handleFieldChange('is_featured', e.currentTarget.checked)}
-                      color="yellow"
-                    />
-                  </Group>
-
-                  <Group justify="space-between">
-                    <Box>
-                      <Text size="sm" fw={500}>Digital Product</Text>
-                      <Text size="xs" c="dimmed">
-                        No physical shipping required
-                      </Text>
-                    </Box>
-                    <Switch
-                      checked={formData.is_digital}
-                      onChange={(e) => handleFieldChange('is_digital', e.currentTarget.checked)}
-                      color="ink"
-                    />
-                  </Group>
-                </Stack>
+                <SettingSwitch
+                  label="Featured Product"
+                  help="Show in featured products section"
+                  checked={formData.is_featured}
+                  onChange={(checked) => handleFieldChange('is_featured', checked)}
+                  color="yellow"
+                />
+                <SettingSwitch
+                  label="Digital Product"
+                  help="No physical shipping required"
+                  checked={formData.is_digital}
+                  onChange={(checked) => handleFieldChange('is_digital', checked)}
+                  color="ink"
+                />
               </Stack>
             </Card>
           </Stack>
         </Tabs.Panel>
 
-        <Tabs.Panel value="images" pt="md">
+        <Tabs.Panel {...panel('images')}>
           <Stack gap="md">
             {/* Images */}
-            <Card withBorder p="md">
+            <Card withBorder padding="md" className={styles.card}>
               <Stack gap="md">
-                <Text size="md" fw={600}>Product Images</Text>
+                <Text size="md" fw={600} className={styles.wideOnly}>Product Images</Text>
             
                 <ImageGalleryManager
                   images={imageItems}
@@ -662,15 +651,15 @@ export default function ProductEditForm({
           </Stack>
         </Tabs.Panel>
 
-        <Tabs.Panel value="pricing" pt="md">
+        <Tabs.Panel {...panel('pricing')}>
           <Stack gap="md">
             {/* Pricing */}
             {hasOptions ? (
               <VariantNote what="Price and cost" onOpen={openVariants} />
             ) : (
-              <Card withBorder p="md">
+              <Card withBorder padding="md" className={styles.card}>
                 <Stack gap="md">
-                  <Text size="md" fw={600}>Pricing</Text>
+                  <Text size="md" fw={600} className={styles.wideOnly}>Pricing</Text>
             
                   <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }}>
                     <NumberInput
@@ -680,7 +669,7 @@ export default function ProductEditForm({
                       onChange={(value) => handleFieldChange('base_price', value)}
                       id={fieldId('base_price')}
                       error={validationErrors.base_price}
-                      description="Editing this claims it from ShipStation — the sync will not overwrite it"
+                      description="Your edit wins over ShipStation."
                       min={0}
                       step={0.01}
                       decimalScale={2}
@@ -688,12 +677,12 @@ export default function ProductEditForm({
                     />
                     <NumberInput
                       label="Override Price"
-                      placeholder="Leave empty to use base price"
+                      placeholder="0.00 (optional)"
                       value={formData.override_price || undefined}
                       onChange={(value) => handleFieldChange('override_price', value)}
                       id={fieldId('override_price')}
                       error={validationErrors.override_price}
-                      description="Set custom price that overrides integration price"
+                      description="If set, shoppers pay this."
                       min={0}
                       step={0.01}
                       decimalScale={2}
@@ -706,7 +695,7 @@ export default function ProductEditForm({
                       onChange={(value) => handleFieldChange('sale_price', value)}
                       id={fieldId('sale_price')}
                       error={validationErrors.sale_price}
-                      description="Temporary promotional price"
+                      description="Charged instead of Price."
                       min={0}
                       step={0.01}
                       decimalScale={2}
@@ -714,6 +703,7 @@ export default function ProductEditForm({
                     />
                     <NumberInput
                       label="Cost Price"
+                      description="What you pay. Used for margin."
                       placeholder="0.00 (optional)"
                       value={formData.cost_price || undefined}
                       onChange={(value) => handleFieldChange('cost_price', value)}
@@ -724,20 +714,18 @@ export default function ProductEditForm({
                     />
                   </SimpleGrid>
 
-                  {/* Display Price Indicator */}
                   <Alert icon={<IconInfoCircle size={16} />} color="ink" variant="light">
-                    <Text size="sm" fw={500}>Customer Display Price: ${Number(formData.override_price || formData.sale_price || formData.base_price || 0).toFixed(2)}</Text>
-                    <Text size="xs" c="dimmed">
-                      Priority: Override Price → Sale Price → Base Price
-                      {formData.override_price && " (Using Override Price)"}
-                      {!formData.override_price && formData.sale_price && " (Using Sale Price)"}
-                      {!formData.override_price && !formData.sale_price && " (Using Base Price)"}
+                    <Text size="sm" fw={500}>
+                      Shoppers pay ${Number(formData.override_price || formData.sale_price || formData.base_price || 0).toFixed(2)}
                     </Text>
+                    {Boolean(formData.override_price && formData.sale_price) && (
+                      <Text size="sm">The override price wins. The sale price is not used.</Text>
+                    )}
                   </Alert>
 
-                  {formData.sale_price && formData.sale_price < (formData.override_price || formData.base_price) && (
+                  {!formData.override_price && formData.sale_price && formData.sale_price < formData.base_price && (
                     <Alert icon={<IconInfoCircle size={16} />} color="green" variant="light">
-                      Sale discount: {Math.round((((formData.override_price || formData.base_price) - formData.sale_price) / (formData.override_price || formData.base_price)) * 100)}%
+                      Sale discount: {Math.round(((formData.base_price - formData.sale_price) / formData.base_price) * 100)}%
                     </Alert>
                   )}
                 </Stack>
@@ -746,28 +734,31 @@ export default function ProductEditForm({
           </Stack>
         </Tabs.Panel>
 
-        <Tabs.Panel value="stock" pt="md">
+        <Tabs.Panel {...panel('stock')}>
           <Stack gap="md">
             {hasOptions && (
               <VariantNote what="Weight, stock and backorders" onOpen={openVariants} />
             )}
-            <Card withBorder p="md">
+            <Card withBorder padding="md" className={styles.card}>
               <Stack gap="md">
                 <Text size="md" fw={600}>Inventory</Text>
 
+                <StockSummary
+                  available={product.available ?? 0}
+                  committed={product.committed ?? 0}
+                  onHand={product.on_hand ?? 0}
+                  tracked={product.track_inventory ?? true}
+                  sku={product.sku}
+                  onOpenVariants={hasOptions ? openVariants : undefined}
+                />
+
                 {!hasOptions && (
-                  <Group justify="space-between">
-                    <Box>
-                      <Text size="sm" fw={500}>Track inventory</Text>
-                      <Text size="xs" c="dimmed">
-                        Count stock for this product and stop it selling when there is none
-                      </Text>
-                    </Box>
-                    <Switch
-                      checked={formData.track_inventory}
-                      onChange={(e) => handleFieldChange('track_inventory', e.currentTarget.checked)}
-                    />
-                  </Group>
+                  <SettingSwitch
+                    label="Track inventory"
+                    help="Count stock for this product and stop it selling when there is none"
+                    checked={formData.track_inventory}
+                    onChange={(checked) => handleFieldChange('track_inventory', checked)}
+                  />
                 )}
 
                 {(hasOptions || formData.track_inventory) && (
@@ -797,33 +788,12 @@ export default function ProductEditForm({
                     </SimpleGrid>
 
                     {!hasOptions && (
-                      <>
-                        <Group justify="space-between">
-                          <Box>
-                            <Text size="sm" fw={500}>Allow backorders</Text>
-                            <Text size="xs" c="dimmed">
-                              Let customers buy this when it is out of stock
-                            </Text>
-                          </Box>
-                          <Switch
-                            checked={formData.allow_backorder}
-                            onChange={(e) => handleFieldChange('allow_backorder', e.currentTarget.checked)}
-                          />
-                        </Group>
-
-                        {/* Stock itself is not editable here. It moves through the inventory page, where a
-                            reason is recorded — a quantity typed into a product form cannot say what
-                            happened to the units. */}
-                        <Alert icon={<IconInfoCircle size={16} />} variant="light">
-                          <Text size="sm">
-                            Stock levels are changed on the{' '}
-                            <Anchor component={Link} href="/admin/inventory" size="sm">
-                              inventory page
-                            </Anchor>
-                            , where each movement records why it happened.
-                          </Text>
-                        </Alert>
-                      </>
+                      <SettingSwitch
+                        label="Allow backorders"
+                        help="Let customers buy this when it is out of stock"
+                        checked={formData.allow_backorder}
+                        onChange={(checked) => handleFieldChange('allow_backorder', checked)}
+                      />
                     )}
                   </>
                 )}
@@ -841,7 +811,7 @@ export default function ProductEditForm({
               *
               * They are here because this is the form that saves.
               */}
-            <Card withBorder p="md">
+            <Card withBorder padding="md" className={styles.card}>
               <Stack gap="md">
                 <Text size="md" fw={600}>Shipping</Text>
 
@@ -888,24 +858,24 @@ export default function ProductEditForm({
                 </SimpleGrid>
 
                 <Text size="xs" c="dimmed">
-                  Dimensions are in {formData.dimension_unit || 'in'} and are what carriers quote
-                  shipping rates against. A product with none is quoted on a guess.
+                  Dimensions are in {formData.dimension_unit === 'cm' ? 'centimetres' : 'inches'} and are what
+                  carriers quote shipping rates against. A product with none is quoted on a guess.
                 </Text>
               </Stack>
             </Card>
           </Stack>
         </Tabs.Panel>
 
-        <Tabs.Panel value="variants" pt="md">
+        <Tabs.Panel {...panel('variants')}>
           {variants}
         </Tabs.Panel>
 
-        <Tabs.Panel value="sourcing" pt="md">
+        <Tabs.Panel {...panel('sourcing')}>
           <Stack gap="md">
-            <Card withBorder p="md">
+            <Card withBorder padding="md" className={styles.card}>
               <Stack gap="md">
                 <Box>
-                  <Text size="md" fw={600}>Sourcing</Text>
+                  <Text size="md" fw={600} className={styles.wideOnly}>Sourcing</Text>
                   <Text size="xs" c="dimmed">
                     Where you order or make this product. Only you see this; shoppers never do.
                   </Text>
@@ -917,7 +887,7 @@ export default function ProductEditForm({
                   placeholder="https://printify.com/app/products/..."
                   description={
                     hasOptions
-                      ? 'The supplier page for this product. A variant can have its own link on the Variants tab.'
+                      ? 'The supplier page for this product. A variant can have its own link under Variants.'
                       : 'The supplier page for this product. Purchase more, at the top of this page, opens it.'
                   }
                   value={formData.sourcing_url}
@@ -952,12 +922,12 @@ export default function ProductEditForm({
           </Stack>
         </Tabs.Panel>
 
-        <Tabs.Panel value="seo" pt="md">
+        <Tabs.Panel {...panel('seo')}>
           <Stack gap="md">
             {/* SEO Settings */}
-            <Card withBorder p="md">
+            <Card withBorder padding="md" className={styles.card}>
               <Stack gap="md">
-                <Group gap="xs">
+                <Group gap="xs" className={styles.wideOnly}>
                   <IconSeo size={20} />
                   <Text size="md" fw={600}>SEO Settings</Text>
                 </Group>
@@ -987,35 +957,21 @@ export default function ProductEditForm({
           </Stack>
         </Tabs.Panel>
 
-        <Tabs.Panel value="analytics" pt="md">
+        <Tabs.Panel {...panel('analytics')}>
           {analytics}
         </Tabs.Panel>
 
       {/* Variants save on their own and analytics saves nothing, so there the bar shows only when
           product changes are waiting on another tab. */}
       {((tab !== 'variants' && tab !== 'analytics') || hasChanges) && (
-        <Group justify="space-between" className={styles.bar} data-unsaved={hasChanges || undefined}>
-          <Text size="sm" role="status" c={hasChanges ? undefined : 'dimmed'}>
-            {hasChanges
-              ? tab === 'variants'
-                ? 'Unsaved product changes. Variants save separately, above.'
-                : 'You have unsaved changes.'
-              : 'All changes saved'}
-          </Text>
-          <Group gap="sm">
-            <Button variant="light" onClick={onCancel} disabled={loading}>
-              Cancel
-            </Button>
-            <Button
-              leftSection={<IconDeviceFloppy size={16} />}
-              onClick={handleSave}
-              loading={loading}
-              disabled={!hasChanges}
-            >
-              Save Changes
-            </Button>
-          </Group>
-        </Group>
+        <SaveBar
+          ref={barRef}
+          hasChanges={hasChanges}
+          saving={loading}
+          onVariants={tab === 'variants'}
+          onSave={handleSave}
+          onDiscard={handleDiscard}
+        />
       )}
     </Tabs>
   );

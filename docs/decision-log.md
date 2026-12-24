@@ -4690,6 +4690,34 @@ every tab with a problem shows how many.
 **A row of tabs that runs off the screen says so.** A shadow marks each edge with more past it, because at some
 widths the cut falls between two labels and looks like the end.
 
+## The product editor on a phone (2026-12-24)
+
+- [x] One block of name, status, price and stock, with Purchase more, Preview and Delete in a menu
+- [x] A section menu in place of the tab row, saying what each section holds or lacks
+- [x] "N things to fix": each opens the section that fixes it, at every width, and goes once it is saved
+- [x] Variants as a list; one opens full screen with its name in view. On a computer the name column stays put
+- [x] Edits are not lost silently by the back arrow, the breadcrumb or Discard (was Cancel, which left the page)
+- [ ] Try it on a real iPhone: input zoom, the keyboard over the variant sheet, and the pinned save bars
+- [ ] The browser's own Back, or a swipe back, still leaves without asking; the App Router has no hook for it
+- [ ] In bulk edit on a phone the controls are above the list, so a long selection means scrolling back up
+- [ ] `src/lib/platform` tests total the whole database, so they fail now and then beside tests that write to it
+
+**Why**: at 390px the first field was 640 to 860px down and most tabs were off the screen. In the variant table
+the name had scrolled away by the time the price was in view, so nothing said which variant was being priced.
+
+### Decisions
+
+**Phone means under 48em, the width where the admin's sidebar folds away.** Styles choose the layout, except in
+the variant editor: it draws the list or the table, never both, or every field would exist twice.
+
+**The section menu replaces sideways tabs.** Eight names do not fit, and a row that scrolls hides most of them.
+
+**A sale price is checked against the price alone**, as the database does. It was also refused for being above an
+override price, which means the sale price is not used.
+
+**The phone's 16px text boxes need `!important`.** The theme sets input sizes inline, and iPhones zoom in on
+anything smaller.
+
 ## Admin margins use the price a shopper pays (2026-12-24)
 
 - [x] The product page, the Products list (margin, price sort, price filter, "Priced below cost", retail value)

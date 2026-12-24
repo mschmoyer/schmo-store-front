@@ -29,6 +29,54 @@ export const FIELD_TAB: Record<string, ProductTab> = {
 };
 
 /**
+ * The section that fixes a listing problem.
+ *
+ * @param issue - A key the product route reports in `needs_attention`.
+ * @param hasOptions - Price and stock are per variant on a product with options.
+ * @returns The section to open.
+ */
+export function attentionTab(issue: string, hasOptions: boolean): ProductTab {
+  switch (issue) {
+    case 'no_price':
+    case 'no_cost':
+    case 'negative_margin':
+      return hasOptions ? 'variants' : 'pricing';
+    case 'out_of_stock':
+      return hasOptions ? 'variants' : 'stock';
+    case 'no_image':
+      return 'images';
+    case 'no_seo':
+      return 'seo';
+    default:
+      return 'details';
+  }
+}
+
+/** Marks where the open section starts, so that a jump can put it just under the sticky picker. */
+export const SECTION_START_ID = 'product-section-start';
+
+/**
+ * Bring the start of the open section into view.
+ *
+ * @param tab - The section, already open.
+ * @param when - `past` scrolls only if the page is below the section's start, as after the picker.
+ * `away` also scrolls when the start is too low to show anything of the section, and puts focus on
+ * the section.
+ */
+export function revealSection(tab: ProductTab, when: 'past' | 'away'): void {
+  const start = document.getElementById(SECTION_START_ID);
+  if (!start) return;
+  const top = start.getBoundingClientRect().top;
+  const limit = parseFloat(getComputedStyle(start).scrollMarginTop) || 0;
+  if (top < limit || (when === 'away' && top > window.innerHeight / 2)) {
+    start.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+  }
+  if (when === 'away') {
+    document.querySelector<HTMLElement>(`[data-section="${tab}"]`)?.focus({ preventScroll: true });
+  }
+}
+
+/**
  * The DOM id of a field, for putting the cursor in it.
  *
  * @param field - A key of {@link FIELD_TAB}.

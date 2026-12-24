@@ -1,0 +1,113 @@
+.bar {
+  display: none;
+}
+
+.trigger,
+.section {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.trigger:focus-visible,
+.section:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -3px;
+}
+
+.trigger {
+  gap: var(--space-2);
+  height: 100%;
+  padding: 0 var(--space-4);
+}
+
+.current {
+  flex: 1;
+  font-weight: 600;
+}
+
+.count {
+  min-width: 20px;
+  padding: 0 var(--space-1-5);
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  line-height: 20px;
+  text-align: center;
+  color: var(--danger-text);
+  background: var(--danger-subtle);
+}
+
+.sheet {
+  height: auto;
+  max-height: 92dvh;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.title {
+  font-weight: 700;
+}
+
+.body {
+  padding: 0 0 env(safe-area-inset-bottom);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.section {
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 52px;
+  padding: 0 var(--space-4);
+  border-top: 1px solid var(--border);
+  font-weight: 600;
+}
+
+.section[aria-current] {
+  background: var(--surface-2);
+}
+
+.section > span:first-child {
+  flex: none;
+}
+
+.status {
+  min-width: 0;
+  text-align: right;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.status[data-tone='warn'] {
+  font-weight: 600;
+  color: var(--warning-text);
+}
+
+.status[data-tone='error'] {
+  font-weight: 600;
+  color: var(--danger-text);
+}
+
+@media (max-width: 47.99em) {
+  /* Under the fixed app header, and above the fields that scroll past it. */
+  .bar {
+    display: block;
+    position: sticky;
+    top: var(--app-shell-header-height, 60px);
+    z-index: 20;
+    height: 52px;
+    margin-inline: calc(-1 * var(--space-4));
+    border-block: 1px solid var(--border);
+    background: var(--surface);
+  }
+}

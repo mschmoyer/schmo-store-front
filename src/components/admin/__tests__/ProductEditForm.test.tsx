@@ -3,7 +3,7 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MantineProvider } from '@mantine/core';
 
@@ -53,7 +53,6 @@ async function saveRenamed(hasOptions: boolean): Promise<Record<string, unknown>
       onSave={async (body) => {
         sent.push(body as Record<string, unknown>);
       }}
-      onCancel={() => undefined}
     />
   );
   await user.type(screen.getByLabelText('Product Name'), '!');
@@ -72,7 +71,7 @@ it('hides the per-variant fields, says why, and leaves them out of the save', as
   expect(screen.getByText(/SKU and barcode are set per variant/)).toBeVisible();
   await openTab('Pricing');
   expect(screen.getByText(/Price and cost are set per variant/)).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: 'Variants tab' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Variants' }));
   expect(screen.getByRole('tab', { name: 'Variants' })).toHaveAttribute('aria-selected', 'true');
   for (const label of ['SKU', 'Price', 'Cost Price', 'Weight']) {
     expect(screen.queryByRole('textbox', { name: new RegExp(`^${label}`) })).not.toBeInTheDocument();
@@ -99,7 +98,7 @@ describe('sourcing', () => {
     const onSave = jest.fn(async (body: unknown) => void body);
     render(
       <Editor product={{ ...product, ...over } as Product} categories={[]} suppliers={suppliers}
-        onSave={onSave} onCancel={() => undefined} />
+        onSave={onSave} />
     );
     return onSave;
   }
@@ -110,7 +109,8 @@ describe('sourcing', () => {
     await openTab('Sourcing');
     await user.click(screen.getByRole('textbox', { name: 'Supplier' }));
     await user.click(await screen.findByRole('option', { name: 'Printify' }));
-    await user.type(screen.getByLabelText('Sourcing link'), 'https://printify.com/app/1');
+    await user.click(screen.getByLabelText('Sourcing link'));
+    await user.paste('https://printify.com/app/1');
     await user.click(screen.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ supplier_id: 's1', sourcing_url: 'https://printify.com/app/1' })
@@ -121,7 +121,8 @@ describe('sourcing', () => {
     const user = userEvent.setup();
     const onSave = show();
     await openTab('Sourcing');
-    await user.type(screen.getByLabelText('Sourcing link'), 'javascript:alert(1)');
+    await user.click(screen.getByLabelText('Sourcing link'));
+    await user.paste('javascript:alert(1)');
     await user.click(screen.getByRole('button', { name: 'Save Changes' }));
     expect(await screen.findByText('The link has to start with https://')).toBeInTheDocument();
     expect(onSave).not.toHaveBeenCalled();
@@ -139,7 +140,7 @@ describe('sourcing', () => {
 describe('tabs', () => {
   const show = (over: Partial<ProductEditFormProps> = {}) => {
     const onSave = jest.fn(async (body: unknown) => void body);
-    const props = { product, categories: [], onSave, onCancel: () => undefined, ...over };
+    const props = { product, categories: [], onSave, ...over };
     const view = render(<Editor {...props} />);
     return { onSave, again: (next: Partial<ProductEditFormProps>) => view.rerender(<Editor {...props} {...next} />) };
   };
@@ -161,7 +162,8 @@ describe('tabs', () => {
   it('opens the tab with the first problem, and marks every tab that has one', async () => {
     const { onSave } = show();
     await openTab('SEO');
-    await userEvent.type(screen.getByLabelText('Meta Title'), 'x'.repeat(61));
+    await userEvent.click(screen.getByLabelText('Meta Title'));
+    await userEvent.paste('x'.repeat(61));
     await openTab('Sourcing');
     await userEvent.type(screen.getByLabelText('Sourcing link'), 'http://a.com');
     await openTab('Images');
@@ -203,5 +205,93 @@ describe('tabs', () => {
     expect(screen.getByLabelText('Variant')).toHaveValue('XL');
     expect(screen.getByRole('button', { name: 'Save Changes' })).toBeEnabled();
     expect(screen.getByRole('status')).toHaveTextContent('Variants save separately');
+  });
+});
+
+describe('phone layout and saving', () => {
+  const show = (over: Partial<Product> = {}, props: Partial<ProductEditFormProps> = {}) =>
+    render(<Editor product={{ ...product, ...over } as Product} categories={[]} onSave={async () => undefined} {...props} />);
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('discards back to the stored product, after asking', async () => {
+    const onDiscard = jest.fn();
+    const ask = jest.spyOn(window, 'confirm').mockReturnValue(false);
+    show({}, { onDiscard });
+    const discard = screen.getByRole('button', { name: 'Discard' });
+    expect(discard).toBeDisabled();
+    await userEvent.type(screen.getByLabelText('Product Name'), '!');
+    await userEvent.click(discard);
+    expect(screen.getByLabelText('Product Name')).toHaveValue('Tee!');
+    ask.mockReturnValue(true);
+    await userEvent.click(discard);
+    expect(screen.getByLabelText('Product Name')).toHaveValue('Tee');
+    expect(onDiscard).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Save Changes' })).toBeDisabled();
+  });
+
+  it('boxes only the errors that have no field', () => {
+    const view = show();
+    view.rerender(
+      <Editor product={product} categories={[]} onSave={async () => undefined}
+        errors={{ sku: 'SKU taken', general: 'Someone else saved' }} />
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Someone else saved');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('SKU taken');
+    expect(screen.getByText('SKU taken')).toBeInTheDocument();
+  });
+
+  it('names every switch', async () => {
+    show();
+    expect(screen.getByRole('switch', { name: 'Visible in store' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'Featured Product' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Digital Product' })).toBeInTheDocument();
+    await openTab('Stock & shipping');
+    expect(screen.getByRole('switch', { name: 'Track inventory' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Allow backorders' })).toBeInTheDocument();
+  });
+
+  it('checks a sale price against the price, not against an override that replaces it', async () => {
+    const onSave = jest.fn(async (body: unknown) => void body);
+    const priced = { ...product, base_price: 100, sale_price: 80, override_price: 60 } as Product;
+    const { unmount } = render(<Editor product={priced} categories={[]} onSave={onSave} />);
+    await userEvent.type(screen.getByLabelText('Product Name'), '!');
+    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    unmount();
+
+    render(<Editor product={{ ...priced, sale_price: 100 }} categories={[]} onSave={onSave} />);
+    await userEvent.type(screen.getByLabelText('Product Name'), '!');
+    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByText('The sale price must be below the price')).toBeInTheDocument();
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
+  it('claims a sale discount only when the sale price is what is charged', async () => {
+    show({ sale_price: 15, override_price: 18 } as Partial<Product>);
+    await openTab('Pricing');
+    expect(screen.getByText(/The override price wins/)).toBeInTheDocument();
+    expect(screen.queryByText(/Sale discount/)).not.toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText('Override Price'));
+    expect(screen.getByText(/Sale discount/)).toHaveTextContent('25%');
+  });
+
+  it('shows where stock stands and where to change it', async () => {
+    show({ available: 117, committed: 3, on_hand: 120 } as unknown as Partial<Product>);
+    await openTab('Stock & shipping');
+    expect(screen.getByText('117 available · 3 committed · 120 on hand')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Change stock' })).toHaveAttribute('href', '/admin/inventory?search=TEE');
+  });
+
+  it('lists every section in the picker with what it has to say', async () => {
+    show({}, { statuses: { images: { text: 'No image', warn: true } }, variantsUnsaved: true });
+    await userEvent.click(screen.getByRole('button', { name: /^Section:/ }));
+    const sheet = await screen.findByRole('dialog', { name: 'Go to' });
+    expect(within(sheet).getByRole('button', { name: /^Images\s*No image$/ })).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: /^Variants\s*Unsaved$/ })).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: /^Details/ })).toHaveAttribute('aria-current', 'true');
+    await userEvent.click(within(sheet).getByRole('button', { name: /^SEO/ }));
+    expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName('SEO');
   });
 });
