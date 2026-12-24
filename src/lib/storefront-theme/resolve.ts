@@ -33,6 +33,7 @@ import {
   oklchToHex,
   pickOnColor,
   rgba,
+  worstContrast,
 } from './color';
 import {
   BASE_SPACE_RAMP,
@@ -44,6 +45,7 @@ import {
   SCALE_MULTIPLIER,
 } from './defaults';
 import { fontStack } from './fonts';
+import { ensureOverImage, pageBackground } from './page-background';
 import { getPreset } from './presets';
 import { sanitizeCustomCss, type SanitizeResult } from './sanitize';
 import type { ResolvedTheme, StorefrontTheme, StorefrontThemeInput } from './types';
@@ -151,6 +153,10 @@ export function resolveTheme(input?: StorefrontThemeInput | null): ResolvedTheme
 
 export interface DerivedColors {
   brand: string;
+  /** The brand colour where it is text: links, eyebrows. Lifted until it reads. */
+  brandInk: string;
+  /** Taglines, at 24px and up, where 3:1 is enough and the colour can stay itself. */
+  noteInkLarge: string;
   brandHover: string;
   brandActive: string;
   onBrand: string;
@@ -171,6 +177,39 @@ export interface DerivedColors {
 }
 
 /**
+ * The darkest and lightest inks a theme can offer, pulled from its own palette so the result still
+ * feels like the shop rather than a black-or-white flip.
+ *
+ * @param theme - A merged theme
+ * @returns A near-black and a near-white in the palette's hues
+ */
+export function paletteInks(theme: StorefrontTheme): { dark: string; light: string } {
+  const text = hexToOklch(theme.brand.text);
+  const raised = hexToOklch(theme.brand.surfaceRaised);
+  return {
+    dark: oklchToHex({ l: Math.min(text.l, 0.2), c: Math.min(text.c, 0.045), h: text.h }),
+    light: oklchToHex({ l: Math.max(raised.l, 0.975), c: Math.min(raised.c, 0.015), h: raised.h }),
+  };
+}
+
+/**
+ * Whether cards need inks separate from the page's.
+ *
+ * One ink used to serve both, which made a light card on a dark page impossible: no colour reads on
+ * cream and on navy. Shops whose one ink does work keep it, so nothing about them changes.
+ *
+ * @param theme - A merged theme
+ * @returns True when the merchant asked for a card ink, or no single ink reads on page and card
+ */
+export function cardHasOwnInk(theme: StorefrontTheme): boolean {
+  const card = theme.surfaces?.card;
+  if (card?.text || card?.accent || card?.note) return true;
+  const { text, surface, surfaceRaised } = theme.brand;
+  const grounds = [surface, surfaceRaised];
+  return worstContrast(ensureContrast(text, grounds, CONTRAST_TEXT), grounds) < CONTRAST_TEXT;
+}
+
+/**
  * Compute every color the renderer needs from the merchant's raw inputs.
  *
  * This is where the auto-contrast contract is enforced:
@@ -185,8 +224,10 @@ export interface DerivedColors {
  *    and a disabled control on a sunken ground still reads.
  *  - `borderStrong` is lifted to 3:1 against the surface, the WCAG floor for
  *    non-text UI.
- *  - `success` / `warning` / `danger` are lifted to 3:1 so status colors never
- *    vanish into the page.
+ *  - `success` / `warning` / `danger`, and the brand color where it is text, are
+ *    lifted to 4.5:1 because shoppers read words in them.
+ *  - With a page background image, everything drawn straight onto the page also
+ *    clears those floors against the lightest and darkest pixel it can produce.
  *  - Shadows are tinted with a near-black that inherits the surface's hue, so a
  *    warm theme stays warm all the way down into its elevation.
  *
@@ -197,23 +238,14 @@ export function deriveTokens(theme: StorefrontTheme): DerivedColors {
   const isDarkScheme = theme.brand.scheme === 'dark';
 
   const surface = theme.brand.surface;
-  const surfaceRaised = theme.brand.surfaceRaised;
   const brand = theme.brand.color;
+  // With its own ink, the card colour lives on `[data-surface='card']` alone. Out here "raised"
+  // becomes a step off the page, so a menu or an input nobody marked as a card still reads.
+  const surfaceRaised = cardHasOwnInk(theme)
+    ? mix(surface, theme.brand.text, 0.06)
+    : theme.brand.surfaceRaised;
 
-  // Ink candidates are pulled from the merchant's own palette so the result
-  // still feels like their store, not a generic black-or-white flip.
-  const textOklch = hexToOklch(theme.brand.text);
-  const darkInk = oklchToHex({
-    l: Math.min(textOklch.l, 0.2),
-    c: Math.min(textOklch.c, 0.045),
-    h: textOklch.h,
-  });
-  const raisedOklch = hexToOklch(surfaceRaised);
-  const lightInk = oklchToHex({
-    l: Math.max(raisedOklch.l, 0.975),
-    c: Math.min(raisedOklch.c, 0.015),
-    h: raisedOklch.h,
-  });
+  const { dark: darkInk, light: lightInk } = paletteInks(theme);
 
   // Order matters. The ink is chosen against the *resting* brand color, which
   // is the state WCAG actually judges and the one sRGB can always satisfy. The
@@ -234,6 +266,9 @@ export function deriveTokens(theme: StorefrontTheme): DerivedColors {
     ? adjustLightness(surface, -0.025)
     : mix(surface, darkInk, 0.045);
 
+  // Null for a shop without one, whose colours must come out as they always have.
+  const image = pageBackground(theme);
+
   // The sunken fill is in this list because real UI puts text on it: inset
   // panels, wells, and the disabled button treatment. On a light theme it is
   // *darker* than the page, so muted ink that clears 4.5:1 against the surface
@@ -241,13 +276,17 @@ export function deriveTokens(theme: StorefrontTheme): DerivedColors {
   // illegible.
   const inkGrounds = [surface, surfaceRaised, surfaceSunken];
 
-  const text = ensureContrast(theme.brand.text, inkGrounds, CONTRAST_TEXT);
-  const textMuted = ensureContrast(theme.brand.textMuted, inkGrounds, CONTRAST_TEXT);
-  const borderStrong = deriveStrongBorder(theme.brand.border, surface, text);
+  const text = ensureOverImage(theme.brand.text, inkGrounds, image, CONTRAST_TEXT);
+  const textMuted = ensureOverImage(theme.brand.textMuted, inkGrounds, image, CONTRAST_TEXT);
+  const strong = deriveStrongBorder(theme.brand.border, surface, text);
+  const borderStrong = image ? ensureOverImage(strong, [surface], image, CONTRAST_UI) : strong;
 
-  const success = ensureContrast(theme.brand.success, [surface], CONTRAST_UI);
-  const warning = ensureContrast(theme.brand.warning, [surface], CONTRAST_UI);
-  const danger = ensureContrast(theme.brand.danger, [surface], CONTRAST_UI);
+  // Held to the text ratio, because savings, stock levels and errors are written in them.
+  const status = (color: string): string =>
+    ensureOverImage(color, inkGrounds, image, CONTRAST_TEXT);
+  const success = status(theme.brand.success);
+  const warning = status(theme.brand.warning);
+  const danger = status(theme.brand.danger);
 
   const tint = deriveShadowTint(surface);
   const overlay = rgba(tint, isDarkScheme ? 0.72 : 0.55);
@@ -256,6 +295,8 @@ export function deriveTokens(theme: StorefrontTheme): DerivedColors {
 
   return {
     brand,
+    brandInk: ensureOverImage(brand, inkGrounds, image, CONTRAST_TEXT),
+    noteInkLarge: ensureOverImage(brand, inkGrounds, image, CONTRAST_UI),
     brandHover,
     brandActive,
     onBrand,
@@ -558,9 +599,9 @@ export function auditContrast(theme: ResolvedTheme | StorefrontThemeInput): Cont
     ['on-brand on brand hover', c.onBrand, c.brandHover, CONTRAST_TEXT],
     ['on-brand on brand active', c.onBrand, c.brandActive, CONTRAST_TEXT],
     ['strong border on surface', c.borderStrong, c.surface, CONTRAST_UI],
-    ['success on surface', c.success, c.surface, CONTRAST_UI],
-    ['warning on surface', c.warning, c.surface, CONTRAST_UI],
-    ['danger on surface', c.danger, c.surface, CONTRAST_UI],
+    ['success on surface', c.success, c.surface, CONTRAST_TEXT],
+    ['warning on surface', c.warning, c.surface, CONTRAST_TEXT],
+    ['danger on surface', c.danger, c.surface, CONTRAST_TEXT],
   ];
 
   return rows.map(([pair, fg, bg, required]) => {

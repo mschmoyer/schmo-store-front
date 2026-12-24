@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 
-import { getFont } from '@/lib/storefront-theme';
+import { getFont, type FontId } from '@/lib/storefront-theme';
 
 import type { CardContent } from './content';
 import { BODY_FONT, HEADING_FONT } from './fonts';
@@ -77,7 +77,9 @@ export function pictureSlots(layout: CardContent['layout'], count: number): Slot
 }
 
 /** Average letter width as a share of the type size, for bold faces. Errs wide. */
-const LETTER = { sans: 0.59, display: 0.59, serif: 0.67, mono: 0.62 } as const;
+const LETTER = { sans: 0.59, display: 0.59, serif: 0.67, mono: 0.62, handwriting: 0.66 } as const;
+/** Faces far narrower than their category, which would come out needlessly small. */
+const NARROW: Partial<Record<FontId, number>> = { 'bebas-neue': 0.42, caveat: 0.47 };
 /** How much wider capitals are. */
 const CAPITALS = 1.18;
 
@@ -117,6 +119,8 @@ export function headlineSize(text: string, width: number, height: number, letter
 /** The first letter of the store's name, very large, for a store with no pictures. */
 function Initial({ content }: { content: CardContent }): ReactElement {
   const letter = [...(content.eyebrow || content.headline)][0]?.toLocaleUpperCase() ?? '';
+  // Pen strokes lean and spread past the letter's own box, and would run off the card.
+  const written = getFont(content.headingFont).category === 'handwriting';
   return (
     <div
       style={{
@@ -128,7 +132,7 @@ function Initial({ content }: { content: CardContent }): ReactElement {
         backgroundColor: content.palette.accent,
         color: content.palette.onAccent,
         fontFamily: `${HEADING_FONT}, "${HEADING_FONT} Ext", ${BODY_FONT}`,
-        fontSize: 420,
+        fontSize: written ? 280 : 420,
         lineHeight: 1,
       }}
     >
@@ -158,8 +162,11 @@ export function ShareCard({
 
   const textWidth = WIDTH - panel - PAD - 44;
   const { category } = getFont(content.headingFont);
+  // Bebas Neue has only capitals, and a mono's are no wider.
+  const widens = category !== 'mono' && content.headingFont !== 'bebas-neue';
   const letter =
-    LETTER[category] * (content.headingCase === 'uppercase' && category !== 'mono' ? CAPITALS : 1);
+    (NARROW[content.headingFont] ?? LETTER[category]) *
+    (content.headingCase === 'uppercase' && widens ? CAPITALS : 1);
   const headerHeight = pictures.logo || content.eyebrow ? LOGO_BOX.height + 24 : 0;
   const taglineHeight = content.tagline ? 34 * 1.35 * 3 + 24 : 0;
   const size = headlineSize(

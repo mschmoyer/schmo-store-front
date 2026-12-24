@@ -4,6 +4,7 @@ import React, { useEffect } from 'react';
 import { AppShell } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { AdminProvider, useAdmin } from '@/contexts/AdminContext';
+import { ViewScopeProvider } from '@/contexts/ViewScopeContext';
 import { StepUpHost } from '@/components/auth';
 import { AdminNav } from '@/components/admin/AdminNav';
 import { AdminHeader } from '@/components/admin/AdminHeader';
@@ -116,7 +117,9 @@ function AdminLayoutContent({ children }: AdminLayoutContentProps) {
       </AppShell.Navbar>
 
       <AppShell.Main>
-        <div className={styles.page}>{children}</div>
+        <div className={styles.page}>
+          <ViewScopeProvider scope={`${user!.id}:${user!.storeId ?? ''}`}>{children}</ViewScopeProvider>
+        </div>
         <StepUpHost />
       </AppShell.Main>
     </AppShell>

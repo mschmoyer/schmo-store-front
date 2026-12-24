@@ -8,9 +8,12 @@ import {
   contrastRatio,
   deriveTokens,
   getSectionDefinition,
+  isSampleHeroCopy,
   mix,
   PRESET_LIST,
   RADIUS_PX,
+  shopLogo,
+  shopTitle,
   type FontId,
   type HeadingCase,
   type ResolvedTheme,
@@ -80,7 +83,7 @@ export interface CardContent {
 }
 
 /**
- * Every line of hero copy we ship.
+ * Every line of hero copy we ship now. `isSampleHeroCopy` knows the ones we used to.
  *
  * Ours, not the merchant's, so it never goes on their card. All presets and not only the active one:
  * a store that has changed preset can still hold the last one's words.
@@ -119,6 +122,16 @@ export function shareLine(value: string | null | undefined, max: number): string
 }
 
 /**
+ * The logo the storefront's header shows, or the one from before the theme had its own.
+ *
+ * @param context - The store.
+ * @returns Its address, or the empty string.
+ */
+function storeLogo({ store, theme }: Pick<ShareContext, 'store' | 'theme'>): string {
+  return shopLogo(theme) || store.logoUrl || '';
+}
+
+/**
  * What the card and its text say when the merchant has not chosen, taken from the storefront itself.
  *
  * Words and picture come from the hero section and then from store settings, the order the home page
@@ -129,12 +142,13 @@ export function shareLine(value: string | null | undefined, max: number): string
  */
 export function shareDefaults({
   store,
+  theme,
   sections,
-}: Pick<ShareContext, 'store' | 'sections'>): ShareDefaults {
+}: Pick<ShareContext, 'store' | 'theme' | 'sections'>): ShareDefaults {
   const hero = sections.find((section) => section.type === 'hero' && section.enabled)?.settings ?? {};
-  const own = (key: string): string => {
-    const value = str(hero, key);
-    return STARTER_COPY.has(value) ? '' : value;
+  const own = (key: 'heading' | 'subheading'): string => {
+    const value = str(hero, key).trim();
+    return STARTER_COPY.has(value) || isSampleHeroCopy(theme.preset, key, value) ? '' : value;
   };
   const heading = own('heading') || store.heroTitle;
   const subheading = own('subheading') || store.heroDescription;
@@ -145,8 +159,8 @@ export function shareDefaults({
     headline: store.storeName,
     tagline: first(SOCIAL_LIMITS.tagline, heading, store.storeDescription, subheading),
     image: imageSrc(hero, 'image') || store.heroImageUrl || '',
-    logo: store.logoUrl ?? '',
-    shareTitle: store.metaTitle || store.storeName,
+    logo: storeLogo({ store, theme }),
+    shareTitle: shopTitle(theme, store.metaTitle || store.storeName),
     shareDescription: first(
       SOCIAL_LIMITS.shareDescription,
       store.metaDescription,
@@ -156,6 +170,20 @@ export function shareDefaults({
       `Shop ${store.storeName}.`,
     ),
   };
+}
+
+/**
+ * The photograph a card can use.
+ *
+ * The merchant's own only when they chose the photo layout: a picture kept from an earlier choice would
+ * otherwise steer a card that says it chooses for them.
+ *
+ * @param context - The store and its settings.
+ * @returns Its address, or the empty string.
+ */
+export function sharePhoto(context: Omit<ShareContext, 'products'>): string {
+  const { layout, image } = context.settings;
+  return (layout === 'photo' && image) || shareDefaults(context).image;
 }
 
 /**
@@ -222,8 +250,9 @@ function cardStyle({ theme, settings }: ShareContext): Pick<
  * The card for a whole store.
  *
  * Left to choose, it shows products once there are two: what a shop sells tells a friend more than its
- * mood does. One product would pass for a product's own card, so the photograph goes first then. A requested layout with nothing to show falls back to the next one that has something, because an
- * empty frame is worse than a different design.
+ * mood does. One product would pass for a product's own card, so the photograph goes first then. A
+ * requested layout with nothing to show falls back to the next one that has something, because an empty
+ * frame is worse than a different design.
  *
  * @param context - The store and its settings.
  * @returns What to draw.
@@ -231,7 +260,7 @@ function cardStyle({ theme, settings }: ShareContext): Pick<
 export function storeCardContent(context: ShareContext): CardContent {
   const { settings, products } = context;
   const defaults = shareDefaults(context);
-  const photo = settings.image || defaults.image;
+  const photo = sharePhoto(context);
 
   const order: CardLayout[] =
     settings.layout === 'poster'
@@ -266,8 +295,8 @@ export function storeCardContent(context: ShareContext): CardContent {
 /**
  * The card for one product or post: its picture and name, in the store's look.
  *
- * No price on a product. A platform keeps a card for weeks, and a price that has since changed would be a claim the
- * merchant never made.
+ * No price on a product. A platform keeps a card for weeks, and a price that has since changed would be
+ * a claim the merchant never made.
  *
  * @param context - The store and its settings.
  * @param item - What is being shared.
@@ -283,7 +312,7 @@ export function itemCardContent(context: ShareContext, item: SharedItem): CardCo
     headline: shareLine(item.name, 90),
     // A long name needs the room, and the summary is in the text beside the card anyway.
     tagline: item.name.length > 36 ? '' : shareLine(item.summary, 70),
-    logo: context.settings.logo || context.store.logoUrl,
+    logo: context.settings.logo || storeLogo(context) || null,
     images: item.imageUrl ? [item.imageUrl] : [],
     imageFocus: 'center',
   };

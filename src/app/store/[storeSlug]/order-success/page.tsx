@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { StorefrontShell } from '@/components/store/StorefrontShell';
 import { OrderConfirmation } from '@/components/store/checkout/OrderConfirmation';
 import { StoreBand, StoreContainer } from '@/components/store/ui';
+import { cardLook } from '@/components/store/ui/cards';
 
 import { loadStorefront, type SearchParams } from '../../_lib/load';
 
@@ -38,7 +39,7 @@ export default async function OrderSuccessPage({ params, searchParams }: OrderSu
   const result = await loadStorefront(storeSlug, search);
   if (!result.ok) return result.fallback;
 
-  const { store } = result.data;
+  const { store, theme } = result.data;
   const raw = search.session_id;
   const sessionId = (Array.isArray(raw) ? raw[0] : raw) ?? null;
 
@@ -47,6 +48,7 @@ export default async function OrderSuccessPage({ params, searchParams }: OrderSu
       <StoreBand>
         <StoreContainer width="narrow">
           <OrderConfirmation
+            cardSurface={cardLook(theme)['data-surface']}
             storeSlug={store.storeSlug}
             storeName={store.storeName}
             sessionId={sessionId}

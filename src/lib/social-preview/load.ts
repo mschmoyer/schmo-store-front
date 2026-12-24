@@ -5,7 +5,7 @@ import { getStorefrontTheme } from '@/app/store/_lib/theme';
 import type { StoreRecord } from '@/app/store/_lib/types';
 import { db } from '@/lib/database/connection';
 
-import { shareDefaults, type ShareContext } from './content';
+import { sharePhoto, type ShareContext } from './content';
 import {
   parseSocialPreviewSettings,
   SOCIAL_MAX_PRODUCTS,
@@ -45,13 +45,14 @@ export async function loadShareContext(
     override ?? readSocialPreviewSettings(store.id),
   ]);
 
-  const photo = settings.image || shareDefaults({ store, sections }).image;
-  const noProducts = settings.layout === 'poster' || (settings.layout === 'photo' && photo);
-  const products = noProducts
-    ? []
-    : await getShareProducts(store.id, settings.productIds, SOCIAL_MAX_PRODUCTS);
+  const context = { store, theme, sections, settings };
+  const { layout } = settings;
+  const noProducts = layout === 'poster' || (layout === 'photo' && sharePhoto(context));
+  // As with the photograph, picks count only for the layout they were made for.
+  const picks = layout === 'products' ? settings.productIds : [];
+  const products = noProducts ? [] : await getShareProducts(store.id, picks, SOCIAL_MAX_PRODUCTS);
 
-  return { store, theme, sections, settings, products };
+  return { ...context, products };
 }
 
 /**

@@ -193,10 +193,8 @@ export function AdminNav({ onNavClick }: AdminNavProps) {
 
       <div className={styles.navFooter}>
         {/*
-         * The platform operator's door, and the only footer entry that is a destination rather
-         * than an action — so it leads. It is deliberately an ordinary `navItem`: no accent, no
-         * badge. A second colour here would say "this is a different product", and it is not; it
-         * is one more place this person can go.
+         * The platform operator's door. Purple, the sidebar's one exception to "never a colour",
+         * at the owner's request: it leaves this shop for every shop's data, and should look it.
          *
          * Hiding it is NOT access control. `/platform` and every `/api/platform/*` route call
          * `requirePlatformAdmin`, which re-reads `users.is_admin` from the database on each
@@ -207,10 +205,10 @@ export function AdminNav({ onNavClick }: AdminNavProps) {
         {user?.isAdmin && (
           <NavLink
             href="/platform"
-            label="Admin"
+            label="View Site Admin"
             leftSection={<IconShieldLock {...ICON_PROPS} />}
             onClick={onNavClick}
-            className={styles.navItem}
+            className={styles.navOperator}
           />
         )}
 

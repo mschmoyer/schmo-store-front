@@ -1,0 +1,58 @@
+/* "Scroll continuously": two identical tracks, each moved by its own width, so the join never shows. */
+.marquee {
+  display: flex;
+  overflow: clip;
+}
+
+.track {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-around;
+  gap: var(--st-space-7);
+  min-inline-size: 100%;
+  padding-inline-end: var(--st-space-7);
+  animation: scroll var(--_duration, 30s) linear infinite;
+}
+
+@keyframes scroll {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
+.marquee:hover .track,
+.marquee:focus .track {
+  animation-play-state: paused;
+}
+
+.marquee:focus-visible {
+  outline: 2px solid var(--stx-brand-ink, var(--st-brand));
+  outline-offset: 4px;
+}
+
+/* A link reached by keyboard may be off to one side, so lay every logo out instead. */
+.marquee:has(a:focus-visible) .track {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  padding: var(--st-space-1);
+  animation: none;
+}
+
+.marquee:has(a:focus-visible) .copy {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .track {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 0;
+    animation: none;
+  }
+
+  .copy {
+    display: none;
+  }
+}

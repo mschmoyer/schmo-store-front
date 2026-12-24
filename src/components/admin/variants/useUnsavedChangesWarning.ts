@@ -26,7 +26,10 @@ export function useUnsavedChangesWarning(dirty: boolean, question: string): void
     const intercept = (event: MouseEvent): void => {
       // Another guard on this page has already kept the merchant here.
       if (event.defaultPrevented) return;
+      /* A new tab or window leaves this page where it is, so nothing is lost. */
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const anchor = (event.target as HTMLElement | null)?.closest?.('a[href]');
+      if (anchor?.getAttribute('target') === '_blank') return;
       const href = anchor?.getAttribute('href') ?? '';
       if (!href.startsWith('/') || href === window.location.pathname) return;
       if (!window.confirm(question)) {

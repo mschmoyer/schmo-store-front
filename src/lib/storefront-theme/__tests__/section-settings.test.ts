@@ -120,13 +120,23 @@ describe('coerceSectionSettings', () => {
   });
 
   describe('repeatable list settings', () => {
-    // `items` is declared `type: 'textarea'` but defaults to an array of
-    // objects. Coercing it by its declared type would flatten three value
-    // props into the string "[object Object],[object Object],[object Object]".
-    it('is declared as a textarea but holds an array', () => {
-      const items = SECTION_REGISTRY['value-props'].settingsSchema.find((f) => f.id === 'items');
-      expect(items?.type).toBe('textarea');
-      expect(Array.isArray(items?.default)).toBe(true);
+    it('says what one item is made of, so the editor and the AI composer agree', () => {
+      for (const { settingsSchema } of Object.values(SECTION_REGISTRY)) {
+        for (const field of settingsSchema.filter((entry) => Array.isArray(entry.default))) {
+          if (field.type === 'product-list') continue;
+          expect(field.type).toBe('list');
+          expect(field.itemName).toBeTruthy();
+          const ids = field.itemFields!.map((entry) => entry.id).sort();
+          for (const item of field.default as object[]) expect(Object.keys(item).sort()).toEqual(ids);
+        }
+      }
+    });
+
+    it('keeps logos, whose list starts empty', () => {
+      const logos = [{ image: '/logo.png', name: 'Acme', href: '/pages/acme' }];
+      expect(coerceSectionSettings('logo-bar', { logos })).toMatchObject({ settings: { logos }, problems: [] });
+      const hostile = coerceSectionSettings('logo-bar', { logos: [{ ...logos[0], href: 'javascript:alert(1)' }] });
+      expect((hostile.settings.logos as Record<string, unknown>[])[0].href).toBe('');
     });
 
     it('keeps a well-formed list', () => {
@@ -161,14 +171,15 @@ describe('coerceSectionSettings', () => {
       expect(settings.items).toEqual(SECTION_REGISTRY['value-props'].defaultSettings.items);
     });
 
-    it('caps a runaway list', () => {
+    it('caps a runaway list, at the number its section draws where that is fewer', () => {
       const many = Array.from({ length: SETTING_LIMITS.listItems + 10 }, (_, index) => ({
-        icon: 'IconTruck',
         title: `Item ${index}`,
-        body: 'Copy',
+        quote: 'Copy',
       }));
-      const { settings } = coerceSectionSettings('value-props', { items: many });
-      expect(settings.items).toHaveLength(SETTING_LIMITS.listItems);
+      const kept = (type: 'testimonials' | 'value-props') =>
+        coerceSectionSettings(type, { items: many }).settings.items;
+      expect(kept('testimonials')).toHaveLength(SETTING_LIMITS.listItems);
+      expect(kept('value-props')).toHaveLength(8);
     });
 
     it('accepts an empty list as a deliberate deletion', () => {

@@ -28,7 +28,7 @@ out, which is how merchants' links came to carry our marketing.
 - **A changed card needs a changed address.** Apps cache by address. The `?v=` is a hash of the content, so new
   content takes care of itself. A change to the *drawing* does not: raise `CARD_REVISION` in `content.ts`.
 - **Never put our starter copy on a card**, nor a price.
-- **A new storefront font needs its two files** in `src/lib/social-preview/fonts/`. A test fails without them.
+- **A new storefront font needs its files** in `src/lib/social-preview/fonts/`. A test fails without them.
 - **A new route that draws cards** goes in `outputFileTracingIncludes` in `next.config.ts`, or it has no fonts in
   production.
 

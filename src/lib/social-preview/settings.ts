@@ -57,12 +57,12 @@ export const socialPreviewSchema = z.object({
   headline: text(SOCIAL_LIMITS.headline),
   /** Empty means the hero line, then the store's description. */
   tagline: text(SOCIAL_LIMITS.tagline),
-  /** Empty means the store's hero image. */
+  /** For the photo layout alone. Empty means the store's hero image. */
   image: imageRef,
   imageFocus: z.enum(SOCIAL_FOCUSES),
   /** Empty means the store's logo. */
   logo: imageRef,
-  /** Empty means featured products, then the newest. */
+  /** For the products layout alone. Empty means featured products, then the newest. */
   productIds: z.array(z.uuid()).max(SOCIAL_MAX_PRODUCTS),
   /** The text beside the card. Empty means the page's search title and description. */
   shareTitle: text(SOCIAL_LIMITS.shareTitle),

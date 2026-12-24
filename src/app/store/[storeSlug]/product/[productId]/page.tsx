@@ -21,6 +21,7 @@ import {
   StorePrice,
   cx,
 } from '@/components/store/ui';
+import { cardLook } from '@/components/store/ui/cards';
 
 import { loadStorefront, type SearchParams } from '../../../_lib/load';
 import { getProduct, getRelatedProducts } from '../../../_lib/queries';
@@ -339,6 +340,7 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
               storeSlug={store.storeSlug}
               currency={store.currency}
               card={theme.productCard}
+              look={cardLook(theme)}
               columns={4}
               priorityCount={0}
               className={cx()}

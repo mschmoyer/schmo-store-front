@@ -26,6 +26,7 @@ import {
   resolveStockStatus,
   type ProductListFilters
 } from '../_lib/query';
+import { shopperPrice, type PricedRow } from '@/lib/catalog/shopperPrice';
 import { EXPORT_CSV_COLUMNS, csvRow, shopifyPricePair, weightToGrams } from '@/lib/catalog/csv';
 
 /** Rows fetched per round trip while streaming. Large enough to be efficient, small enough to
@@ -256,9 +257,7 @@ async function variantRowsFor(
  * @param row - A row from the export query.
  * @returns Cell values in column order.
  */
-function cellsFor(row: Record<string, unknown>): unknown[] {
-  const price = Number(row.sale_price ?? row.base_price) || 0;
-  const cost = row.cost_price === null ? null : Number(row.cost_price);
+function cellsFor(row: Record<string, unknown> & PricedRow): unknown[] {
   const units90d = Number(row.units_90d) || 0;
   const available = Number(row.available) || 0;
 
@@ -273,7 +272,7 @@ function cellsFor(row: Record<string, unknown>): unknown[] {
     /* Blank rather than a sentinel when nothing has sold. A spreadsheet full of 999999 sorts
      * wrongly and reads as data. */
     'Days Of Cover': units90d > 0 ? Math.round((available / (units90d / 90)) * 10) / 10 : '',
-    'Margin %': cost !== null && price > 0 ? Math.round(((price - cost) / price) * 1000) / 10 : '',
+    'Margin %': shopperPrice(row).margin_percent ?? '',
     'Listing Completeness': row.completeness_score,
     'Variant Inventory Qty': row.stock_quantity
   };

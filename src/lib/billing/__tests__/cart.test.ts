@@ -7,7 +7,8 @@ jest.mock('../../database/connection', () => ({
 
 import { db } from '@/lib/database/connection';
 import { asQueryMock } from '../test-support/query-mock';
-import { repriceCart, resolveUnitPriceCents } from '../cart';
+import { resolveUnitPriceCents } from '@/lib/catalog/shopperPrice';
+import { repriceCart } from '../cart';
 
 const query = asQueryMock(db.query);
 

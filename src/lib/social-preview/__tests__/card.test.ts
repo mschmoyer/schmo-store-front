@@ -2,9 +2,6 @@
  * @jest-environment node
  */
 
-import { existsSync } from 'node:fs';
-import path from 'node:path';
-
 import { FONT_IDS } from '@/lib/storefront-theme';
 
 import { headlineSize, pictureSlots } from '../card';
@@ -45,11 +42,9 @@ describe('headline size', () => {
   });
 });
 
-it.each([...FONT_IDS])('has both files of %s, so a new storefront font cannot break cards', async (id) => {
-  for (const subset of ['latin', 'latin-ext']) {
-    expect(existsSync(path.join(process.cwd(), `src/lib/social-preview/fonts/${id}-${subset}.woff`))).toBe(true);
-  }
-  await expect(cardFonts(id)).resolves.toHaveLength(4);
+it.each([...FONT_IDS])('has the files of %s, so a new storefront font cannot break cards', async (id) => {
+  const names = (await cardFonts(id)).map((font) => font.name);
+  expect(names).toEqual(expect.arrayContaining(['Heading', 'Body', 'Body Ext']));
 });
 
 describe('pictures', () => {

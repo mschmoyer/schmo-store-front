@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useStoredQuery, type StoredQueryConfig } from '@/hooks/useStoredQuery';
 import type { PlatformCouponClaimStatus, PlatformCouponFilter } from './types';
 import { PLATFORM_COUPON_STATUSES } from './types';
 
@@ -36,6 +36,14 @@ export const REDEMPTION_STATUS_FILTERS: ReadonlyArray<{
 ];
 
 const REDEMPTION_STATUSES: readonly PlatformCouponClaimStatus[] = ['attributed', 'redeemed', 'released'];
+
+/** What is remembered between visits. */
+const STORED: StoredQueryConfig = {
+  page: 'coupons',
+  remembered: ['tab', 'filter', 'status', 'includeDemo'],
+  transient: ['page'],
+  marker: { name: 'tab', whenAbsent: 'coupons' },
+};
 
 /** Everything the screen reads out of the query string. */
 export interface CouponsParams {
@@ -84,9 +92,7 @@ function parsePage(value: string | null): number {
  * @returns The current parameters and the setters that update them.
  */
 export function useCouponsParams(): CouponsParamsApi {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { query: searchParams, write: writeQuery } = useStoredQuery(STORED);
 
   const params = useMemo<CouponsParams>(
     () => ({
@@ -100,16 +106,8 @@ export function useCouponsParams(): CouponsParamsApi {
   );
 
   const write = useCallback(
-    (changes: Record<string, string | null>) => {
-      const next = new URLSearchParams(searchParams.toString());
-      for (const [key, value] of Object.entries(changes)) {
-        if (value === null) next.delete(key);
-        else next.set(key, value);
-      }
-      const query = next.toString();
-      router.replace(query ? `${pathname}?${query}` : pathname);
-    },
-    [router, pathname, searchParams]
+    (changes: Record<string, string | null>) => writeQuery(changes, { replace: true }),
+    [writeQuery]
   );
 
   const setTab = useCallback(

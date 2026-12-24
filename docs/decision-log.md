@@ -2,7 +2,7 @@
 
 ## 2026-12-24
 
-### Sharing a store shows the store (3.26.0)
+### Sharing a store shows the store (3.28.0)
 
 **Problem**: a link to a store had no picture. On X it had ours, with our title and our offer under the
 merchant's address. Custom pages called the home page their original, and blog posts called ours theirs.
@@ -21,6 +21,88 @@ address it has been told to stay out of. Product links pointed at `/api/media`, 
 **No price on a card.** Apps keep it for weeks, and an old price is a claim the merchant never made.
 
 **Products before the hero photograph**, once a store has two: what a shop sells tells a friend more than its mood.
+
+### Shops that can look like anything (site builder phases 1 to 6)
+
+**Problem**: one text colour served the page and every card, so light cards on a dark page could not be
+published; every section but the hero looked the same; and nothing could be framed, taped, tilted or torn.
+
+- [x] Surfaces: cards, sections, header and footer can each have a ground, with a full set of inks derived for it
+- [x] One set of style settings on every section: colour, spacing, width, heading, image behind, edge, sticker,
+      cards, devices
+- [x] Card styles, decoration, tilt, badges and image frames; label and accent fonts
+- [x] Gallery, video, columns and comparison sections; three new page templates
+- [x] Corkboard, Plinth and Matinee presets, which use all of it with no custom CSS
+- [x] One `h1` on every storefront route; status text, brand-coloured text and faded words at 4.5:1
+- [x] A long menu wraps. Before, it cut the shop's own name down to two letters
+- [x] A long word or pasted web address wraps instead of running off a phone
+
+**A surface re-points the `--st-*` tokens; components never ask what they are sitting on.** That is why a new
+section type needs no colour code, and why a merchant cannot pick a combination nobody can read.
+
+**A few named choices, not numbers.** "Paper" and "slight" always work. A tilt in degrees does not.
+
+**Existing shops keep their look, except where text could not be read.** Status and brand-coloured text got
+darker or lighter, the hero's second button turned light over a photo, and long menus wrap.
+
+### A shop's own logo, title and icons
+
+**Problem**: every shop's browser tab and home-screen shortcut showed the RebelShops R, its shared links
+carried our title and picture, and its blog was titled and canonicalised as our marketing site. Nothing
+could set a logo, though the header has always drawn one.
+
+- [x] Theme > Logo and icons: logo, logo size, name beside it, tab title, tab icon, app icon
+- [x] With no icon, a shop shows its initial on its brand colour. **This changes the tab icon of every live shop**
+- [x] Shops and their blogs answer every field the root layout sets about us
+- [x] Custom pages have their own canonical address, and no longer name the shop twice in the title
+
+**Kept in the theme**, so it drafts, publishes and restores with everything else, but a change of preset keeps
+it: a logo belongs to the shop, not to a look.
+
+**Icons are converted when asked for.** Uploads are stored as WebP, which iOS will not use on a home screen.
+
+### Quick add on touch screens
+
+- [x] Under the price on a phone or tablet, at 44px. Before, it sat below the photograph's fixed height, where the
+      photograph clipped it and the product link covered it. Desktop is unchanged
+- [x] **Shops with quick add on gain a visible button on phones**, which makes each card about 50px taller
+
+### Sample copy that says nothing about the shop
+
+**Problem**: the first six presets carried invented facts, promises and five-star reviews ("tell us within two
+years and we replace it"). Sign-up saves the preset's page and publishes it, so they went live as the merchant's
+own word. A shop that never saved a page showed them too.
+
+- [x] Headings are true of any shop, everything longer is a `[prompt]`, and the samples carry no reviews or stars
+- [x] Shoppers never see an unfilled prompt on a home page, or the gap it leaves. The preview still shows them,
+      and the editor says which parts are held back
+- [x] What shops saved from the old samples is no longer shown: reviews, warranty, returns and dispatch promises,
+      stock claims, brand stories. On home and custom pages, and in the preview. The editor names each one
+- [x] The test fails on a sample fact, not only on a promise, and checks itself against all the old copy
+- [x] A shop that never published opens Page Design on its own look. Before, it got a generic one, and publishing
+      would have put that over the shop
+
+**Hidden when rendered, not removed from the database.** Nobody's saved page changes, and a merchant who edits one
+letter of a sample owns it. Short words a merchant may have chosen, such as "Best sellers", go only while our own
+line is still beside them.
+
+**The hero remembers the old samples.** It shows the shop's name in place of an untouched sample, by comparing the
+two. Changing the samples alone would have put the old headlines on every shop that had saved them.
+
+### View Site Admin
+
+- [x] The operator's link in the merchant sidebar is named "View Site Admin" and is purple, the one exception to
+      "never a colour" there. The owner asked for it to stand out
+- [ ] Owner: the flag that shows it is set per account, by hand, with `scripts/grant-admin.js`
+
+### Controls for every site builder setting
+
+- [x] Theme panels for surfaces, cards, label and accent fonts, dividing lines and product card details
+- [x] Section settings fold into Style, Image behind, Cards and Devices, each with a count and a reset
+- [x] Lists edit with ordinary controls. Before, the 61st character swapped the box and lost the cursor
+- [x] Icon picker, and "Choose from your images" so one upload can be used again
+- [x] The preview renders again when a saved theme edit changes markup. Before, only its CSS moved
+- [x] A test walks the theme schema: a setting without a control or a publish-summary name fails
 
 ### The homepage no longer tracks visits (3.25.1)
 
@@ -158,8 +240,8 @@ flat dim and its headline capped near 58px. No combination of settings produced 
 - [x] Settings can declare `visibleWhen`, so the customizer offers only what the current layout uses
 - [x] The preview re-renders after an autosave. Before, section copy and layout edits never reached it
 - [x] Saves return a fresh preview token, since a refresh on an expired one shows the published shop
-- [ ] On light themes, "Text over image" with the original settings paints its secondary button in dark
-      ink on a dark scrim. Left alone here because fixing it changes live stores
+- [x] On light themes, "Text over image" with the original settings painted its secondary button in dark
+      ink on a dark scrim. Fixed 2026-12-24: it now takes the photo's light ink, on live stores too
 
 **Contrast is computed, not left to the merchant.** `scrimFloor` finds the lowest dimming that keeps text
 at AA over a pure white and a pure black photo, and the dimming slider cannot go below it on the new looks.
@@ -4809,6 +4891,190 @@ is not supported.
       address may have 10 unpaid checkouts open, of at most 99 of an item.
 - [ ] On checkout, leaving an address field reprices the cart and disables the pay button for a moment, so a
       click at that instant is lost. Older than this change.
+
+---
+
+## An image behind the whole page (2026-12-24)
+
+- [x] Theme > Background image: upload, fit, focus, pattern size, fade. Off by default; a shop without one
+      renders the same bytes
+- [x] The × that clears an image could not be clicked with a mouse, nor could Paste and Show on the
+      onboarding key field: the shared input passed every click through to the text box
+- [x] Audit and plan for the rest of the builder: `docs/plans/site-builder.md`
+
+**Why**: a shop's atmosphere stopped at the hero. Custom CSS could put an image on the page, but section
+backgrounds covered it, only uploaded images were allowed, and nothing kept text readable.
+
+### Decisions
+
+**The merchant sets a fade; the engine sets its floor.** An image can hold any colour, so text is checked
+against the worst pixel the fade can leave. Asking for less gets the floor, and the customizer says so.
+
+**Only page-coloured bands turn clear.** Cards, header, footer and tinted bands keep their colour, so prices
+and navigation never sit on a picture.
+
+**"Fill the screen" is a fixed layer, not `background-attachment: fixed`,** which iOS Safari ignores.
+
+**It is hidden for `prefers-contrast: more` and forced colours.**
+
+### TODO
+
+- [ ] Checked in Chromium only. iOS Safari needs a look on a real phone.
+- [ ] `npm test` runs files in parallel on one database, so the platform-wide totals in
+      `customers.test.ts` sometimes fail when `order-emails.test.ts` cancels its order between two reads.
+      Happens on `main` too. CI uses `--runInBand` and is not affected.
+
+---
+
+## Editing every page, and going back to a published version (2026-12-24)
+
+- [x] Every row in Pages has Edit, which opens it in the customizer (`/admin/design?page=<slug>`); a switcher
+      in the top bar moves between the home page and each page
+- [x] A page's title and search settings are edited beside its sections
+- [x] The last ten published versions of the home page and of each page, with restore (migration 049,
+      `src/lib/storefront-theme/versions.db.ts`)
+- [x] Fixed on the way: menus edited in Pages could not be published, because the customizer did not see them
+      as a change; an edit made just before following a link out of the customizer was dropped; a published
+      theme could go on reading "Not live yet" because the database returns its keys in another order
+
+**Why**: a page could be created from a template full of prompts, and then never edited. And publishing
+replaced the live copy, so a bad publish had no way back.
+
+### Decisions
+
+**A document carries its page.** What is open is a theme, sections, and the page they belong to. Every save
+picks its endpoint from that, so a page's sections cannot reach the home page or the reverse.
+
+**Publishing a page publishes the theme only if it has changes, and never the home page's sections or menus.**
+The dialog says so. Discarding a page's changes leaves the theme draft alone, for the same reason.
+
+**Restore fills the draft; Publish is a second button in the same panel.** Two clicks undo a bad publish, and
+only the second changes the shop. Undo brings the previous draft back. A restored page goes live without
+unpublished theme changes.
+
+**What was live when 049 ran is version 1.** Otherwise the first bad publish after it would be the only version.
+Publishing the same thing twice adds nothing, so it cannot push a good version out.
+
+**A version from another build is read leniently.** Settings this build does not know are dropped, since the
+save schema would refuse them on every later autosave. If no section survives, the restore is refused.
+
+### TODO
+
+- [ ] Images used only in an old version are kept until ten newer publishes replace it, so storage is freed later.
+- [ ] Two people editing the same page: the last save wins, as on the home page.
+
+---
+
+## Where a product is ordered from, and lists that stay as they were left (2026-12-24)
+
+- [x] A sourcing link on products, and optionally on a variant (migration 050, `src/lib/catalog/sourcing.ts`)
+- [x] Supplier and link are edited on the product page; "Purchase more" there
+- [x] Product names on an order link to the product
+- [x] Products opens on active products
+- [x] Filters, sort, page size and view are remembered per user and store (`src/hooks/useStoredQuery.ts`,
+      `src/hooks/useStoredSetting.ts`)
+- [x] Fixed on the way: deleting a supplier that products still named failed; two purchase-order status
+      filters were not statuses, so choosing them showed an error, and three real ones were missing
+
+**Why**: a merchant who has products made to order needs to get back to the page each was set up on when an
+order comes in. The supplier was stored, but the product page had no field for it and nothing held a link.
+
+### Decisions
+
+**A link, not a purchase.** It opens the supplier's page in a new tab. It raises no purchase order and moves
+no stock, because many of these products are made for one customer and never enter stock.
+
+**The order lists what was sold; the product says where it comes from.** An order's product name links to the
+product, and "Purchase more" is only there. A link on each order line was tried and taken out as clutter.
+
+**A variant can have its own link, and most have none.** When any does, "Purchase more" asks which.
+
+**https only, without a username or password**, checked when saved, by the database, and again when shown.
+
+**The address wins over what is remembered.** Settings are restored only when the address says nothing about
+the view, and are saved only when someone changes one, so opening a shared link does not alter them. Every
+view is written into the address, including All; otherwise Back to All would restore the previous filter.
+
+**Search text, page numbers and picked dates are not remembered.** Searches on orders and customers are
+people's names and email addresses.
+
+### TODO
+
+- [ ] The CSV export and import do not carry sourcing links.
+- [ ] One supplier per product; a variant cannot name a different one. No supplier website or sourcing notes.
+- [ ] An order cannot be turned into a purchase order, and a purchase order is not sent to the supplier.
+- [ ] Settings are kept in one browser and do not follow a person to another.
+
+## The product editor in tabs (2026-12-24)
+
+- [x] Details, Images, Pricing, Stock & shipping, Variants, Sourcing, SEO and Analytics, each on its own tab
+      (`src/components/admin/productTabs.ts` says what is where)
+- [x] The save bar stays on screen while there are unsaved changes; `?tab=` in the address opens a tab
+
+**Why**: ten sections and the variant grid were one page, so finding one meant scrolling past the rest.
+
+### Decisions
+
+**Tabs divide the page, not the save.** The product is still one form with one save, and every tab stays
+mounted, so nothing typed is lost by looking elsewhere. Variants keep their own save, because it can be
+refused for reasons that need an answer; their tab shows when it holds unsaved changes.
+
+**An error opens its tab.** A failed save goes to the first problem and puts the cursor in the field, and
+every tab with a problem shows how many.
+
+**Changing tabs is not a step in the browser's history.** Back leaves the product.
+
+**A row of tabs that runs off the screen says so.** A shadow marks each edge with more past it, because at some
+widths the cut falls between two labels and looks like the end.
+
+## The product editor on a phone (2026-12-24)
+
+- [x] One block of name, status, price and stock, with Purchase more, Preview and Delete in a menu
+- [x] A section menu in place of the tab row, saying what each section holds or lacks
+- [x] "N things to fix": each opens the section that fixes it, at every width, and goes once it is saved
+- [x] Variants as a list; one opens full screen with its name in view. On a computer the name column stays put
+- [x] Edits are not lost silently by the back arrow, the breadcrumb or Discard (was Cancel, which left the page)
+- [ ] Try it on a real iPhone: input zoom, the keyboard over the variant sheet, and the pinned save bars
+- [ ] The browser's own Back, or a swipe back, still leaves without asking; the App Router has no hook for it
+- [ ] In bulk edit on a phone the controls are above the list, so a long selection means scrolling back up
+- [ ] `src/lib/platform` tests total the whole database, so they fail now and then beside tests that write to it
+
+**Why**: at 390px the first field was 640 to 860px down and most tabs were off the screen. In the variant table
+the name had scrolled away by the time the price was in view, so nothing said which variant was being priced.
+
+### Decisions
+
+**Phone means under 48em, the width where the admin's sidebar folds away.** Styles choose the layout, except in
+the variant editor: it draws the list or the table, never both, or every field would exist twice.
+
+**The section menu replaces sideways tabs.** Eight names do not fit, and a row that scrolls hides most of them.
+
+**A sale price is checked against the price alone**, as the database does. It was also refused for being above an
+override price, which means the sale price is not used.
+
+**The phone's 16px text boxes need `!important`.** The theme sets input sizes inline, and iPhones zoom in on
+anything smaller.
+
+## Admin margins use the price a shopper pays (2026-12-24)
+
+- [x] The product page, the Products list (margin, price sort, price filter, "Priced below cost", retail value)
+      and the CSV's margin count an override price (`src/lib/catalog/shopperPrice.ts`)
+- [x] The list shows an override under the price, and a new margin straight after an edit
+- [ ] `variant_stock.price` and `VARIANT_PRICE_SQL` count an override of exactly 0 as a price; the cart does not
+
+**Why**: the cart charges override, then sale, then base. The admin left the override out, so a product costing
+$90 and sold at $120 was listed as selling below cost.
+
+**Unchanged on purpose.** The CSV's price columns still hold the sale and base price, because an import writes
+those two back. A bulk price change still changes the column it names, with or without an override.
+
+## Inventory can be filtered to active products (2026-12-24)
+
+- [x] "Active products" or "Drafts and archived", beside the category and supplier filters. The CSV follows it
+- [x] The choice is remembered like the other filters, and Clear filters removes it
+
+**It is a filter, not the starting view.** Products opens on active products; Inventory still opens on everything,
+because a draft can have stock on the shelf. The counts on the views stay store-wide, as they do for a category.
 
 ## A product can start from a web page (2026-12-24)
 

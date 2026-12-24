@@ -33,6 +33,7 @@ import {
   IconAlertCircle
 } from '@tabler/icons-react';
 import TrendDashboard from '@/components/admin/TrendDashboard';
+import { useStoredSetting } from '@/hooks/useStoredSetting';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { PanelSkeleton, StatGridSkeleton } from '@/components/admin/AdminSkeletons';
 import { EmptyState } from '@/components/ui';
@@ -143,8 +144,19 @@ export default function AnalyticsPage() {
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [dateRange, setDateRange] = useState('30');
-  const [activeTab, setActiveTab] = useState<string>('overview');
+  /* A custom range is not offered back: its dates belong to the day they were picked. */
+  const [dateRange, setDateRange] = useStoredSetting<string>({
+    page: 'analytics',
+    name: 'days',
+    fallback: '30',
+    allowed: ['7', '30', '90', '180', '365']
+  });
+  const [activeTab, setActiveTab] = useStoredSetting<string>({
+    page: 'analytics',
+    name: 'tab',
+    fallback: 'overview',
+    allowed: ['overview', 'search', 'visitors', 'trends']
+  });
   const [meta, setMeta] = useState<{
     searchTrackingAvailable: boolean;
     visitorTrackingAvailable: boolean;
@@ -235,7 +247,10 @@ export default function AnalyticsPage() {
             data={[
               { value: '7', label: 'Last 7 days' },
               { value: '30', label: 'Last 30 days' },
-              { value: '90', label: 'Last 90 days' }
+              { value: '90', label: 'Last 90 days' },
+              /* The Trends tab shares this range and offers these, so both must be able to show them. */
+              { value: '180', label: 'Last 6 months' },
+              { value: '365', label: 'Last year' }
             ]}
             leftSection={<IconCalendar size="1rem" />}
             style={{ minWidth: 150 }}

@@ -13,7 +13,7 @@ const IMAGE = ID(900);
 const variant = (n: number, options: string[], over: Partial<AdminVariant> = {}): AdminVariant => ({
   id: ID(n), options, title: options.join(' / '), sku: `TEE-${n}`, barcode: null, priceCents: 2000,
   salePriceCents: null, costCents: null, weight: 6, weightUnit: 'oz', requiresShipping: true,
-  trackInventory: true, allowBackorder: false, imageMediaId: null, imageUrl: null, isActive: true,
+  trackInventory: true, allowBackorder: false, imageMediaId: null, imageUrl: null, isActive: true, sourcingUrl: null,
   onHand: 5, available: 5, ...over,
 });
 

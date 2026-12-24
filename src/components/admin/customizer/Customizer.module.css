@@ -80,9 +80,21 @@
   gap: 6px;
 }
 
-.topBarSpacer {
-  flex: 1;
-  min-width: 8px;
+.storeAddress {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* One item, so status and Publish stay together at the right edge when the bar wraps. */
+.topBarActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  margin-left: auto;
 }
 
 .toolGroup {
@@ -128,14 +140,6 @@
 .viewportButton:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
-}
-
-.viewportSize {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-tertiary);
-  padding: 0 4px;
-  white-space: nowrap;
 }
 
 /* -- Save status --------------------------------------------------------- */
@@ -435,6 +439,11 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+.railDivided,
+.railDivided + .railGroup {
+  border-top: 1px solid var(--border-subtle);
+}
+
 .railLabel {
   font-size: var(--text-eyebrow);
   line-height: var(--text-eyebrow--line-height);
@@ -444,10 +453,15 @@
   color: var(--text-tertiary);
 }
 
-.railHint {
+.railHint,
+.railWarning {
   font-size: var(--text-xs);
   line-height: 1.5;
   color: var(--text-secondary);
+}
+
+.railWarning {
+  color: var(--warning-text);
 }
 
 /* -- Rail navigation rows (theme groups) --------------------------------- */
@@ -829,7 +843,7 @@
   color: var(--text-tertiary);
 }
 
-.diffGroupLabel:first-child {
+.diffGroup:first-child > .diffGroupLabel {
   margin-top: 0;
 }
 
@@ -876,6 +890,17 @@
 .diffTo {
   color: var(--text-primary);
   font-weight: 600;
+}
+
+.publishNote {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--info-border);
+  border-radius: var(--radius-sm);
+  background: var(--info-subtle);
+  color: var(--info-text);
+  font-size: var(--text-xs);
+  line-height: 1.5;
 }
 
 /* -- Misc ---------------------------------------------------------------- */

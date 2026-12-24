@@ -7,15 +7,17 @@ import type { FontId } from '@/lib/storefront-theme';
  * The storefront's heading faces, for the card renderer.
  *
  * They are files in this repository because the renderer cannot read the WOFF2 that `next/font` serves,
- * and a card that waited on Google Fonts would fail when Google did. One bold weight each: the renderer
- * does not synthesise others. `next.config.ts` lists the folder so the deployment includes it.
+ * and a card that waited on Google Fonts would fail when Google did. One weight each, bold where the face
+ * has it: the renderer does not synthesise others. `next.config.ts` lists the folder so the deployment includes it.
  */
 
 const FOLDER = path.join(process.cwd(), 'src/lib/social-preview/fonts');
 
-/** Instrument Serif is only drawn in one weight. The rest are bold. */
 export const HEADING_FONT = 'Heading';
 export const BODY_FONT = 'Body';
+
+/** Faces never drawn beyond basic Latin. An accented letter comes from the body font. */
+const LATIN_ONLY: readonly FontId[] = ['permanent-marker'];
 
 interface CardFont {
   name: string;
@@ -54,7 +56,9 @@ function fontFile(name: string): Promise<Buffer> {
 export async function cardFonts(heading: FontId): Promise<CardFont[]> {
   const wanted: [string, string][] = [
     [HEADING_FONT, `${heading}-latin`],
-    [`${HEADING_FONT} Ext`, `${heading}-latin-ext`],
+    ...(LATIN_ONLY.includes(heading)
+      ? []
+      : [[`${HEADING_FONT} Ext`, `${heading}-latin-ext`] satisfies [string, string]]),
     [BODY_FONT, 'body-latin'],
     [`${BODY_FONT} Ext`, 'body-latin-ext'],
   ];

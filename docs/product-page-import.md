@@ -89,6 +89,6 @@ as guesses, and each one must appear in the page's text.
 - No dimensions, stock, sale price, reviews or specification tables.
 - SVG and AVIF images are refused, as they are for uploads.
 - One page at a time.
-- The page's address is not stored. Migration 048 (PR 25) adds `products.sourcing_url`. Once it is on main,
+- The page's address is not stored. `products.sourcing_url` (migration 050) can now hold it:
   offer "This is my supplier's page" on the review and store the address there.
 - The merchant is told to pick only images they may use. Nothing can check that.

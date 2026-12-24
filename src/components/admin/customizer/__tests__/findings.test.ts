@@ -118,4 +118,8 @@ describe('the default theme', () => {
   it('raises no failures', () => {
     expect(hasBlockingFinding(contrastFindings({}))).toBe(false);
   });
+
+  it.each(['corkboard', 'plinth', 'matinee'])('has nothing to say about %s as it ships', (preset) => {
+    expect(contrastFindings({ preset })).toEqual([]);
+  });
 });

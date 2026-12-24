@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Container, Title, Text, Badge, Group, Stack, Alert, Loader, Center, Button } from '@mantine/core';
+import { Container, Title, Text, Badge, Group, Stack, Alert, Loader, Center, Button, VisuallyHidden } from '@mantine/core';
 import { IconCalendar, IconArrowLeft, IconAlertCircle } from '@tabler/icons-react';
 import { useParams } from 'next/navigation';
 import { BlogPost } from '@/types/blog';
@@ -97,6 +97,7 @@ export default function StoreBlogPostPage() {
       <Container size="xl" py="xl">
         <Center>
           <Stack align="center">
+            <VisuallyHidden component="h1">Blog post</VisuallyHidden>
             <Loader size="lg" />
             <Text>Loading store...</Text>
           </Stack>
@@ -112,6 +113,7 @@ export default function StoreBlogPostPage() {
           <Container size="lg" py="xl">
             <Center>
               <Stack align="center">
+                <VisuallyHidden component="h1">Blog post</VisuallyHidden>
                 <Loader size="lg" />
                 <Text style={{ color: 'var(--theme-text-muted)' }}>Loading blog post...</Text>
               </Stack>
@@ -127,6 +129,7 @@ export default function StoreBlogPostPage() {
       <StoreThemeProvider themeId={store.theme_name || 'default'}>
         <div style={{ minHeight: '100vh', background: 'var(--theme-background)' }}>
           <Container size="lg" py="xl">
+            <VisuallyHidden component="h1">Blog post</VisuallyHidden>
             <Alert color="red" title="Error Loading Blog Post" icon={<IconAlertCircle size="1rem" />} mb="lg">
               {error || 'Blog post not found'}
             </Alert>

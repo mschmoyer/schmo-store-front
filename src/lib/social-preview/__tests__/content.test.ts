@@ -67,6 +67,13 @@ describe('choosing a layout', () => {
     expect(content.layout).toBe(layout);
   });
 
+  it('uses the chosen photograph for the photo layout alone', () => {
+    const images = (layout: SocialPreviewSettings['layout']) =>
+      storeCardContent(context({ store: photo, settings: { layout, image: '/demo/mine.png' } })).images;
+    expect(images('photo')).toEqual(['/demo/mine.png']);
+    expect(images('auto')).toEqual(['/demo/hero.png']);
+  });
+
   it('falls back when the chosen layout has nothing to show', () => {
     expect(storeCardContent(context({ settings: { layout: 'products' } })).layout).toBe('poster');
     expect(storeCardContent(context({ settings: { layout: 'photo' }, products: PRODUCTS })).layout).toBe('products');
@@ -89,6 +96,19 @@ describe('the words', () => {
     expect(shareDefaults(context({ store })).tagline).toBe('From settings');
     expect(shareDefaults(context({ store, sections: hero({ heading: 'From the page' }) })).tagline).toBe('From the page');
     expect(shareDefaults(context({ store, sections: hero({ heading: 'Hidden' }, false) })).tagline).toBe('From settings');
+  });
+
+  it('leaves out the samples we used to ship', () => {
+    const sections = hero({ heading: 'Built to last. Priced to move.', subheading: 'Ours now' });
+    expect(shareDefaults(context({ sections })).tagline).toBe('Ours now');
+  });
+
+  it("takes the theme's logo and title over the store's older ones", () => {
+    const store = { logoUrl: '/old.png', metaTitle: 'Old title' };
+    const theme = resolveTheme({ identity: { logo: '/new.png', title: 'New title' } });
+    expect(shareDefaults(context({ store, theme }))).toMatchObject({ logo: '/new.png', shareTitle: 'New title' });
+    expect(itemCardContent(context({ store, theme }), { name: 'Tee', summary: null, imageUrl: null }).logo).toBe('/new.png');
+    expect(shareDefaults(context({ store }))).toMatchObject({ logo: '/old.png', shareTitle: 'Old title' });
   });
 
   it('leaves out prompts nobody has filled in', () => {

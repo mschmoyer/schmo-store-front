@@ -36,8 +36,18 @@ describe('legacyNameForPreset', () => {
 });
 
 describe('preset catalogue', () => {
-  it('offers exactly the six shipped looks the wizard renders', () => {
-    expect([...PRESET_IDS]).toEqual(['studio', 'voltage', 'bloom', 'depot', 'marquee', 'fresh']);
+  it('offers exactly the shipped looks the wizard renders', () => {
+    expect([...PRESET_IDS]).toEqual([
+      'studio',
+      'voltage',
+      'bloom',
+      'depot',
+      'marquee',
+      'fresh',
+      'corkboard',
+      'plinth',
+      'matinee',
+    ]);
   });
 
   it('gives every preset the thumbnail data the wizard draws from', () => {

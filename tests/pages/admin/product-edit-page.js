@@ -11,7 +11,7 @@ class AdminProductEditPage {
     // The back control is an icon-only ActionIcon; it now carries an
     // aria-label rather than visible text, which is what a screen reader and a
     // role-based locator both need.
-    this.backButton = 'button[aria-label="Back to products"]';
+    this.backButton = 'a[aria-label="Back to products"]';
     this.previewButton = 'button:has-text("Preview")';
     this.deleteButton = 'button:has-text("Delete")';
     this.breadcrumbs = 'nav[aria-label="breadcrumb"]';
@@ -21,7 +21,7 @@ class AdminProductEditPage {
     this.activeStatusBadge = '[data-testid="active-status-badge"]';
     
     // Tab navigation
-    this.detailsTab = 'button:has-text("Product Details")';
+    this.detailsTab = '[role=tab]:has-text("Details")';
     this.analyticsTab = 'button:has-text("Analytics")';
     this.advancedTab = 'button:has-text("Advanced Settings")';
     
@@ -36,7 +36,7 @@ class AdminProductEditPage {
     this.trackInventoryCheckbox = 'input[name="track_inventory"]';
     this.stockQuantityInput = 'input[name="stock_quantity"]';
     this.saveButton = 'button:has-text("Save")';
-    this.cancelButton = 'button:has-text("Cancel")';
+    this.discardButton = 'button:has-text("Discard")';
     
     // Analytics tab elements
     this.salesChart = '[data-testid="sales-chart"]';

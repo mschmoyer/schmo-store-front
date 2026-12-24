@@ -56,3 +56,21 @@ export async function optimizeImage(bytes: Buffer, name: string): Promise<Buffer
     413
   );
 }
+
+/**
+ * Draw an uploaded image as a square icon.
+ *
+ * The whole image is kept, with room around it when it is not square, since cropping a logo loses
+ * part of a word.
+ *
+ * @param bytes - A stored image.
+ * @param size - Width and height in pixels.
+ * @param on - A six-digit hex colour to lay it on. Without one, see-through pixels stay that way.
+ * @returns PNG bytes.
+ */
+export async function iconPng(bytes: Buffer, size: number, on: string | null): Promise<Buffer> {
+  // Sharp flattens before it pads, in whichever order they are written, so the room needs the colour too.
+  const background = on ? `#${on}` : { r: 0, g: 0, b: 0, alpha: 0 };
+  const image = sharp(bytes).rotate().resize({ width: size, height: size, fit: 'contain', background });
+  return (on ? image.flatten({ background }) : image).png().toBuffer();
+}

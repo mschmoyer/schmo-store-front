@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { query } from '@/lib/database/connection';
+import { db, query } from '@/lib/database/connection';
 import { CountRow } from '@/lib/types/db-rows';
 import { requireAuth } from '@/lib/auth/session';
 
@@ -190,11 +190,16 @@ export async function DELETE(
         data: { deactivated: true }
       });
     } else {
-      // Safe to delete
-      await query(
-        'DELETE FROM suppliers WHERE id = $1 AND store_id = $2',
-        [supplierId, user.storeId]
-      );
+      // Products let go of the supplier first. Their foreign key spans (supplier_id, store_id) with
+      // ON DELETE SET NULL, so leaving it to the database would try to blank store_id and refuse.
+      // Their sourcing links stay: the page they point at still exists.
+      await db.transaction(async (tx) => {
+        await tx.query(
+          'UPDATE products SET supplier_id = NULL, updated_at = NOW() WHERE supplier_id = $1 AND store_id = $2',
+          [supplierId, user.storeId]
+        );
+        await tx.query('DELETE FROM suppliers WHERE id = $1 AND store_id = $2', [supplierId, user.storeId]);
+      });
 
       return NextResponse.json({
         success: true,

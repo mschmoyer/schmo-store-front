@@ -18,6 +18,20 @@ import { listMedia, storeMedia } from '@/lib/media/store';
 export const dynamic = 'force-dynamic';
 
 /**
+ * Read a paging parameter. Postgres refuses a fractional or infinite `LIMIT` with a 500.
+ *
+ * @param raw - The query string value.
+ * @param fallback - Used when it is missing or not a number.
+ * @param min - Smallest value allowed.
+ * @param max - Largest value allowed.
+ * @returns A whole number in range.
+ */
+function wholeNumber(raw: string | null, fallback: number, min: number, max: number): number {
+  const value = Number(raw || NaN);
+  return Number.isNaN(value) ? fallback : Math.trunc(Math.min(Math.max(value, min), max));
+}
+
+/**
  * GET /api/admin/media
  *
  * The store's uploaded images, newest first. Never selects the bytes.
@@ -31,8 +45,8 @@ export async function GET(request: NextRequest) {
     if (!user.storeId) throw new AdminApiError('Store not found', 404);
 
     const { searchParams } = new URL(request.url);
-    const limit = Math.min(Math.max(Number(searchParams.get('limit')) || 50, 1), 100);
-    const offset = Math.max(Number(searchParams.get('offset')) || 0, 0);
+    const limit = wholeNumber(searchParams.get('limit'), 50, 1, 100);
+    const offset = wholeNumber(searchParams.get('offset'), 0, 0, Number.MAX_SAFE_INTEGER);
 
     const { media, total } = await listMedia(user.storeId, limit, offset);
     return NextResponse.json({ success: true, media, total, limit, offset });

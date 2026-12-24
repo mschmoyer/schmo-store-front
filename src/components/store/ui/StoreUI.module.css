@@ -33,7 +33,8 @@
 }
 
 .bandSurface {
-  background-color: var(--st-surface);
+  /* Clear when the page has a background image, so the image runs behind the content. */
+  background-color: var(--stx-band-surface, var(--st-surface));
 }
 
 .bandSunken {
@@ -47,6 +48,8 @@
 .bandBrand {
   background-color: var(--st-brand);
   color: var(--st-on-brand);
+  --stx-brand-ink: var(--st-on-brand);
+  --stx-note-ink-large: var(--st-on-brand);
 }
 
 /*
@@ -91,20 +94,88 @@
   flex-direction: column;
   gap: var(--st-space-2);
   min-width: 0;
+  max-width: 100%;
 }
 
 .sectionSub {
   color: var(--st-text-muted);
   font-size: var(--st-body);
-  max-width: 62ch;
+  max-width: min(62ch, 100%);
 }
 
 .eyebrow {
+  max-width: 100%;
+  font-family: var(--stx-font-label, inherit);
   font-size: var(--st-small);
   font-weight: 600;
   letter-spacing: 0.09em;
   text-transform: uppercase;
-  color: var(--st-brand);
+  color: var(--stx-brand-ink, var(--st-brand));
+}
+
+/* The one expressive line: a tagline, a product summary. */
+.accentLine {
+  font-family: var(--stx-font-accent, var(--st-font-body));
+  font-size: calc(var(--st-h5) * 1.1);
+  line-height: 1.25;
+  color: var(--stx-note-ink, var(--stx-brand-ink));
+}
+
+/* Never under 24px: its colour is only held to the large-text ratio. */
+.tagline {
+  max-width: 100%;
+  font-family: var(--stx-font-accent, var(--st-font-body));
+  font-size: max(1.5rem, var(--st-h4));
+  line-height: 1.2;
+  color: var(--stx-note-ink-large);
+}
+
+/* A page's own title is its `h1` for readers and search engines, at the size it always had. */
+h1.pageTitle {
+  font-size: var(--st-h2);
+}
+
+h1.titleSmall,
+h2.titleSmall {
+  font-size: var(--st-h4);
+}
+
+h1.titleLarge,
+h2.titleLarge {
+  font-size: clamp(calc(var(--st-h2) * 1.12), 5vw, calc(var(--st-h2) * 1.4));
+  overflow-wrap: anywhere;
+}
+
+h1.titleDisplay,
+h2.titleDisplay {
+  font-size: clamp(calc(var(--st-h2) * 1.35), 7.5vw, calc(var(--st-h2) * 2));
+  line-height: 1.02;
+  overflow-wrap: anywhere;
+}
+
+.titleLine {
+  display: flex;
+  align-items: center;
+  gap: var(--st-space-4);
+  align-self: stretch;
+}
+
+.titleLineCenter::before,
+.titleLine::after {
+  content: '';
+  flex: 1 1 var(--st-space-5);
+  border-bottom: 1px var(--stx-rule-style, solid) var(--st-border-strong);
+  /* Nothing at all below 32px: beside a title that wraps, a stub reads as a stray dash. */
+  mask: linear-gradient(currentcolor, currentcolor) no-repeat 0 0 / calc((100% - 32px) * 999) 100%;
+}
+
+.sectionHeadText:has(.titleLine) {
+  flex: 1 1 auto;
+}
+
+.sectionHeadCenter .sectionHeadText:has(.titleLine) {
+  width: 100%;
+  align-items: center;
 }
 
 /* -- Button --------------------------------------------------------------- */
@@ -124,7 +195,7 @@
   border-radius: var(--st-radius-button);
   background-color: var(--_bg);
   color: var(--_fg);
-  font-family: var(--st-font-body);
+  font-family: var(--stx-font-label, var(--st-font-body));
   font-size: var(--st-body);
   font-weight: var(--stx-btn-weight);
   letter-spacing: var(--stx-btn-tracking);
@@ -229,7 +300,7 @@
   align-items: baseline;
   flex-wrap: wrap;
   gap: var(--st-space-2);
-  font-family: var(--st-font-body);
+  font-family: var(--stx-font-label, var(--st-font-body));
 }
 
 .priceNow {
@@ -264,6 +335,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--st-space-2);
+  font-family: var(--stx-font-label, inherit);
   font-size: var(--st-small);
   color: var(--st-text-muted);
   line-height: 1.2;
@@ -307,6 +379,7 @@
 /* -- Pill / tag ----------------------------------------------------------- */
 
 .pill {
+  font-family: var(--stx-font-label, inherit);
   display: inline-flex;
   align-items: center;
   gap: var(--st-space-2);
@@ -315,6 +388,7 @@
   border: 1px solid var(--st-border);
   background-color: var(--st-surface-raised);
   color: var(--st-text-muted);
+  font-family: var(--stx-font-label, inherit);
   font-size: var(--st-small);
   line-height: 1.4;
   white-space: nowrap;
@@ -325,6 +399,46 @@
   border-color: var(--st-brand);
   color: var(--st-on-brand);
   font-weight: 600;
+}
+
+/* A rubber stamp: two lines on a patch of its own, so no photograph can swallow it. */
+.pill[data-look='stamp'] {
+  --_ink: var(--st-text);
+  padding: 7px 11px;
+  border: 2px solid var(--_ink);
+  border-radius: 4px;
+  background-color: var(--st-surface-raised);
+  box-shadow:
+    inset 0 0 0 2px var(--st-surface-raised),
+    inset 0 0 0 3px var(--_ink);
+  color: var(--_ink);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  rotate: -5deg;
+}
+
+.pillBrand[data-look='stamp'] {
+  --_ink: var(--stx-brand-ink, var(--st-brand));
+}
+
+/* A cut label. Inverted rather than bordered: the notch would cut a border open. */
+.pill[data-look='tag'] {
+  padding: 5px 18px 5px 10px;
+  border: 0;
+  border-radius: 0;
+  background-color: var(--st-text);
+  color: var(--st-surface-raised);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: var(--stx-label-case, none);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 50%, 100% 100%, 0 100%);
+}
+
+.pillBrand[data-look='tag'] {
+  background-color: var(--st-brand);
+  color: var(--st-on-brand);
 }
 
 /* -- Form controls -------------------------------------------------------- */
@@ -453,7 +567,7 @@
 }
 
 .link {
-  color: var(--st-brand);
+  color: var(--stx-brand-ink, var(--st-brand));
   text-decoration: none;
   font-weight: 600;
   border-bottom: 1px solid transparent;
@@ -465,7 +579,7 @@
 
 .divider {
   border: 0;
-  border-top: 1px solid var(--st-border);
+  border-top: 1px var(--stx-rule-style, solid) var(--st-border);
   margin: 0;
 }
 

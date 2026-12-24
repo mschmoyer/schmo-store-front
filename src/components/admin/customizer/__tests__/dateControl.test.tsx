@@ -22,14 +22,14 @@ const endsAtField = SECTION_REGISTRY.countdown.settingsSchema.find(
 
 describe('the control chosen for a date setting', () => {
   it('is a date picker, not a text box', () => {
-    expect(controlFor(endsAtField, '')).toBe(DateControl);
+    expect(controlFor(endsAtField)).toBe(DateControl);
   });
 
   it('leaves every other text field alone', () => {
     const heading = SECTION_REGISTRY.countdown.settingsSchema.find(
       (field) => field.id === 'heading',
     )!;
-    expect(controlFor(heading, '')).not.toBe(DateControl);
+    expect(controlFor(heading)).not.toBe(DateControl);
   });
 });
 

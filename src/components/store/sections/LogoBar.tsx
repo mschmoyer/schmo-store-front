@@ -1,11 +1,14 @@
+import type * as React from 'react';
 import Link from 'next/link';
 
 import { bool, imageSrc, list, str } from '@/app/store/_lib/settings';
 import { resolveStoreHref } from '@/app/store/_lib/present';
 
-import { SectionHeading, StoreBand, StoreContainer, cx } from '../ui';
+import { cx } from '../ui';
+import { SectionBand } from './SectionBand';
 import type { SectionProps } from './types';
 import styles from './Sections.module.css';
+import motion from './LogoBar.module.css';
 
 /**
  * A row of brand or partner logos.
@@ -14,10 +17,8 @@ import styles from './Sections.module.css';
  * set type rather than being dropped, which is what makes this section usable
  * by a merchant who has the brand list but not the asset files.
  *
- * The `scroll` setting is intentionally not implemented as an infinite marquee:
- * a continuously moving strip is a motion-sensitivity problem and an
- * accessibility regression for a section whose entire content is decorative
- * credibility. The logos wrap instead.
+ * With `scroll` on, the row moves. It pauses under a pointer or focus, stands still for anyone who
+ * asked for less motion, and the second copy that makes the loop is hidden from assistive technology.
  *
  * @param props - {@link SectionProps}
  * @returns The band, or null when there are no logos
@@ -65,11 +66,29 @@ export function LogoBar({ section, ctx }: SectionProps) {
   if (entries.length === 0) return null;
 
   return (
-    <StoreBand tone="surface" tight>
-      <StoreContainer>
-        <SectionHeading heading={str(settings, 'heading')} align="center" />
+    <SectionBand
+      section={section}
+      ctx={ctx}
+      tight
+      title={{ heading: str(settings, 'heading'), align: 'center' }}
+    >
+      {bool(settings, 'scroll') ? (
+        <div
+          className={cx(motion.marquee, grayscale && styles.logosMuted)}
+          style={{ '--_duration': `${Math.max(entries.length, 5) * 4}s` } as React.CSSProperties}
+          // Focusable, so a keyboard or a tap can stop it even when no logo is a link.
+          tabIndex={0}
+          role="group"
+          aria-label={str(settings, 'heading') || 'Logos'}
+        >
+          <div className={motion.track}>{entries}</div>
+          <div className={cx(motion.track, motion.copy)} aria-hidden="true" inert>
+            {entries}
+          </div>
+        </div>
+      ) : (
         <div className={cx(styles.logos, grayscale && styles.logosMuted)}>{entries}</div>
-      </StoreContainer>
-    </StoreBand>
+      )}
+    </SectionBand>
   );
 }

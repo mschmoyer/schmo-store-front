@@ -15,15 +15,19 @@
  *    after the merchant stops, so a colour drag is one row write rather than
  *    two hundred.
  *
- * Losing work is treated as the worst possible outcome: the draft autosaves,
- * the status pill always says where things stand, and leaving with a save still
- * in flight prompts.
+ * Losing work is treated as the worst possible outcome: the draft autosaves
+ * (`state/useDraftSaver`), the status pill always says where things stand, and
+ * leaving with a save still in flight prompts.
+ *
+ * It opens the home page or one custom page at a time (`state/useOpenDocument`);
+ * `state/documents` decides which endpoint each half of the document belongs to.
  */
 
 import * as React from 'react';
 import { notifications } from '@mantine/notifications';
 import { IconAlertCircle, IconCheck } from '@tabler/icons-react';
 
+import { useStoredSetting } from '@/hooks/useStoredSetting';
 import { Button, Card, CardBody, EmptyState, Spinner } from '@/components/ui';
 import {
   PRESETS,
@@ -38,29 +42,36 @@ import * as api from './api';
 import { CatalogProvider, type Catalog } from './CatalogContext';
 import { ConfirmDialog } from './chrome/ConfirmDialog';
 import { PublishDialog } from './chrome/PublishDialog';
-import type { SaveState } from './chrome/SaveStatus';
+import pageStyles from './chrome/pages.module.css';
+import { PageSwitcher } from './chrome/PageSwitcher';
 import { TopBar } from './chrome/TopBar';
+import { VersionHistory } from './chrome/VersionHistory';
 import { contrastFindings, hasBlockingFinding } from './contrast/findings';
 import { PreviewFrame, type ViewportId } from './preview/PreviewFrame';
 import { AddSectionPicker } from './rail/AddSectionPicker';
-import { Rail } from './rail/Rail';
+import { Rail, type RailProps } from './rail/Rail';
 import { THEME_GROUPS } from './rail/themeSchema';
-import { diffDocs } from './state/diff';
+import { diffDocuments } from './state/documentDiff';
+import {
+  pageChanged,
+  publishDocument,
+  themeChanged,
+  versionDocument,
+  type LoadedDocument,
+} from './state/documents';
 import {
   canRedo as canRedoOf,
   canUndo as canUndoOf,
-  cloneDoc,
   customizerReducer,
   hasUnpublishedChanges,
-  hasUnsavedEdits,
   initialState,
   canAddSection,
 } from './state/reducer';
 import type { CustomizerDoc, Selection } from './state/types';
+import { serverRendered } from './state/serverRendered';
+import { useDraftSaver } from './state/useDraftSaver';
+import { useOpenDocument } from './state/useOpenDocument';
 import styles from './Customizer.module.css';
-
-/** How long after the last edit the draft is written to the database. */
-const AUTOSAVE_DELAY_MS = 900;
 
 const EMPTY_DOC: CustomizerDoc = { theme: {}, sections: [] };
 
@@ -76,6 +87,7 @@ export interface CustomizerProps {
 type Dialog =
   | { kind: 'none' }
   | { kind: 'publish' }
+  | { kind: 'history' }
   | { kind: 'discard' }
   | { kind: 'reset' }
   | { kind: 'preset'; presetId: string };
@@ -87,13 +99,19 @@ type Dialog =
  */
 export function Customizer({ fontScopeClassName }: CustomizerProps): React.ReactElement {
   const [state, dispatch] = React.useReducer(customizerReducer, initialState(EMPTY_DOC));
-  const [booting, setBooting] = React.useState(true);
-  const [bootError, setBootError] = React.useState<string | null>(null);
-  const [meta, setMeta] = React.useState({ storeId: '', storeSlug: '', storeName: '' });
-  const [previewSrc, setPreviewSrc] = React.useState<string | null>(null);
-  const [viewport, setViewport] = React.useState<ViewportId>('desktop');
-  const [saveState, setSaveState] = React.useState<SaveState>('idle');
-  const [lastSavedAt, setLastSavedAt] = React.useState<number | null>(null);
+  const [meta, setMeta] = React.useState({
+    storeId: '',
+    storeSlug: '',
+    storeName: '',
+    defaultTitle: '',
+  });
+  const [previewToken, setPreviewToken] = React.useState<string | null>(null);
+  const [viewport, setViewport] = useStoredSetting<ViewportId>({
+    page: 'customizer',
+    name: 'viewport',
+    fallback: 'desktop',
+    allowed: ['desktop', 'tablet', 'mobile'],
+  });
   const [publishing, setPublishing] = React.useState(false);
   const [dialog, setDialog] = React.useState<Dialog>({ kind: 'none' });
   const [pickerOpen, setPickerOpen] = React.useState(false);
@@ -106,41 +124,37 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
   });
 
   const { present } = state;
+  const { page } = present;
   const { storeSlug } = meta;
 
+  const onSaved = React.useCallback((doc: CustomizerDoc, token: string | null): void => {
+    if (token) setPreviewToken(token);
+    dispatch({ type: 'saved', doc });
+  }, []);
+  const { saveState, lastSavedAt, flush, markSaved } = useDraftSaver({
+    present,
+    saved: state.saved,
+    paused: previewToken === null,
+    onSaved,
+  });
+
+  const onLoaded = React.useCallback((loaded: LoadedDocument): void => {
+    const { doc, published, previewToken: token, ...shop } = loaded;
+    setMeta(shop);
+    setPreviewToken(token);
+    dispatch({ type: 'hydrate', doc, published });
+  }, []);
+  const { booting, bootError, opening, goTo } = useOpenDocument(flush, onLoaded);
+
+  // One frame per page: the frame pins its address, so another page needs another frame.
+  const previewSrc = previewToken ? previewUrl(storeSlug, previewToken, page?.slug) : null;
+
   /* ------------------------------------------------------------------ *
-   * Boot
+   * Catalogue
    * ------------------------------------------------------------------ */
 
   React.useEffect(() => {
     let cancelled = false;
-
-    void (async () => {
-      try {
-        const payload = await api.loadTheme();
-        if (cancelled) return;
-
-        const doc: CustomizerDoc = { theme: payload.theme ?? {}, sections: payload.sections ?? [] };
-        const published: CustomizerDoc | null = payload.published
-          ? { theme: payload.published.theme ?? {}, sections: payload.published.sections ?? [] }
-          : null;
-
-        setMeta({
-          storeId: payload.storeId,
-          storeSlug: payload.storeSlug,
-          storeName: payload.storeName || payload.storeSlug,
-        });
-        setPreviewSrc(previewUrl(payload.storeSlug, payload.previewToken));
-        dispatch({ type: 'hydrate', doc, published });
-        setBooting(false);
-      } catch (error) {
-        if (cancelled) return;
-        setBootError(
-          error instanceof Error ? error.message : 'Could not load your storefront theme.',
-        );
-        setBooting(false);
-      }
-    })();
 
     void (async () => {
       try {
@@ -169,77 +183,24 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
 
   const resolved = React.useMemo(() => resolveTheme(present.theme), [present.theme]);
   const findings = React.useMemo(() => contrastFindings(present.theme), [present.theme]);
-  const unsaved = hasUnsavedEdits(state);
   const unpublished = hasUnpublishedChanges(state);
+  /** A page publishes the shop-wide theme too, but only when there is something in it to publish. */
+  const themeGoesLive = themeChanged(present, state.published);
+  const blocked = (!page || themeGoesLive) && hasBlockingFinding(findings);
   const savedSections = React.useMemo(
-    () => JSON.stringify(state.saved.sections),
-    [state.saved.sections],
+    () =>
+      JSON.stringify([
+        state.saved.sections,
+        state.saved.page?.title,
+        state.saved.navigation,
+        serverRendered(state.saved.theme),
+      ]),
+    [state.saved.sections, state.saved.page, state.saved.navigation, state.saved.theme],
   );
   const changes = React.useMemo(
-    () => diffDocs(state.published, present),
+    () => diffDocuments(state.published, present),
     [state.published, present],
   );
-
-  /* ------------------------------------------------------------------ *
-   * Autosave
-   * ------------------------------------------------------------------ */
-
-  const inFlight = React.useRef(false);
-  const pending = React.useRef<CustomizerDoc | null>(null);
-
-  const persist = React.useCallback(async (doc: CustomizerDoc): Promise<void> => {
-    if (inFlight.current) {
-      // Coalesce: whatever arrives while a save runs becomes the next save.
-      pending.current = doc;
-      return;
-    }
-    inFlight.current = true;
-    setSaveState('saving');
-
-    try {
-      const { previewToken } = await api.saveDraft({ theme: doc.theme, sections: doc.sections });
-      setPreviewSrc(previewUrl(storeSlug, previewToken));
-      dispatch({ type: 'saved', doc });
-      setLastSavedAt(Date.now());
-      setSaveState('saved');
-    } catch (error) {
-      setSaveState('error');
-      notifications.show({
-        color: 'red',
-        title: 'Could not save your draft',
-        message:
-          error instanceof Error
-            ? error.message
-            : 'Your changes are still here, but they have not reached the server.',
-        icon: <IconAlertCircle size={16} />,
-      });
-    } finally {
-      inFlight.current = false;
-      const next = pending.current;
-      pending.current = null;
-      if (next) void persist(next);
-    }
-  }, [storeSlug]);
-
-  React.useEffect(() => {
-    if (booting || !unsaved) return undefined;
-    setSaveState('dirty');
-    const doc = cloneDoc(present);
-    const timer = window.setTimeout(() => void persist(doc), AUTOSAVE_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [present, unsaved, booting, persist]);
-
-  // A merchant closing the tab mid-save should be warned; one who has been
-  // saved should not be nagged.
-  React.useEffect(() => {
-    const onBeforeUnload = (event: BeforeUnloadEvent): void => {
-      if (!unsaved && !inFlight.current) return;
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [unsaved]);
 
   /* ------------------------------------------------------------------ *
    * Editing actions
@@ -250,11 +211,15 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
   }, []);
 
   const onSectionSetting = React.useCallback(
-    (id: string, fieldId: string, value: unknown): void => {
-      dispatch({ type: 'sections/setting', id, field: fieldId, value, at: Date.now() });
+    (id: string, fieldId: string, value: unknown, mergeKey?: string): void => {
+      dispatch({ type: 'sections/setting', id, field: fieldId, value, mergeKey, at: Date.now() });
     },
     [],
   );
+
+  const onPageChange = React.useCallback<RailProps['onPageChange']>((patch, field): void => {
+    dispatch({ type: 'page/set', patch, mergeKey: `page:${field}`, at: Date.now() });
+  }, []);
 
   const onApplyFix = React.useCallback(
     (fix: { path: string; value: string | null }): void => {
@@ -295,7 +260,7 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (!(event.metaKey || event.ctrlKey)) return;
-      if (event.key.toLowerCase() !== 'z') return;
+      if (event.key.toLowerCase() !== 'z' || opening) return;
       const target = event.target as HTMLElement | null;
       // Let a text field keep its own undo stack.
       if (target && /^(INPUT|TEXTAREA)$/.test(target.tagName)) return;
@@ -304,55 +269,82 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [opening]);
 
   /* ------------------------------------------------------------------ *
    * Lifecycle actions
    * ------------------------------------------------------------------ */
 
-  const onPublish = React.useCallback(async (): Promise<void> => {
-    setPublishing(true);
-    try {
-      // Flush anything not yet written, so publish never promotes a stale draft.
-      if (hasUnsavedEdits(state)) {
-        await api.saveDraft({ theme: present.theme, sections: present.sections });
-        dispatch({ type: 'saved', doc: cloneDoc(present) });
+  const onPublish = React.useCallback(
+    async (pageOnly = false): Promise<void> => {
+      setPublishing(true);
+      try {
+        // Publishing promotes the saved draft, so everything on screen has to be in it first.
+        if (!(await flush())) return;
+        const doc = await publishDocument(present, state.published, pageOnly);
+        dispatch({ type: 'published', doc });
+        markSaved();
+        setDialog({ kind: 'none' });
+        setReloadToken((n) => n + 1);
+        notifications.show({
+          color: 'green',
+          title: present.page ? `"${present.page.title}" is live` : 'Your storefront is live',
+          message: 'Every visitor sees these changes within a minute.',
+          icon: <IconCheck size={16} />,
+        });
+      } catch (error) {
+        notifications.show({
+          color: 'red',
+          title: 'Publish failed',
+          message:
+            error instanceof Error ? error.message : 'Nothing was changed on your live shop.',
+          icon: <IconAlertCircle size={16} />,
+        });
+      } finally {
+        setPublishing(false);
       }
-      const payload = await api.publishDraft();
-      dispatch({
-        type: 'published',
-        doc: { theme: payload.theme ?? {}, sections: payload.sections ?? [] },
-      });
-      setLastSavedAt(Date.now());
-      setSaveState('saved');
-      setDialog({ kind: 'none' });
-      setReloadToken((n) => n + 1);
-      notifications.show({
-        color: 'green',
-        title: 'Your storefront is live',
-        message: 'Every visitor now sees these changes.',
-        icon: <IconCheck size={16} />,
-      });
-    } catch (error) {
-      notifications.show({
-        color: 'red',
-        title: 'Publish failed',
-        message: error instanceof Error ? error.message : 'Nothing was changed on your live shop.',
-        icon: <IconAlertCircle size={16} />,
-      });
-    } finally {
-      setPublishing(false);
-    }
-  }, [present, state]);
+    },
+    [flush, markSaved, present, state.published],
+  );
+
+  const onRestore = React.useCallback(
+    async (id: string): Promise<boolean> => {
+      try {
+        // An autosave still waiting would otherwise land on top of the restored draft.
+        if (!(await flush())) return false;
+        const { content } = await api.restoreVersion(id);
+        dispatch({ type: 'restored', doc: versionDocument(content, present.theme) });
+        markSaved();
+        return true;
+      } catch (error) {
+        notifications.show({
+          color: 'red',
+          title: 'Could not restore that version',
+          message: error instanceof Error ? error.message : 'Your draft is unchanged.',
+        });
+        return false;
+      }
+    },
+    [flush, markSaved, present.theme],
+  );
 
   const onDiscard = React.useCallback(async (): Promise<void> => {
+    if (page) {
+      dispatch({ type: 'page/revert' });
+      setDialog({ kind: 'none' });
+      return;
+    }
     setPublishing(true);
     try {
+      if (!(await flush())) return;
       const payload = await api.resetDraft();
-      const doc: CustomizerDoc = { theme: payload.theme ?? {}, sections: payload.sections ?? [] };
+      const doc: CustomizerDoc = {
+        theme: payload.theme ?? {},
+        sections: payload.sections ?? [],
+        navigation: payload.navigation ?? {},
+      };
       dispatch({ type: 'hydrate', doc, published: state.published });
-      setSaveState('saved');
-      setLastSavedAt(Date.now());
+      markSaved();
       setDialog({ kind: 'none' });
       setReloadToken((n) => n + 1);
     } catch (error) {
@@ -364,17 +356,27 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
     } finally {
       setPublishing(false);
     }
-  }, [state.published]);
+  }, [flush, markSaved, page, state.published]);
 
   const onResetToPreset = React.useCallback(async (): Promise<void> => {
     const presetId = typeof present.theme.preset === 'string' ? present.theme.preset : 'studio';
+    if (page) {
+      // The server's reset replaces the home page's sections, which are not what is open.
+      dispatch({ type: 'theme/preset', preset: presetId });
+      setDialog({ kind: 'none' });
+      return;
+    }
     setPublishing(true);
     try {
+      if (!(await flush())) return;
       const payload = await api.resetDraft(presetId);
-      const doc: CustomizerDoc = { theme: payload.theme ?? {}, sections: payload.sections ?? [] };
+      const doc: CustomizerDoc = {
+        theme: payload.theme ?? {},
+        sections: payload.sections ?? [],
+        navigation: payload.navigation ?? {},
+      };
       dispatch({ type: 'hydrate', doc, published: state.published });
-      setSaveState('saved');
-      setLastSavedAt(Date.now());
+      markSaved();
       setDialog({ kind: 'none' });
       setReloadToken((n) => n + 1);
     } catch (error) {
@@ -386,7 +388,7 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
     } finally {
       setPublishing(false);
     }
-  }, [present.theme.preset, state.published]);
+  }, [flush, markSaved, page, present.theme.preset, state.published]);
 
   /**
    * Switching preset throws theme overrides away, so confirm when there is
@@ -455,10 +457,16 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
 
   return (
     <CatalogProvider value={catalog}>
-      <div className={styles.shell}>
+      <div
+        className={`${styles.shell} ${opening ? pageStyles.opening : ''}`}
+        inert={opening}
+        aria-busy={opening}
+      >
         <TopBar
           storeName={meta.storeName}
           storeSlug={meta.storeSlug}
+          switcher={<PageSwitcher page={page} onOpen={goTo} />}
+          page={page && { slug: page.slug, live: Boolean(state.published?.page) }}
           viewport={viewport}
           onViewportChange={setViewport}
           canUndo={canUndoOf(state)}
@@ -466,6 +474,12 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
           onUndo={() => dispatch({ type: 'undo' })}
           onRedo={() => dispatch({ type: 'redo' })}
           onDiscard={() => setDialog({ kind: 'discard' })}
+          canDiscard={
+            page
+              ? Boolean(state.published?.page) && pageChanged(present, state.published)
+              : unpublished
+          }
+          onOpenHistory={() => setDialog({ kind: 'history' })}
           onPublish={() => setDialog({ kind: 'publish' })}
           onReloadPreview={() => setReloadToken((n) => n + 1)}
           saveState={saveState}
@@ -480,10 +494,14 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
             onTabChange={(tab) => dispatch({ type: 'tab', tab })}
             selection={state.selection}
             onSelect={onSelect}
+            page={page}
+            onPageChange={onPageChange}
             sections={present.sections}
             theme={present.theme}
             resolved={resolved as unknown as Record<string, unknown>}
             storeId={meta.storeId}
+            storeName={meta.storeName}
+            defaultTitle={meta.defaultTitle}
             onThemeChange={onThemeChange}
             onSectionSetting={onSectionSetting}
             onReorder={(ids) => dispatch({ type: 'sections/reorder', ids })}
@@ -504,6 +522,7 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
 
           {previewSrc ? (
             <PreviewFrame
+              key={page?.slug ?? ''}
               src={previewSrc}
               viewport={viewport}
               theme={present.theme}
@@ -531,23 +550,51 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
         onConfirm={() => void onPublish()}
         publishing={publishing}
         changes={changes}
-        blocking={hasBlockingFinding(findings) ? findings.filter((f) => f.level === 'fail') : []}
-        warnings={findings.filter((finding) => finding.level === 'warn')}
+        pageTitle={page?.title}
+        note={
+          page && themeGoesLive
+            ? 'Your theme has unpublished changes. They apply to every page of your shop and go live too. Unpublished changes to your home page and menus stay in the draft.'
+            : undefined
+        }
+        blocking={blocked ? findings.filter((f) => f.level === 'fail') : []}
+        warnings={
+          !page || themeGoesLive ? findings.filter((finding) => finding.level === 'warn') : []
+        }
         onGoToFinding={goToFinding}
+      />
+
+      <VersionHistory
+        opened={dialog.kind === 'history'}
+        onClose={() => setDialog({ kind: 'none' })}
+        page={page}
+        onRestore={onRestore}
+        // A restored page goes live alone. A restored theme still has to pass the readability check.
+        onPublish={() =>
+          !page && blocked ? setDialog({ kind: 'publish' }) : void onPublish(page !== undefined)
+        }
+        publishing={publishing}
+        themeStays={page !== undefined && themeGoesLive}
       />
 
       <ConfirmDialog
         opened={dialog.kind === 'discard'}
-        title="Discard your draft?"
+        title={page ? `Discard changes to "${page.title}"?` : 'Discard your draft?'}
         description="Your live storefront is not affected either way."
         destructive
         busy={publishing}
         confirmLabel="Discard the draft"
         body={
-          <p>
-            This throws away every unpublished change and puts the draft back to exactly what your
-            live storefront serves right now. It cannot be undone.
-          </p>
+          page ? (
+            <p>
+              This page goes back to its live version. Your theme is shared by the whole shop, so
+              changes to it stay in the draft. You can undo this until you leave the page.
+            </p>
+          ) : (
+            <p>
+              This throws away every unpublished change and puts the draft back to exactly what
+              your live storefront serves right now, menus included. It cannot be undone.
+            </p>
+          )
         }
         onCancel={() => setDialog({ kind: 'none' })}
         onConfirm={() => void onDiscard()}
@@ -561,10 +608,17 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
         busy={publishing}
         confirmLabel="Reset the draft"
         body={
-          <p>
-            Your theme settings <strong>and every section</strong> go back to the way this preset
-            ships. Any copy you have written in a section will be replaced.
-          </p>
+          page ? (
+            <p>
+              Your theme settings go back to the way this preset ships, on every page. No
+              page&rsquo;s sections change.
+            </p>
+          ) : (
+            <p>
+              Your theme settings <strong>and every section</strong> go back to the way this preset
+              ships. Any copy you have written in a section will be replaced.
+            </p>
+          )
         }
         onCancel={() => setDialog({ kind: 'none' })}
         onConfirm={() => void onResetToPreset()}

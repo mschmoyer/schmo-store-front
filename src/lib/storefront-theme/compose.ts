@@ -56,6 +56,10 @@ export const COMPOSER_SECTION_GUIDE: Record<SectionType, string> = {
   'blog-posts': 'A strip of recent blog posts.',
   'logo-bar': 'A row of partner or press logos.',
   countdown: 'A timer for a sale or a launch. Use sparingly.',
+  gallery: 'Several pictures: a grid, a masonry wall or a sideways strip. Never invent image addresses.',
+  video: 'One YouTube, Vimeo or video file link. Only use a link the merchant gave you.',
+  columns: 'Two to four side-by-side blocks, each with a picture or icon, words and a link.',
+  comparison: 'A table comparing up to four options. Cells are short text, "yes" or "no".',
 };
 
 /**

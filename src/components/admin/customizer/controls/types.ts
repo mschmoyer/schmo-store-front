@@ -26,6 +26,10 @@ export interface SettingControlProps {
   notice?: React.ReactNode;
   /** Disables the control while a destructive operation is in flight. */
   disabled?: boolean;
+  /** What the engine uses while an optional colour is unset, so "automatic" can be seen. */
+  automatic?: string;
+  /** The value comes from the preset, so there is nothing of the merchant's to clear. */
+  inherited?: boolean;
 }
 
 /** A control component. */

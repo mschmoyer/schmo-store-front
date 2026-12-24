@@ -1,0 +1,126 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-4);
+  margin-bottom: var(--space-7);
+}
+
+.identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  flex: 1 1 360px;
+  min-width: 0;
+}
+
+/* Beside the back arrow however long it is, or it would wrap to a line of its own. */
+.title {
+  max-width: calc(100% - 34px - var(--space-3));
+  overflow-wrap: anywhere;
+}
+
+.badges {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.meta {
+  flex-basis: 100%;
+}
+
+.actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-4);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.summary,
+.more {
+  display: none;
+}
+
+.menu {
+  overflow-y: auto;
+}
+
+.menu :global(.mantine-Menu-item) {
+  min-height: 44px;
+}
+
+@media (max-width: 47.99em) {
+  .header {
+    flex-wrap: nowrap;
+    gap: var(--space-1);
+    margin-bottom: var(--space-2);
+  }
+
+  .identity {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    align-content: start;
+    align-items: start;
+    gap: 2px var(--space-1);
+  }
+
+  .back {
+    grid-row: 1 / span 2;
+    width: 44px;
+    height: 44px;
+    margin-left: calc(-1 * var(--space-2));
+    border-color: transparent;
+    background: transparent;
+  }
+
+  /* Two lines of the name, and no more: the fields below are why the merchant is here. */
+  .header .title {
+    max-width: none;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    padding-top: var(--space-2);
+    font-size: 1.125rem;
+  }
+
+  .summary {
+    display: block;
+    grid-column: 2;
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+  }
+
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: var(--space-1-5);
+    border-radius: 999px;
+    background: var(--border-strong);
+  }
+
+  .dot[data-listed] {
+    background: var(--success-solid);
+  }
+
+  .badges,
+  .meta,
+  .actions {
+    display: none;
+  }
+
+  .more {
+    display: block;
+    margin-right: calc(-1 * var(--space-2));
+  }
+}
