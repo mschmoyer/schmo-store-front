@@ -85,6 +85,7 @@ const HOLDS_NO_IMAGES = new Set([
   'orders',
   'platform_admin_audit',
   'product_media',
+  'product_options', // production only: an unused value_meta column from an earlier version
   'purchase_order_status_history',
   'store_integrations',
   'store_refresh_state',

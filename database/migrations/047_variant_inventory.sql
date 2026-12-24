@@ -485,7 +485,14 @@ $$ LANGUAGE plpgsql;
 
 /* Positions 1 to 3 leave no spare number to park one in, so two options can only change places if
  * the check waits for the end of the statement. */
+-- Production's options table came from an earlier version of variants, where these two names belong to
+-- constraints. An index that serves a constraint can only be dropped through it.
+ALTER TABLE public.product_options DROP CONSTRAINT IF EXISTS product_options_product_position_key;
 DROP INDEX IF EXISTS public.product_options_product_position_key;
+ALTER TABLE public.product_options DROP CONSTRAINT IF EXISTS product_options_product_name_key;
+CREATE UNIQUE INDEX IF NOT EXISTS product_options_product_name_key
+  ON public.product_options (store_id, product_id, lower(name));
+ALTER TABLE public.product_options ALTER COLUMN name TYPE VARCHAR(100);
 ALTER TABLE public.product_options DROP CONSTRAINT IF EXISTS product_options_position_unique;
 ALTER TABLE public.product_options ADD CONSTRAINT product_options_position_unique
   UNIQUE (store_id, product_id, position) DEFERRABLE INITIALLY IMMEDIATE;
@@ -581,6 +588,9 @@ COMMENT ON COLUMN public.order_items.variant_id IS
 COMMENT ON COLUMN public.order_items.variant_options IS
   '[{"name","value"}] as they read when sold. Choices only; free-form personalisation is not this.';
 
+-- Both can exist already in an older shape, which IF NOT EXISTS above and below would keep.
+ALTER TABLE public.order_items ALTER COLUMN variant_title TYPE VARCHAR(500);
+DROP INDEX IF EXISTS public.idx_order_items_variant;
 CREATE INDEX IF NOT EXISTS idx_order_items_variant
   ON public.order_items (store_id, variant_id) WHERE variant_id IS NOT NULL;
 
