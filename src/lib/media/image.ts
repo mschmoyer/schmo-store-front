@@ -245,3 +245,29 @@ function readU24LE(b: Uint8Array, o: number): number {
 function readU32LE(b: Uint8Array, o: number): number {
   return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
 }
+
+/**
+ * Whether re-encoding this image as a single picture would lose an animation.
+ *
+ * Every GIF counts. Telling a still one apart means walking its blocks, and a still GIF large
+ * enough for the answer to matter is rare.
+ *
+ * @param b - An image {@link probeImage} accepts.
+ * @returns True for a GIF, an animated WebP or an animated PNG.
+ */
+export function isAnimated(b: Uint8Array): boolean {
+  const format = probeImage(b)?.format;
+  if (format === 'image/gif') return true;
+  if (format === 'image/webp') return readAscii(b, 12, 4) === 'VP8X' && (b[20] & 0x02) !== 0;
+  if (format !== 'image/png') return false;
+
+  /* An animated PNG declares itself with an acTL chunk, which must come before the pixel data. */
+  let offset = 8;
+  while (offset + 8 <= b.length) {
+    const kind = readAscii(b, offset + 4, 4);
+    if (kind === 'acTL') return true;
+    if (kind === 'IDAT') return false;
+    offset += 12 + readU32(b, offset);
+  }
+  return false;
+}

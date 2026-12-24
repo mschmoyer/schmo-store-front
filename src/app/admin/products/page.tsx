@@ -964,6 +964,7 @@ export default function ProductsAdminPage(): React.ReactElement {
            * chose — and duplicating is how a merchant creates their second through thousandth
            * product. */
           unique_sku: true,
+          copy_of: row.id,
           slug: undefined,
           status: 'draft',
           stock_quantity: 0

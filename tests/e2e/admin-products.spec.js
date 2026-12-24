@@ -264,16 +264,24 @@ test.describe('Admin catalogue', () => {
     await page.reload({ waitUntil: 'networkidle' });
     await expect(page.locator(`img[src="${src}"]`).first()).toBeVisible({ timeout: 20000 });
 
-    /*
-     * Clean up through the delete path, which also asserts the thing that makes deletion safe:
-     * removing an image takes its URL off every product that used it, so the suite cannot leave a
-     * demo product pointing at a URL that now 404s.
-     */
-    const deleted = await page.request.delete(`/api/admin/media/${src.split('/').pop()}`, {
-      headers: { Origin: 'http://localhost:3000' }
+    /* While the product shows it, the image cannot be deleted. Once removed and saved, it can. */
+    const deleteImage = () =>
+      page.request.delete(`/api/admin/media/${src.split('/').pop()}`, {
+        headers: { Origin: 'http://localhost:3000' }
+      });
+    expect((await deleteImage()).status()).toBe(409);
+
+    const productUrl = `/api/admin/products/${new URL(page.url()).pathname.split('/').pop()}`;
+    const { product } = (await (await page.request.get(productUrl)).json()).data;
+    const detached = await page.request.put(productUrl, {
+      headers: { Origin: 'http://localhost:3000' },
+      data: {
+        gallery_images: (product.gallery_images ?? []).filter((url) => url !== src),
+        featured_image_url: product.featured_image_url === src ? null : product.featured_image_url
+      }
     });
-    expect(deleted.status()).toBe(200);
-    expect((await deleted.json()).detached_from_products).toBe(1);
+    expect(detached.ok()).toBe(true);
+    expect((await deleteImage()).status()).toBe(200);
 
     await page.reload({ waitUntil: 'networkidle' });
     await expect(page.locator(`img[src="${src}"]`)).toHaveCount(0);

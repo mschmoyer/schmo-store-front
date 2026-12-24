@@ -25,6 +25,7 @@
  */
 
 import { db } from '@/lib/database';
+import { saveWithMedia } from '@/lib/media/references';
 
 import { normalizeSections } from './sections';
 import type { PageSeo, StorePage, StorePageSummary } from './pages';
@@ -251,18 +252,24 @@ export async function createPage(
 ): Promise<StorePageRecord | null> {
   if (!storeId) throw new Error('createPage requires a storeId');
 
-  const result = await db.query<PageRow>(
-    `INSERT INTO store_pages (store_id, slug, status, title, sections, seo)
-     VALUES ($1, $2, 'draft', $3, $4::jsonb, $5::jsonb)
-     ON CONFLICT (store_id, slug, status) DO NOTHING
-     RETURNING ${SELECT_COLUMNS}`,
-    [
-      storeId,
-      page.slug,
-      page.title,
-      JSON.stringify(page.sections ?? []),
-      JSON.stringify(page.seo ?? {}),
-    ],
+  const result = await saveWithMedia(
+    db,
+    [page.sections, page.seo],
+    async () => null,
+    (q) =>
+      q.query<PageRow>(
+        `INSERT INTO store_pages (store_id, slug, status, title, sections, seo)
+         VALUES ($1, $2, 'draft', $3, $4::jsonb, $5::jsonb)
+         ON CONFLICT (store_id, slug, status) DO NOTHING
+         RETURNING ${SELECT_COLUMNS}`,
+        [
+          storeId,
+          page.slug,
+          page.title,
+          JSON.stringify(page.sections ?? []),
+          JSON.stringify(page.seo ?? {}),
+        ],
+      ),
   );
 
   return result.rows[0] ? toRecord(result.rows[0]) : null;
@@ -285,22 +292,32 @@ export async function updatePage(
 ): Promise<StorePageRecord | null> {
   if (!storeId) throw new Error('updatePage requires a storeId');
 
-  const result = await db.query<PageRow>(
-    `UPDATE store_pages
-        SET title      = COALESCE($3, title),
-            sections   = COALESCE($4::jsonb, sections),
-            seo        = COALESCE($5::jsonb, seo),
-            version    = version + 1,
-            updated_at = NOW()
-      WHERE store_id = $1 AND slug = $2 AND status = 'draft'
-      RETURNING ${SELECT_COLUMNS}`,
-    [
-      storeId,
-      slug,
-      patch.title ?? null,
-      patch.sections === undefined ? null : JSON.stringify(patch.sections),
-      patch.seo === undefined ? null : JSON.stringify(patch.seo),
-    ],
+  const result = await saveWithMedia(
+    db,
+    [patch.sections, patch.seo],
+    (q) =>
+      q.query('SELECT sections, seo FROM store_pages WHERE store_id = $1 AND slug = $2 FOR UPDATE', [
+        storeId,
+        slug,
+      ]),
+    (q) =>
+      q.query<PageRow>(
+        `UPDATE store_pages
+            SET title      = COALESCE($3, title),
+                sections   = COALESCE($4::jsonb, sections),
+                seo        = COALESCE($5::jsonb, seo),
+                version    = version + 1,
+                updated_at = NOW()
+          WHERE store_id = $1 AND slug = $2 AND status = 'draft'
+          RETURNING ${SELECT_COLUMNS}`,
+        [
+          storeId,
+          slug,
+          patch.title ?? null,
+          patch.sections === undefined ? null : JSON.stringify(patch.sections),
+          patch.seo === undefined ? null : JSON.stringify(patch.seo),
+        ],
+      ),
   );
 
   return result.rows[0] ? toRecord(result.rows[0]) : null;

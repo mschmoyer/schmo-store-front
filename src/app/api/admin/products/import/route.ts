@@ -26,6 +26,7 @@ import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse, AdminApiError } from '@/lib/api/adminError';
 import { mapColumns, parseCell, parseCsv, reconcilePrices } from '@/lib/catalog/csv';
 import { uniqueProductSlug, recordSlugChange, slugify } from '@/lib/catalog/slug';
+import { assertNewMediaStored } from '@/lib/media/references';
 
 /** How many rows one file may carry. Beyond this the merchant should split the file. */
 const MAX_ROWS = 10_000;
@@ -201,7 +202,8 @@ export async function POST(request: NextRequest) {
             `SELECT * FROM products
               WHERE store_id = $1
                 AND CASE WHEN $2 <> '' THEN sku = $2 ELSE $3 <> '' AND slug = $3 END
-              LIMIT 1`,
+              LIMIT 1
+              FOR UPDATE`,
             [storeId, sku, handle]
           );
 
@@ -323,6 +325,7 @@ export async function POST(request: NextRequest) {
                 WHERE id = $${values.length - 1} AND store_id = $${values.length}`,
               values
             );
+            await assertNewMediaStored(tx, product, values);
 
             if (locks.length > 0) {
               await tx.query('SELECT lock_product_fields($1, $2, $3::text[])', [
@@ -407,12 +410,15 @@ export async function POST(request: NextRequest) {
              VALUES (${insertValues.map((_, n) => `$${n + 1}`).join(', ')})`,
             insertValues
           );
+          await assertNewMediaStored(tx, null, insertValues);
 
           outcomes.push({ line, sku: newSku, handle: slug, action: 'create', fields: columns });
           await tx.query(`RELEASE SAVEPOINT row_${i}`);
         } catch (error) {
           /* Undo just this row, leaving the transaction usable for the next one. */
           await tx.query(`ROLLBACK TO SAVEPOINT row_${i}`);
+          /* A category this row created was undone with it, so later rows must not use its id. */
+          categoryCache.clear();
           /*
            * One bad row does not fail the file. The message is the database's own where it is
            * useful to a merchant — "duplicate key" on a SKU tells them exactly what to fix — and

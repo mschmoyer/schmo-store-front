@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isPublicStore } from '@/lib/database/public-store';
 import { blogUtils } from '@/lib/blog';
 import { BlogFilters, BlogAPIResponse, BlogPostResponse } from '@/types/blog';
+import { AdminApiError } from '@/lib/api/AdminApiError';
 import { requireAuth, getSessionFromRequest } from '@/lib/auth/session';
 
 // GET /api/blog - List published blog posts with filtering and pagination
@@ -86,6 +87,9 @@ export async function POST(request: NextRequest) {
     
     return NextResponse.json(response, { status: 201 });
   } catch (error) {
+    if (error instanceof AdminApiError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error('Error creating blog post:', error);
     
     const response: BlogAPIResponse<null> = {

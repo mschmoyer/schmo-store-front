@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { db } from '../src/lib/database/connection';
+import { isDeadImage } from '../src/lib/media/references';
 
 interface SyncResult {
   totalCount: number;
@@ -133,57 +134,65 @@ async function syncProducts(apiKey: string, storeId: string): Promise<SyncResult
         const categoryName = product.product_category?.name || product.category || 'Other';
         const categoryId = await getOrCreateCategory(categoryName, storeId);
         
-        if (existingProduct.rows.length > 0) {
-          // Update existing product with inventory and category
-          await db.query(`
-            UPDATE products SET 
-              sku = $1,
-              name = $2,
-              short_description = $3,
-              base_price = $4,
-              featured_image_url = $5,
-              is_active = $6,
-              stock_quantity = $7,
-              category_id = $8,
-              updated_at = NOW()
-            WHERE shipstation_product_id = $9 AND store_id = $10
-          `, [
-            product.sku,
-            product.name,
-            product.description,
-            product.customs_value?.amount || 0,
-            product.thumbnail_url,
-            product.active !== false,
-            stockQuantity,
-            categoryId,
-            product.product_id,
-            storeId
-          ]);
-          result.updatedCount++;
-        } else {
-          // Insert new product with inventory and category
-          await db.query(`
-            INSERT INTO products (
-              id, store_id, shipstation_product_id, sku, name, slug, short_description, base_price, 
-              featured_image_url, is_active, stock_quantity, category_id, created_at, updated_at
-            ) VALUES (
-              gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW()
-            )
-          `, [
-            storeId,
-            product.product_id,
-            product.sku,
-            product.name,
-            product.sku.toLowerCase().replace(/[^a-z0-9]/g, '-'), // Generate slug from SKU
-            product.description,
-            product.customs_value?.amount || 0,
-            product.thumbnail_url,
-            product.active !== false,
-            stockQuantity,
-            categoryId
-          ]);
-          result.addedCount++;
-        }
+        // As in the app's own sync: a link to one of our images that has been deleted leaves the
+        // product's current image alone, and so does an image the merchant chose themselves.
+        await db.transaction(async (tx) => {
+          const deadImage = await isDeadImage(tx, product.thumbnail_url);
+
+          if (existingProduct.rows.length > 0) {
+            // Update existing product with inventory and category
+            await tx.query(`
+              UPDATE products SET
+                sku = $1,
+                name = $2,
+                short_description = $3,
+                base_price = $4,
+                featured_image_url = CASE WHEN 'featured_image_url' = ANY(field_locks) OR $11::boolean
+                                          THEN featured_image_url ELSE $5 END,
+                is_active = $6,
+                stock_quantity = $7,
+                category_id = $8,
+                updated_at = NOW()
+              WHERE shipstation_product_id = $9 AND store_id = $10
+            `, [
+              product.sku,
+              product.name,
+              product.description,
+              product.customs_value?.amount || 0,
+              product.thumbnail_url,
+              product.active !== false,
+              stockQuantity,
+              categoryId,
+              product.product_id,
+              storeId,
+              deadImage
+            ]);
+            result.updatedCount++;
+          } else {
+            // Insert new product with inventory and category
+            await tx.query(`
+              INSERT INTO products (
+                id, store_id, shipstation_product_id, sku, name, slug, short_description, base_price,
+                featured_image_url, is_active, stock_quantity, category_id, created_at, updated_at
+              ) VALUES (
+                gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW()
+              )
+            `, [
+              storeId,
+              product.product_id,
+              product.sku,
+              product.name,
+              product.sku.toLowerCase().replace(/[^a-z0-9]/g, '-'), // Generate slug from SKU
+              product.description,
+              product.customs_value?.amount || 0,
+              deadImage ? null : product.thumbnail_url,
+              product.active !== false,
+              stockQuantity,
+              categoryId
+            ]);
+            result.addedCount++;
+          }
+        });
       } catch (error) {
         console.error(`Error syncing product ${product.product_id}:`, error);
         // Continue with next product

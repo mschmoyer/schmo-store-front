@@ -395,8 +395,10 @@ describe('product images', () => {
     // was valid only inside the tab that made it, so the image was gone on
     // reload and had never existed for any other visitor.
     expect(gallery).not.toContain('createObjectURL');
-    expect(gallery).toContain("'/api/admin/media'");
-    expect(gallery).toContain('FormData');
+    expect(gallery).toContain('uploadImages(uploadFiles)');
+    const client = source('src/lib/media/upload-client.ts');
+    expect(client).toContain("'/api/admin/media'");
+    expect(client).toContain('FormData');
   });
 
   it('reports success only when something was actually stored', () => {
@@ -408,6 +410,7 @@ describe('product images', () => {
 
   it('identifies an upload by its bytes, not by the type the client claimed', () => {
     const store = source('src/lib/media/store.ts');
+    expect(store).toContain('probeImage(received)');
     expect(store).toContain('probeImage(bytes)');
     // file.type is the uploader's claim; it must not reach the database.
     expect(store).not.toMatch(/content_type[^\n]*file\.type/);

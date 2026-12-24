@@ -19,6 +19,7 @@ import { db } from '@/lib/database/connection';
 import { assertStockAvailable } from './cart';
 import { centsToDecimalString } from './money';
 import { enqueueOrderEmail } from '@/lib/email/order-emails';
+import { withLiveThumbnails } from '@/lib/media/references';
 import { enqueueOrderPush } from '@/lib/shipstation/orderPush';
 import type {
   CartTotals,
@@ -178,7 +179,10 @@ export async function createPaidOrder(input: CreatePaidOrderInput): Promise<Crea
 
     const orderId = orderResult.rows[0].id;
 
-    for (const item of input.items) {
+    // The images may have been deleted since the cart was priced. That never stops the order.
+    const items = await withLiveThumbnails(client, input.items);
+
+    for (const item of items) {
       // This insert fires update_inventory_on_order_item_insert, which decrements
       // products.stock_quantity and writes the inventory_logs entry.
       await client.query(

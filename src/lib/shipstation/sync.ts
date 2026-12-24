@@ -19,6 +19,7 @@
 import type { PoolClient } from 'pg';
 import { db } from '@/lib/database/connection';
 import { enqueueOrderEmail } from '@/lib/email/order-emails';
+import { isDeadImage } from '@/lib/media/references';
 import { shipStationFetch, type ShipStationFetchOptions } from './client';
 import { toStoredWeight, type ShipStationWeight } from './weight';
 
@@ -746,6 +747,7 @@ export async function syncProductsPage(
     let added = 0;
     let updated = 0;
     let duplicates = 0;
+    let deadImages = 0;
 
     for (const product of products) {
       const sku = product.sku?.trim() || product.product_id;
@@ -806,6 +808,10 @@ export async function syncProductsPage(
        * The index is partial, so the target must repeat its predicate; without it Postgres refuses
        * the statement and no product ever syncs.
        */
+      // A link to one of our own images that has been deleted. The product keeps the image it has.
+      const deadImage = await isDeadImage(client, product.thumbnail_url);
+      if (deadImage) deadImages++;
+
       const result = await client.query(
         `INSERT INTO products (
            id, store_id, shipstation_product_id, sku, name, slug, short_description,
@@ -826,7 +832,7 @@ export async function syncProductsPage(
                                     ELSE EXCLUDED.short_description END,
            base_price = CASE WHEN 'base_price' = ANY(products.field_locks)
                              THEN products.base_price ELSE EXCLUDED.base_price END,
-           featured_image_url = CASE WHEN 'featured_image_url' = ANY(products.field_locks)
+           featured_image_url = CASE WHEN 'featured_image_url' = ANY(products.field_locks) OR $13::boolean
                                      THEN products.featured_image_url
                                      ELSE EXCLUDED.featured_image_url END,
            category_id = CASE WHEN 'category_id' = ANY(products.field_locks)
@@ -846,11 +852,12 @@ export async function syncProductsPage(
           slug,
           product.description ?? null,
           product.price?.amount ?? product.customs_value?.amount ?? 0,
-          product.thumbnail_url ?? null,
+          deadImage ? null : (product.thumbnail_url ?? null),
           product.active !== false,
           categoryId,
           weight?.value ?? null,
-          weight?.unit ?? null
+          weight?.unit ?? null,
+          deadImage
         ]
       );
 
@@ -870,6 +877,12 @@ export async function syncProductsPage(
     if (duplicates > 0) {
       console.warn(
         `ShipStation products page ${page} for store ${storeId}: skipped ${duplicates} with a SKU another product already has`
+      );
+    }
+
+    if (deadImages > 0) {
+      console.warn(
+        `ShipStation products page ${page} for store ${storeId}: ignored ${deadImages} links to deleted images`
       );
     }
 

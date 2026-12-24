@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
+import { AdminApiError } from '@/lib/api/AdminApiError';
+import { saveWithMedia } from '@/lib/media/references';
 import { requireAuth } from '@/lib/auth/session';
 import { BlogPost, BlogAPIResponse } from '@/types/blog';
 
@@ -128,7 +130,17 @@ export async function PUT(
     console.log('Admin blog update - Request body keys:', Object.keys(body));
     
     // Update the blog post
-    const result = await db.query(`
+    // These are the names the editor sends. This read `featuredImageUrl`, `metaTitle` and so on, which
+    // nothing sends, so every edit cleared the image, the search fields and the publish date.
+    const result = await saveWithMedia(
+      db,
+      [body.content, body.featured_image],
+      (q) =>
+        q.query(
+          'SELECT content, featured_image_url FROM blog_posts WHERE id = $1 AND store_id = $2 FOR UPDATE',
+          [blogId, storeId]
+        ),
+      (q) => q.query(`
       UPDATE blog_posts 
       SET 
         title = $1,
@@ -151,18 +163,19 @@ export async function PUT(
       body.slug,
       body.content,
       body.excerpt,
-      body.metaTitle,
-      body.metaDescription,
-      body.featuredImageUrl,
+      body.meta_title,
+      body.meta_description,
+      body.featured_image || null,
       body.status,
-      body.publishedAt,
-      body.scheduledAt,
+      body.published_at || null,
+      body.scheduled_for || null,
       body.tags || [],
-      body.category,
+      body.categories?.[0] ?? null,
       blogId,
       storeId
-    ]);
-    
+    ])
+    );
+
     if (result.rows.length === 0) {
       console.log('Blog post not found for update - Store ID:', storeId, 'Blog ID:', blogId);
       return NextResponse.json(
@@ -186,6 +199,9 @@ export async function PUT(
     
     return NextResponse.json(response);
   } catch (error) {
+    if (error instanceof AdminApiError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
+    }
     console.error('Error updating admin blog post:', error);
     
     const response: BlogAPIResponse<null> = {
