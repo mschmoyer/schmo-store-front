@@ -93,7 +93,8 @@ type ResolvedTheme        = StorefrontTheme                  // + colorOnBrand, 
 interface Section { id: string; type: SectionType; enabled: boolean;
                     settings: Record<string, unknown> }
 interface SettingField { id; label; type: SettingFieldType; default: unknown;
-                         help?; options?; min?; max?; step? }
+                         help?; options?; min?; max?; step?;
+                         visibleWhen?: { field; in } }   // editor only; the value is kept
 interface SectionDefinition { type; label; icon; description; defaultSettings;
                               maxPerPage; settingsSchema }
 interface PresetDefinition  { id; name; description; register; thumbnail; theme;
@@ -151,6 +152,8 @@ adjustChroma(hex: string, factor: number): string
 mix(a: string, b: string, amount: number): string     // in OKLab
 isDark(hex: string): boolean
 worstContrast(fg: string, backgrounds: readonly string[]): number
+scrimFloor(ink: string, scrim: string, target?: number): number
+//  ^ lowest opacity at which `scrim` keeps `ink` readable over any photograph
 ensureContrast(fg: string, backgrounds: readonly string[], target?: number): string
 pickOnColor(backgrounds: readonly string[], darkInk: string, lightInk: string,
             target?: number): string
@@ -383,7 +386,11 @@ createSection(type: SectionType, suffix: string,
               overrides?: Record<string, unknown>): Section
 defaultSections(): Section[]
 normalizeSections(sections: unknown): { sections: Section[]; problems: string[] }
+isFieldVisible(field, values, schema): boolean       // evaluates `visibleWhen`
 ```
+
+`normalizeSections` backfills missing settings from the defaults, so a new
+option's default must be the look the section already had.
 
 Each definition carries `label`, `icon` (a `@tabler/icons-react` export *name* —
 the registry stays React-free), `description`, `defaultSettings`, `maxPerPage`,

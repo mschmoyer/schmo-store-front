@@ -192,6 +192,10 @@ draft changes over `postMessage` for instant repaint — never a full reload per
 - Parent → iframe: `{ source: 'rebelshops-customizer', type: 'theme:update', payload: StorefrontTheme }`
   and `{ type: 'sections:update', payload: Section[] }`. The iframe applies theme updates by rewriting
   the custom-property block only — a repaint, not a re-render, so it is instant.
+- Parent → iframe, after an autosave that changed sections: `{ type: 'draft:saved', payload: string }`.
+  Reordering and hiding apply at once from `sections:update`; everything else in a section needs the
+  server, so the iframe re-renders the saved draft in place and says `ready` again. The payload is the
+  preview URL with a fresh token, because an editing session can outlast the one it opened with.
 - Iframe → parent: `{ type: 'ready' }`, `{ type: 'section:click', id }` (click a section in the preview
   to select it in the panel — this is the interaction that makes the tool feel alive).
 - **Validate `event.origin` on both sides.** Preview tokens are short-lived, signed, and scoped to one

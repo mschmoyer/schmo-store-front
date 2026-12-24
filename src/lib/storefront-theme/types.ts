@@ -218,12 +218,23 @@ export interface SettingFieldOption {
   label: string;
 }
 
+/** Shows a field only while a sibling `select` holds one of these values. */
+export interface SettingFieldCondition {
+  field: string;
+  in: readonly string[];
+}
+
 export interface SettingField {
   id: string;
   label: string;
   type: SettingFieldType;
   default: unknown;
   help?: string;
+  /**
+   * Hides a control that would do nothing right now. Editing UI only: the
+   * stored value is kept, so switching back restores the merchant's choice.
+   */
+  visibleWhen?: SettingFieldCondition;
   /** Required for `select`. */
   options?: SettingFieldOption[];
   /** Bounds for `range`. */

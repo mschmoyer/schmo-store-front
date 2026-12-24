@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 
 import {
@@ -25,7 +25,8 @@ const CUSTOMIZER_SOURCE = 'rebelshops-customizer';
 /** Messages the customizer may send us (spec section 10). */
 type InboundMessage =
   | { source: string; type: 'theme:update'; payload: StorefrontThemeInput }
-  | { source: string; type: 'sections:update'; payload: Section[] };
+  | { source: string; type: 'sections:update'; payload: Section[] }
+  | { source: string; type: 'draft:saved'; payload: string };
 
 /**
  * The iframe half of the customizer preview protocol (spec section 10).
@@ -42,8 +43,10 @@ type InboundMessage =
  *
  * **Section updates need structure**, which only the server can produce with
  * real product data. Reordering and hiding are applied immediately by moving
- * DOM nodes, so the common edits still feel live, and a refresh then reconciles
- * content changes against the saved draft.
+ * DOM nodes, so the common edits still feel live. Everything else — copy, a
+ * layout, a new section — waits for `draft:saved` and is then re-rendered by
+ * the same server code the live storefront uses, so the two cannot disagree.
+ * Refreshing any earlier would render the draft the merchant just changed.
  *
  * Every inbound message is checked for same-origin and for having actually come
  * from our parent frame before any of it is trusted.
@@ -53,6 +56,23 @@ type InboundMessage =
  */
 export function PreviewBridge({ storeId }: PreviewBridgeProps) {
   const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
+  const refreshed = useRef(false);
+
+  // A refresh renders the *saved* theme over any repaint pushed since. Saying
+  // `ready` again makes the customizer re-send its working copy.
+  useEffect(() => {
+    if (refreshing) {
+      refreshed.current = true;
+      return;
+    }
+    if (!refreshed.current) return;
+    refreshed.current = false;
+    window.parent.postMessage(
+      { source: 'rebelshops-storefront', type: 'ready', storeId },
+      window.location.origin,
+    );
+  }, [refreshing, storeId]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || window.parent === window) return;
@@ -93,25 +113,19 @@ export function PreviewBridge({ storeId }: PreviewBridgeProps) {
     /**
      * Apply order and visibility from a pushed section list without a reload.
      * @param sections - The draft section list
-     * @returns True when the DOM already had every section, so no refresh is needed
      */
-    const reorder = (sections: Section[]): boolean => {
+    const reorder = (sections: Section[]): void => {
       const host = document.querySelector('[data-sections-root]');
-      if (!host) return false;
+      if (!host) return;
 
-      let complete = true;
       for (const section of sections) {
         const node = host.querySelector<HTMLElement>(
           `[data-section-id="${CSS.escape(section.id)}"]`,
         );
-        if (!node) {
-          complete = false;
-          continue;
-        }
+        if (!node) continue;
         node.hidden = !section.enabled;
         host.appendChild(node);
       }
-      return complete;
     };
 
     const onMessage = (event: MessageEvent): void => {
@@ -128,9 +142,19 @@ export function PreviewBridge({ storeId }: PreviewBridgeProps) {
       }
 
       if (data.type === 'sections:update') {
-        const { sections } = normalizeSections(data.payload);
-        const handled = reorder(sections);
-        if (!handled) router.refresh();
+        reorder(normalizeSections(data.payload).sections);
+        return;
+      }
+
+      if (data.type === 'draft:saved') {
+        // Only the query is taken: it renews the token without moving a merchant
+        // who has browsed to another page. Refreshing on an expired one would
+        // render the published shop, which has no bridge to recover with.
+        const { search } = new URL(data.payload, selfOrigin);
+        startRefresh(() => {
+          if (search === window.location.search) router.refresh();
+          else router.replace(`${window.location.pathname}${search}`, { scroll: false });
+        });
       }
     };
 
