@@ -1,6 +1,7 @@
 /** Every ink on every ground reads, whatever colours a merchant picks. */
 import {
   CONTRAST_TEXT,
+  CONTRAST_UI,
   PRESET_IDS,
   SURFACE_IDS,
   auditContrast,
@@ -28,6 +29,8 @@ function worstInk(tokens: SurfaceTokens, extra: string[] = []): number {
   return Math.min(
     ...[text, textMuted, brandInk, noteInk, success, warning, danger].map((ink) => worstContrast(ink, grounds)),
     contrastRatio(tokens.onBrand, tokens.brand),
+    // Only ever drawn at 24px and up, where 3:1 is the requirement.
+    worstContrast(tokens.noteInkLarge, grounds) >= CONTRAST_UI ? 21 : 0,
   );
 }
 

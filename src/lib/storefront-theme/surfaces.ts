@@ -45,6 +45,7 @@ export interface SurfaceTokens {
   brandInk: string;
   /** Taglines. Absent where nothing sets it apart from `brandInk`. */
   noteInk?: string;
+  noteInkLarge: string;
   success: string;
   warning: string;
   danger: string;
@@ -173,6 +174,7 @@ export function surfaceTokens(
     onFill = pickOnColor([fill], dark, light);
   }
   const states = deriveBrandStates(fill, ground, onFill);
+  const tagline = !isBrand && note && isHexColor(note) ? note : fill;
 
   return {
     surface: ground,
@@ -187,7 +189,8 @@ export function surfaceTokens(
     brandActive: states.active,
     onBrand: onFill,
     brandInk: lift(fill, grounds),
-    noteInk: lift(!isBrand && note && isHexColor(note) ? note : fill, grounds),
+    noteInk: lift(tagline, grounds),
+    noteInkLarge: lift(tagline, grounds, CONTRAST_UI),
     success: lift(theme.brand.success, grounds),
     warning: lift(theme.brand.warning, grounds),
     danger: lift(theme.brand.danger, grounds),

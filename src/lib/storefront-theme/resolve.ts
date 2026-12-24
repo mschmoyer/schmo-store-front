@@ -155,6 +155,8 @@ export interface DerivedColors {
   brand: string;
   /** The brand colour where it is text: links, eyebrows. Lifted until it reads. */
   brandInk: string;
+  /** Taglines, at 24px and up, where 3:1 is enough and the colour can stay itself. */
+  noteInkLarge: string;
   brandHover: string;
   brandActive: string;
   onBrand: string;
@@ -294,6 +296,7 @@ export function deriveTokens(theme: StorefrontTheme): DerivedColors {
   return {
     brand,
     brandInk: ensureOverImage(brand, inkGrounds, image, CONTRAST_TEXT),
+    noteInkLarge: ensureOverImage(brand, inkGrounds, image, CONTRAST_UI),
     brandHover,
     brandActive,
     onBrand,

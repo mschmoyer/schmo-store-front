@@ -266,6 +266,7 @@
   --st-border-strong: var(--_ink);
   --st-brand: var(--_ink);
   --stx-brand-ink: var(--_ink);
+  --stx-note-ink-large: var(--_ink);
   --stx-btn-bg: var(--_ink);
   --stx-btn-fg: var(--_ground);
   --stx-btn-border: var(--_ink);

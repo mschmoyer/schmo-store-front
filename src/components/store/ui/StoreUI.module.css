@@ -49,6 +49,7 @@
   background-color: var(--st-brand);
   color: var(--st-on-brand);
   --stx-brand-ink: var(--st-on-brand);
+  --stx-note-ink-large: var(--st-on-brand);
 }
 
 /*
@@ -116,6 +117,14 @@
   font-size: calc(var(--st-h5) * 1.1);
   line-height: 1.25;
   color: var(--stx-note-ink, var(--stx-brand-ink));
+}
+
+/* Never under 24px: its colour is only held to the large-text ratio. */
+.tagline {
+  font-family: var(--stx-font-accent, var(--st-font-body));
+  font-size: max(1.5rem, var(--st-h4));
+  line-height: 1.2;
+  color: var(--stx-note-ink-large);
 }
 
 /* A page's own title is its `h1` for readers and search engines, at the size it always had. */

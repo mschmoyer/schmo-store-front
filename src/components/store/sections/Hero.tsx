@@ -224,7 +224,7 @@ export function Hero({ section, ctx }: SectionProps) {
       {eyebrow ? (
         <span
           className={cx(
-            accentEyebrow ? storeUi.accentLine : storeUi.eyebrow,
+            accentEyebrow ? storeUi.tagline : storeUi.eyebrow,
             styles.heroEyebrow,
           )}
         >
