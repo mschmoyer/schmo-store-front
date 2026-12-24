@@ -113,9 +113,9 @@ export default function PrivacyPage() {
             store clears them.
           </li>
           <li>
-            <strong>Visit IDs.</strong> One random ID that stays until you clear your browser
-            storage, and one that lasts until you close the tab. The RebelShops home page creates
-            these too, whatever your browser’s tracking settings.
+            <strong>Visit IDs.</strong> When you visit a store, one random ID that stays until you
+            clear your browser storage, and one that lasts until you close the tab. We don’t create
+            them when your browser sends a Do Not Track or Global Privacy Control signal.
           </li>
         </ul>
         <p>Our pages load no advertising trackers.</p>

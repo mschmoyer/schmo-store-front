@@ -2,6 +2,20 @@
 
 ## 2026-12-24
 
+### The homepage no longer tracks visits (3.25.1)
+
+**Problem**: every homepage visit sent a request to `/api/analytics/landing`, which was never written. Nothing
+was saved, the error was swallowed, and visitors were given lasting IDs even with Do Not Track on.
+
+- [x] Tracker removed, with `ENABLE_ANALYTICS`, which only it read
+- [x] Stores sent nothing under Do Not Track but still saved the IDs. Now they save none
+- [x] `/privacy` and `docs/privacy-data-map.md` match
+- [x] A test fails when `src` names an `/api` address with no route
+- [ ] Delete `useSlugGeneration` and the leftover Custom Store settings page, the two exceptions in that test
+
+**Removed, not built.** No screen reads homepage visits, and `page_analytics` needs a `store_id` they do not have.
+Counting them means a new table, a retention period to publish, and a screen: start from the question it should answer.
+
 ### Connect ShipStation by signing in (3.25.0)
 
 **Problem**: connecting meant finding an API key in ShipStation's settings and pasting it. ShipStation now has an
