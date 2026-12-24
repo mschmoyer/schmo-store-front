@@ -10,18 +10,18 @@ const MAX_PASSES = 200;
  * @param path - Path from a Zod issue
  * @returns False when nothing is left to remove but the root itself
  */
-function removeAt(root: unknown, path: ReadonlyArray<string | number>): boolean {
+function removeAt(root: unknown, path: ReadonlyArray<PropertyKey>): boolean {
   if (path.length === 0) return false;
   const parent = path
     .slice(0, -1)
-    .reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], root);
+    .reduce<unknown>((node, key) => (node as Record<PropertyKey, unknown> | undefined)?.[key], root);
   const key = path[path.length - 1];
   if (Array.isArray(parent) && typeof key === 'number' && key in parent) {
     parent.splice(key, 1);
     return true;
   }
   if (typeof parent === 'object' && parent !== null && Object.hasOwn(parent, key)) {
-    delete (parent as Record<string, unknown>)[key];
+    delete (parent as Record<PropertyKey, unknown>)[key];
     return true;
   }
   return removeAt(root, path.slice(0, -1));
@@ -38,7 +38,7 @@ function removeAt(root: unknown, path: ReadonlyArray<string | number>): boolean 
  * @returns A document the schema accepts, empty when nothing in it is usable
  */
 export function keepUsable<T extends object>(
-  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+  schema: z.ZodType<T, unknown>,
   value: unknown,
 ): T {
   const copy: unknown = JSON.parse(JSON.stringify(value ?? {}));

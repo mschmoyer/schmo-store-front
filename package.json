@@ -56,7 +56,6 @@
     "better-auth": "^1.7.31",
     "canvas-confetti": "^1.9.3",
     "chart.js": "^4.5.0",
-    "critters": "^0.0.23",
     "date-fns": "^4.1.0",
     "dayjs": "^1.11.13",
     "dompurify": "^3.2.6",
@@ -64,7 +63,7 @@
     "jsonwebtoken": "^9.0.2",
     "next": "16.4.6",
     "node-cron": "^4.2.0",
-    "openai": "^5.8.2",
+    "openai": "^7.82.1",
     "otpauth": "^9.6.0",
     "pg": "^8.13.1",
     "qrcode": "^1.5.4",
@@ -82,11 +81,11 @@
     "stripe": "^22.5.0",
     "uuid": "^11.1.0",
     "xml2js": "^0.6.2",
-    "zod": "^3.25.73"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
-    "@playwright/test": "^1.53.2",
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/postcss": "^4",
     "@testing-library/dom": "^10.4.0",
     "@testing-library/jest-dom": "^6.6.3",

@@ -613,7 +613,7 @@ export const themeIdentityInputSchema = z
     logo: z.string().max(2048),
     logoSize: z.enum(['normal', 'large']),
     showName: z.boolean(),
-    title: z.string().max(120),
+    title: z.string().max(120, 'Keep the browser tab title to 120 characters or fewer'),
     icon: z.string().max(2048),
     appIcon: z.string().max(2048),
   })
@@ -660,7 +660,7 @@ export const sectionSchema = z.object({
     .regex(/^[a-zA-Z0-9_-]+$/, 'Section ids may only contain letters, numbers, - and _'),
   type: sectionTypeSchema,
   enabled: z.boolean(),
-  settings: z.record(z.unknown()).default({}),
+  settings: z.record(z.string(), z.unknown()).default({}),
 });
 
 /** Maximum sections a single home page may hold. */
