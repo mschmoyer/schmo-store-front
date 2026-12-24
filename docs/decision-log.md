@@ -2,6 +2,32 @@
 
 ## 2026-12-24
 
+### Shops that can look like anything (site builder phases 1 to 6)
+
+**Problem**: one text colour served the page and every card, so light cards on a dark page could not be
+published; every section but the hero looked the same; and nothing could be framed, taped, tilted or torn.
+
+- [x] Surfaces: cards, sections, header and footer can each have a ground, with a full set of inks derived for it
+- [x] One set of style settings on every section: colour, spacing, width, heading, image behind, edge, sticker,
+      cards, devices
+- [x] Card styles, decoration, tilt, badges and image frames; label and accent fonts
+- [x] Gallery, video, columns and comparison sections; three new page templates
+- [x] Corkboard, Plinth and Matinee presets, which use all of it with no custom CSS
+- [x] One `h1` on every storefront route; status text, brand-coloured text and faded words at 4.5:1
+- [x] A long menu wraps. Before, it cut the shop's own name down to two letters
+- [x] A long word or pasted web address wraps instead of running off a phone
+
+**A surface re-points the `--st-*` tokens; components never ask what they are sitting on.** That is why a new
+section type needs no colour code, and why a merchant cannot pick a combination nobody can read.
+
+**A few named choices, not numbers.** "Paper" and "slight" always work. A tilt in degrees does not.
+
+**Sign-up saves a preset's own page only if its copy is all bracketed prompts.** The first six presets state
+invented facts, which a shop would be publishing as its own.
+
+**Existing shops keep their look, except where text could not be read.** Status and brand-coloured text got
+darker or lighter, the hero's second button turned light over a photo, and long menus wrap.
+
 ### Controls for every site builder setting
 
 - [x] Theme panels for surfaces, cards, label and accent fonts, dividing lines and product card details
@@ -23,8 +49,8 @@ flat dim and its headline capped near 58px. No combination of settings produced 
 - [x] Settings can declare `visibleWhen`, so the customizer offers only what the current layout uses
 - [x] The preview re-renders after an autosave. Before, section copy and layout edits never reached it
 - [x] Saves return a fresh preview token, since a refresh on an expired one shows the published shop
-- [ ] On light themes, "Text over image" with the original settings paints its secondary button in dark
-      ink on a dark scrim. Left alone here because fixing it changes live stores
+- [x] On light themes, "Text over image" with the original settings painted its secondary button in dark
+      ink on a dark scrim. Fixed 2026-12-24: it now takes the photo's light ink, on live stores too
 
 **Contrast is computed, not left to the merchant.** `scrimFloor` finds the lowest dimming that keeps text
 at AA over a pure white and a pure black photo, and the dimming slider cannot go below it on the new looks.
