@@ -60,6 +60,7 @@ export const PRODUCT_RATIO: Record<
   square: '1 / 1',
   portrait: '3 / 4',
   landscape: '4 / 3',
+  wide: '16 / 9',
 };
 
 /**
@@ -88,6 +89,7 @@ export const BASE_THEME: StorefrontTheme = {
     headingCase: 'none',
     headingTracking: -0.02,
     labelFont: 'body',
+    labelCase: 'none',
     accentFont: 'body',
   },
   shape: {
@@ -111,6 +113,9 @@ export const BASE_THEME: StorefrontTheme = {
     showSummary: false,
     summaryStyle: 'plain',
     showSku: false,
+    showTag: false,
+    showStock: true,
+    nameSize: 'normal',
     badgeStyle: 'pill',
     imageFrame: 'none',
   },

@@ -88,6 +88,7 @@
 
 .navLink {
   font-family: var(--stx-font-label, inherit);
+  text-transform: var(--stx-label-case, none);
   color: var(--st-text);
   text-decoration: none;
   font-size: var(--st-body);

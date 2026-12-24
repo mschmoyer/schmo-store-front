@@ -43,6 +43,8 @@ export interface SurfaceTokens {
   brandActive: string;
   onBrand: string;
   brandInk: string;
+  /** Taglines. Absent where nothing sets it apart from `brandInk`. */
+  noteInk?: string;
   success: string;
   warning: string;
   danger: string;
@@ -138,7 +140,7 @@ export function surfaceTokens(
   // Exactly the page's own values, so a card in a shop that never asked for this is unchanged.
   if (!image && (id === 'page' || (id === 'card' && !cardHasOwnInk(theme)))) return root;
 
-  const { text: chosen, accent } = choices(theme, id);
+  const { text: chosen, accent, note } = choices(theme, id);
   const isBrand = id === 'brand';
   const seed = isBrand ? root.onBrand : id === 'page' ? theme.brand.text : inkFor(theme, [ground], chosen);
   const { dark, light } = paletteInks(theme);
@@ -185,6 +187,7 @@ export function surfaceTokens(
     brandActive: states.active,
     onBrand: onFill,
     brandInk: lift(fill, grounds),
+    noteInk: lift(!isBrand && note && isHexColor(note) ? note : fill, grounds),
     success: lift(theme.brand.success, grounds),
     warning: lift(theme.brand.warning, grounds),
     danger: lift(theme.brand.danger, grounds),

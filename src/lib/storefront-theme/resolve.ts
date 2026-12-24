@@ -200,7 +200,8 @@ export function paletteInks(theme: StorefrontTheme): { dark: string; light: stri
  * @returns True when the merchant asked for a card ink, or no single ink reads on page and card
  */
 export function cardHasOwnInk(theme: StorefrontTheme): boolean {
-  if (theme.surfaces?.card?.text || theme.surfaces?.card?.accent) return true;
+  const card = theme.surfaces?.card;
+  if (card?.text || card?.accent || card?.note) return true;
   const { text, surface, surfaceRaised } = theme.brand;
   const grounds = [surface, surfaceRaised];
   return worstContrast(ensureContrast(text, grounds, CONTRAST_TEXT), grounds) < CONTRAST_TEXT;

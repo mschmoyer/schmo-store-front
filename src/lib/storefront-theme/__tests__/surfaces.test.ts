@@ -24,9 +24,9 @@ const NAVY_PAGE_PAPER_CARDS: StorefrontThemeInput = {
 /** Every ink a shopper reads words in, against both shades of its ground. */
 function worstInk(tokens: SurfaceTokens, extra: string[] = []): number {
   const grounds = [tokens.surface, tokens.surfaceSunken, ...extra];
-  const { text, textMuted, brandInk, success, warning, danger } = tokens;
+  const { text, textMuted, brandInk, noteInk = brandInk, success, warning, danger } = tokens;
   return Math.min(
-    ...[text, textMuted, brandInk, success, warning, danger].map((ink) => worstContrast(ink, grounds)),
+    ...[text, textMuted, brandInk, noteInk, success, warning, danger].map((ink) => worstContrast(ink, grounds)),
     contrastRatio(tokens.onBrand, tokens.brand),
   );
 }
@@ -77,7 +77,7 @@ describe('every surface', () => {
           const theme = resolveTheme({
             preset,
             surfaces: {
-              card: { text: hex(h, l), accent: hex(h + 90, 0.5) },
+              card: { text: hex(h, l), accent: hex(h + 90, 0.5), note: hex(h, 0.5) },
               one: { background: hex(h, l), text: hex(h, l), accent: hex(h, l) },
               two: { background: hex(h + 180, l) },
             },
@@ -115,10 +115,10 @@ describe('every surface', () => {
 
 it('accepts the new settings from the editor and refuses ones that do not exist', () => {
   const theme = {
-    surfaces: { card: { text: '#102030' }, one: { background: '#f7f0e0', accent: '#d8412f' } },
+    surfaces: { card: { text: '#102030', note: '#1f5fbf' }, one: { background: '#f7f0e0', accent: '#d8412f' } },
     cards: { surface: 'one', style: 'paper', decoration: 'tape', tilt: 'slight' },
-    typography: { labelFont: 'ibm-plex-mono', accentFont: 'caveat' },
-    productCard: { showSummary: true, summaryStyle: 'accent', showSku: true, badgeStyle: 'stamp', imageFrame: 'line' },
+    typography: { labelFont: 'ibm-plex-mono', labelCase: 'uppercase', accentFont: 'caveat' },
+    productCard: { showSummary: true, summaryStyle: 'accent', showSku: true, showTag: true, showStock: false, nameSize: 'large', imageRatio: 'wide', badgeStyle: 'stamp', imageFrame: 'line' },
     header: { surface: 'one' },
     footer: { surface: 'brand' },
     shape: { rules: 'dashed' },

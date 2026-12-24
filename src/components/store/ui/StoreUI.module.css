@@ -115,7 +115,7 @@
   font-family: var(--stx-font-accent, var(--st-font-body));
   font-size: calc(var(--st-h5) * 1.1);
   line-height: 1.25;
-  color: var(--stx-brand-ink);
+  color: var(--stx-note-ink, var(--stx-brand-ink));
 }
 
 /* A page's own title is its `h1` for readers and search engines, at the size it always had. */

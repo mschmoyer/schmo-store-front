@@ -209,6 +209,7 @@ export function surfaceDeclarations(
     '--st-warning': tokens.warning,
     '--st-danger': tokens.danger,
     '--stx-brand-ink': tokens.brandInk,
+    '--stx-note-ink': tokens.noteInk ?? tokens.brandInk,
     '--stx-hero-tint': tokens.surface,
     '--stx-hero-tint-ink': tokens.text,
     '--stx-hero-tint-floor': String(scrimFloor(tokens.text, tokens.surface)),
@@ -355,6 +356,7 @@ export function rendererVars(theme: ResolvedTheme, scope: string): string {
     ...buttonVars(theme, tokens, pageBackground(theme)),
     `--stx-brand-ink: ${tokens.brandInk}`,
     ...(labelFont === 'body' ? [] : [`--stx-font-label: ${fontStack(labelFont)}`]),
+    ...(theme.typography.labelCase === 'uppercase' ? ['--stx-label-case: uppercase'] : []),
     ...(accentFont === 'body' ? [] : [`--stx-font-accent: ${fontStack(accentFont)}`]),
     ...(theme.shape.rules && theme.shape.rules !== 'solid'
       ? [`--stx-rule-style: ${theme.shape.rules}`]

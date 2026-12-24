@@ -367,6 +367,7 @@ const imageWithTextFields: SettingField[] = [
       { value: 'square', label: 'Square' },
       { value: 'portrait', label: 'Portrait' },
       { value: 'landscape', label: 'Landscape' },
+      { value: 'wide', label: 'Wide' },
     ],
   },
 ];

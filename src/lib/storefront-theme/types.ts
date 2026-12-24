@@ -55,7 +55,7 @@ export type BorderWidth = 0 | 1 | 2;
 export type ShadowStyle = 'none' | 'subtle' | 'lifted';
 export type Density = 'compact' | 'default' | 'roomy';
 export type ButtonStyle = 'solid' | 'outline' | 'soft';
-export type ImageRatio = 'square' | 'portrait' | 'landscape';
+export type ImageRatio = 'square' | 'portrait' | 'landscape' | 'wide';
 export type ImageFit = 'cover' | 'contain';
 export type CardAlign = 'left' | 'center';
 export type CardHoverEffect = 'none' | 'lift' | 'zoom' | 'swap';
@@ -116,6 +116,8 @@ export interface ThemeTypography {
   headingTracking: number;
   /** Small labels: eyebrows, badges, menus, buttons, prices. `body` follows the body font. */
   labelFont?: FontId | 'body';
+  /** Capitals for menu links. Eyebrows and headings of lists are always in capitals. */
+  labelCase?: 'none' | 'uppercase';
   /** The one expressive line: hero taglines and product summaries. */
   accentFont?: FontId | 'body';
 }
@@ -150,6 +152,11 @@ export interface ThemeProductCard {
   summaryStyle?: 'plain' | 'accent';
   /** The SKU, on a line above the photograph. */
   showSku?: boolean;
+  /** The product's first tag, as a badge on the photograph. */
+  showTag?: boolean;
+  /** Whether something in stock says so. Sold out is always said. */
+  showStock?: boolean;
+  nameSize?: 'normal' | 'large';
   badgeStyle?: BadgeStyle;
   imageFrame?: ImageFrame;
 }
@@ -161,6 +168,8 @@ export interface ThemeSurface {
   text?: string;
   /** Buttons and links on this surface. Unset uses the brand colour. */
   accent?: string;
+  /** Taglines and accent-font lines. Unset follows `accent`. */
+  note?: string;
 }
 
 export interface ThemeSurfaces {
@@ -451,6 +460,7 @@ export const themeTypographyInputSchema = z
     headingCase: z.enum(['none', 'uppercase']),
     headingTracking: z.number().min(-0.04).max(0.04),
     labelFont: z.union([fontIdSchema, z.literal('body')]),
+    labelCase: z.enum(['none', 'uppercase']),
     accentFont: z.union([fontIdSchema, z.literal('body')]),
   })
   .partial()
@@ -477,7 +487,7 @@ export const themeButtonsInputSchema = z
 
 export const themeProductCardInputSchema = z
   .object({
-    imageRatio: z.enum(['square', 'portrait', 'landscape']),
+    imageRatio: z.enum(['square', 'portrait', 'landscape', 'wide']),
     imageFit: z.enum(['cover', 'contain']),
     align: z.enum(['left', 'center']),
     showVendor: z.boolean(),
@@ -486,13 +496,16 @@ export const themeProductCardInputSchema = z
     showSummary: z.boolean(),
     summaryStyle: z.enum(['plain', 'accent']),
     showSku: z.boolean(),
+    showTag: z.boolean(),
+    showStock: z.boolean(),
+    nameSize: z.enum(['normal', 'large']),
     badgeStyle: z.enum(BADGE_STYLES),
     imageFrame: z.enum(IMAGE_FRAMES),
   })
   .partial()
   .strict();
 
-const surfaceInkSchema = { text: hexColorSchema, accent: hexColorSchema };
+const surfaceInkSchema = { text: hexColorSchema, accent: hexColorSchema, note: hexColorSchema };
 const themeSurfaceInputSchema = z
   .object({ background: hexColorSchema, ...surfaceInkSchema })
   .partial()

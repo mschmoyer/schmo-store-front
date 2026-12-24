@@ -17,6 +17,7 @@ const RATIO: Record<string, string> = {
   square: '1 / 1',
   portrait: '3 / 4',
   landscape: '4 / 3',
+  wide: '16 / 9',
 };
 
 /**
@@ -38,16 +39,18 @@ export function ImageWithText({ section, ctx }: SectionProps) {
 
   const { storeSlug } = ctx.store;
   const tagline = str(settings, 'tagline');
+  // On a card the line over the heading labels the card, so it sits above it.
+  const kicker = str(settings, 'kicker');
   const badge = str(settings, 'badge');
   const ctaLabel = str(settings, 'ctaLabel');
   const secondaryLabel = str(settings, 'secondaryLabel');
   const imageSide = pick(settings, 'imageSide', ['left', 'right'] as const, 'left');
-  const ratio = RATIO[pick(settings, 'imageRatio', ['square', 'portrait', 'landscape'] as const, 'landscape')];
+  const ratio = RATIO[pick(settings, 'imageRatio', ['square', 'portrait', 'landscape', 'wide'] as const, 'landscape')];
   const look = bool(settings, 'boxed') ? cardLook(ctx.theme, settings) : null;
 
   const copy = (
     <div className={styles.splitCopy}>
-      <SectionTitle settings={settings} heading={heading} />
+      <SectionTitle settings={look ? { ...settings, kicker: '' } : settings} heading={heading} />
       {tagline ? <p className={ui.accentLine}>{tagline}</p> : null}
       {body ? (
         <div className={styles.prose}>
@@ -81,6 +84,11 @@ export function ImageWithText({ section, ctx }: SectionProps) {
 
   return (
     <SectionBand section={section} ctx={ctx} width={image ? 'default' : 'narrow'}>
+      {look && kicker ? (
+        <p className={cx(ui.eyebrow, styles.cardKicker, bool(settings, 'titleRule') && styles.cardKickerRule)}>
+          {kicker}
+        </p>
+      ) : null}
       <div {...look} className={look ? cx(styles.splitCard, look.className) : undefined}>
         {image ? (
           <div className={cx(styles.split, imageSide === 'right' && styles.splitImageRight)}>
