@@ -67,7 +67,11 @@ export default async function StoreHomePage({ params, searchParams }: StorePageP
         <>
           {/* The merchant's own composition, exactly as they designed it. The
               sections that need products bow out by themselves. */}
-          <SectionList sections={sections} ctx={{ store, theme, categories, isPreview }} />
+          <SectionList
+          sections={sections}
+          ctx={{ store, theme, categories, isPreview }}
+          title={store.storeName}
+        />
 
           <StoreBand>
             <StoreContainer width="narrow">
@@ -100,7 +104,11 @@ export default async function StoreHomePage({ params, searchParams }: StorePageP
         // The sections do query the catalogue, so this delays the first byte
         // rather than the first section. A shop that renders is worth more than
         // a shop that renders sooner.
-        <SectionList sections={sections} ctx={{ store, theme, categories, isPreview }} />
+        <SectionList
+          sections={sections}
+          ctx={{ store, theme, categories, isPreview }}
+          title={store.storeName}
+        />
       )}
     </StorefrontShell>
   );

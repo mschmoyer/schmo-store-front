@@ -3,7 +3,8 @@
 /**
  * The preview canvas.
  *
- * Mounts the merchant's real storefront at `/store/{slug}?preview={token}` and
+ * Mounts the merchant's real storefront at `/store/{slug}?preview={token}`, or
+ * one of its custom pages, and
  * talks to it over `postMessage` (spec section 10). Three properties matter:
  *
  * 1. **The `src` never changes while editing.** It is set once from the initial
@@ -79,12 +80,12 @@ export const VIEWPORTS: Record<
 const MIN_SCALE = 0.45;
 
 export interface PreviewFrameProps {
-  /** `/store/{slug}?preview={token}`. A newer token is used from the next refresh or reload. */
+  /** From `previewUrl`. Mount a new frame to preview another page. A newer token is used from the next refresh or reload. */
   src: string;
   viewport: ViewportId;
   theme: StorefrontThemeInput;
   sections: Section[];
-  /** The sections the server last saved, serialised. A change means the preview is behind. */
+  /** What the server last saved that only it can render, serialised. A change means the preview is behind. */
   savedSections: string;
   /**
    * The merchant clicked a section inside the preview.
@@ -121,6 +122,8 @@ export function PreviewFrame({
   // Read by the message listener without making it a dependency, so the
   // listener is installed once per mount rather than once per keystroke.
   const latest = React.useRef({ theme, sections, src });
+  /** Whether the preview is on the page being edited, rather than one a link in it led to. */
+  const onPage = React.useRef(true);
   const onSectionClickRef = React.useRef(onSectionClick);
 
   // Written after commit, not during render: a render React throws away must
@@ -149,17 +152,21 @@ export function PreviewFrame({
       const message = parseStorefrontMessage(event.data, event.origin, expectedOrigin);
       if (!message) return;
 
+      onPage.current =
+        message.path === undefined ||
+        message.path === new URL(latest.current.src, expectedOrigin).pathname;
+
       if (message.type === 'ready') {
         setReady(true);
         setHandshakeTimedOut(false);
         // The storefront rendered the *saved* draft. Push whatever the merchant
         // has changed since, so a reload never shows stale work.
         post(themeUpdateMessage(latest.current.theme));
-        post(sectionsUpdateMessage(latest.current.sections));
+        if (onPage.current) post(sectionsUpdateMessage(latest.current.sections));
         return;
       }
 
-      onSectionClickRef.current(message.id);
+      if (onPage.current) onSectionClickRef.current(message.id);
     };
 
     window.addEventListener('message', onMessage);
@@ -189,12 +196,12 @@ export function PreviewFrame({
   }, [theme, ready, post]);
 
   React.useEffect(() => {
-    if (!ready) return;
+    if (!ready || !onPage.current) return;
     post(sectionsUpdateMessage(sections));
   }, [sections, ready, post]);
 
   // Section *content* only the server can render, so it follows the save rather
-  // than the keystroke. A string, so saving a theme tweak refreshes nothing.
+  // than the keystroke. A string, so saving a new colour refreshes nothing.
   const renderedSections = React.useRef(savedSections);
   React.useEffect(() => {
     if (!ready || renderedSections.current === savedSections) return;

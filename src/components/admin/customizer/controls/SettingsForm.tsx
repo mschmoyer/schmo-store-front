@@ -18,6 +18,8 @@ import styles from './controls.module.css';
 export interface SettingsFormProps {
   /** The schema to render. */
   schema: SettingField[];
+  /** Every field of the section, when `schema` is only part of it: a condition can name any of them. */
+  siblings?: SettingField[];
   /** Current values, keyed by field id. */
   values: Record<string, unknown>;
   /**
@@ -40,6 +42,7 @@ export interface SettingsFormProps {
  */
 export function SettingsForm({
   schema,
+  siblings = schema,
   values,
   onChange,
   idPrefix,
@@ -47,10 +50,10 @@ export function SettingsForm({
   disabled,
 }: SettingsFormProps): React.ReactElement {
   return (
-    <div className={styles.field} style={{ gap: 16 }}>
-      {schema.filter((field) => isFieldVisible(field, values, schema)).map((field: SettingField) => {
+    <div className={styles.form}>
+      {schema.filter((field) => isFieldVisible(field, values, siblings)).map((field: SettingField) => {
         const value = values[field.id];
-        const Control = controlFor(field, value);
+        const Control = controlFor(field);
         return (
           <Control
             key={field.id}

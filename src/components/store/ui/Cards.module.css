@@ -1,0 +1,275 @@
+/*
+ * Card treatments. `cards.ts` puts `.card` and these attributes on an element; nothing here applies
+ * to a card nobody restyled.
+ *
+ * Tripled class: these have to outrank the component's own card rules whichever sheet loads first.
+ * `::before` is the card's own material, `::after` is what holds it up. Neither is ever over words:
+ * the material sits behind the content, and decoration stays inside the padding or outside the card.
+ * `black` appears only in masks, where it means "keep".
+ */
+
+.card.card {
+  position: relative;
+  border-radius: var(--st-radius-card);
+  background-color: var(--st-surface-raised);
+}
+
+.padded.padded {
+  padding: var(--st-space-4);
+}
+
+.card.card.card[data-card] {
+  /* Dark on every palette, unlike the text colour. Set on the page, so it survives a surface. */
+  --_shade: var(--stx-hero-scrim);
+  --_lift: none;
+  border: 0;
+  box-shadow: var(--_rest, none);
+}
+
+/* The hover lift belongs to the theme; only its shadow has to match the card. */
+:global(.storefront[data-hover='lift']) .card.card.card[data-card]:hover {
+  box-shadow: var(--_lift);
+}
+
+.card.card.card[data-card='outline'] {
+  border: max(1px, var(--stx-border-visible, 0px)) solid var(--st-border-strong);
+}
+
+.card.card.card[data-card='raised'] {
+  --_rest: var(--st-shadow-popover);
+  --_lift: var(--st-shadow-popover);
+}
+
+/* -- Paper ---------------------------------------------------------------- */
+
+.card.card.card[data-card='paper'] {
+  --st-radius-image: 1px;
+  --_edge: inset 0 0 0 1px color-mix(in srgb, var(--st-text) 13%, transparent),
+    inset 0 0 22px color-mix(in srgb, var(--st-text) 7%, transparent);
+  --_rest: var(--_edge), 0 1px 1px color-mix(in srgb, var(--_shade) 28%, transparent),
+    0 10px 22px -10px color-mix(in srgb, var(--_shade) 60%, transparent);
+  --_lift: var(--_edge), 0 2px 3px color-mix(in srgb, var(--_shade) 24%, transparent),
+    0 20px 32px -14px color-mix(in srgb, var(--_shade) 65%, transparent);
+  isolation: isolate;
+  border-radius: 2px;
+}
+
+/* Grain. The inset shade is the darkest ground every ink is proven on, so it can run under words. */
+.card[data-card='paper']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background-color: var(--st-surface-sunken);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55 .7' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 4 0 0 0 -1.6'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23g)'/%3E%3C/svg%3E")
+    0 0 / 240px 240px;
+}
+
+/* -- Ticket --------------------------------------------------------------- */
+
+/*
+ * The ground is painted by `::before`, because a mask on the card itself would also cut the tape
+ * and the focus ring. `.foot` puts the stub under the words instead of beside them.
+ */
+.card.card.card[data-card='ticket'] {
+  --_stub: 30px;
+  --_bite: 9px;
+  isolation: isolate;
+  padding: var(--st-space-5);
+  padding-right: calc(var(--_stub) + var(--st-space-5));
+  border-radius: 4px;
+  background: none;
+}
+
+.card[data-card='ticket']::before {
+  --_line: color-mix(in srgb, var(--st-border-strong) 60%, var(--st-surface-raised));
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border: 1px solid var(--_line);
+  border-radius: inherit;
+  background:
+    radial-gradient(circle calc(var(--_bite) + 1px) at calc(100% - var(--_stub)) 0, var(--_line) 97%, transparent),
+    radial-gradient(circle calc(var(--_bite) + 1px) at calc(100% - var(--_stub)) 100%, var(--_line) 97%, transparent),
+    radial-gradient(circle 4px at 100% 50%, var(--_line) 95%, transparent) 0 0 / 100% 12px repeat-y,
+    linear-gradient(var(--st-surface-raised) 50%, transparent 0) calc(100% - var(--_stub) + 1px) 0 / 2px 10px repeat-y,
+    linear-gradient(var(--st-brand), var(--st-brand)) 100% 0 / var(--_stub) 100% no-repeat,
+    var(--st-surface-raised);
+  background-origin: border-box;
+  background-clip: border-box;
+  mask:
+    radial-gradient(circle var(--_bite) at calc(100% - var(--_stub)) 0, transparent 97%, black),
+    radial-gradient(circle var(--_bite) at calc(100% - var(--_stub)) 100%, transparent 97%, black),
+    radial-gradient(circle 3px at 100% 50%, transparent 95%, black) 0 0 / 100% 12px repeat-y;
+  mask-composite: intersect;
+}
+
+.card.card.card.foot[data-card='ticket'] {
+  --_stub: calc(var(--_foot-stub, 4rem) + var(--_foot-extra, 0px));
+  padding: var(--st-space-4);
+}
+
+.card.foot[data-card='ticket']::before {
+  background:
+    radial-gradient(circle calc(var(--_bite) + 1px) at 0 calc(100% - var(--_stub)), var(--_line) 97%, transparent),
+    radial-gradient(circle calc(var(--_bite) + 1px) at 100% calc(100% - var(--_stub)), var(--_line) 97%, transparent),
+    radial-gradient(circle 4px at 50% 100%, var(--_line) 95%, transparent) 0 0 / 12px 100% repeat-x,
+    linear-gradient(to right, var(--st-border-strong) 60%, transparent 0) 0 calc(100% - var(--_stub) + 1px) / 10px 2px repeat-x,
+    var(--st-surface-raised);
+  background-origin: border-box;
+  background-clip: border-box;
+  mask:
+    radial-gradient(circle var(--_bite) at 0 calc(100% - var(--_stub)), transparent 97%, black),
+    radial-gradient(circle var(--_bite) at 100% calc(100% - var(--_stub)), transparent 97%, black),
+    radial-gradient(circle 3px at 50% 100%, transparent 95%, black) 0 0 / 12px 100% repeat-x;
+  mask-composite: intersect;
+}
+
+/* -- Decoration ----------------------------------------------------------- */
+
+.card.card.card[data-decoration] {
+  isolation: isolate;
+}
+
+.card[data-decoration]::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Position in the row decides the angle and the spot, so neighbours never match. */
+.card[data-decoration],
+.card[data-tilt] {
+  --_angle: -0.7deg;
+  --_skew: -3deg;
+  --_at: 50%;
+}
+
+:is(.card[data-decoration], .card[data-tilt]):nth-child(2n) {
+  --_angle: 0.6deg;
+  --_skew: 2.5deg;
+  --_at: 58%;
+}
+
+:is(.card[data-decoration], .card[data-tilt]):nth-child(3n) {
+  --_angle: -0.35deg;
+  --_skew: 4.5deg;
+  --_at: 42%;
+}
+
+:is(.card[data-decoration], .card[data-tilt]):nth-child(5n) {
+  --_angle: 0.8deg;
+  --_skew: -5deg;
+  --_at: 53%;
+}
+
+:is(.card[data-decoration], .card[data-tilt]):nth-child(7n) {
+  --_angle: -0.8deg;
+  --_skew: 1.5deg;
+  --_at: 62%;
+}
+
+/* A page-wide card swings much further at its corners for the same angle. */
+:is(.card[data-decoration], .card[data-tilt]):only-child {
+  --_angle: -0.3deg;
+}
+
+/* Room for the half that overlaps the card, and for the half that sticks out. */
+.card.card.card:is([data-decoration='tape'], [data-decoration='pin']) {
+  margin-top: 14px;
+  padding-top: max(var(--st-space-5), 22px);
+}
+
+.card[data-decoration='tape']::after {
+  top: -13px;
+  left: var(--_at);
+  width: min(38%, 104px);
+  height: 26px;
+  translate: -50% 0;
+  rotate: var(--_skew);
+  opacity: 0.88;
+  background:
+    linear-gradient(to bottom, color-mix(in srgb, var(--st-surface-raised) 35%, transparent), transparent 30% 78%, color-mix(in srgb, var(--_shade, var(--stx-hero-scrim)) 14%, transparent)),
+    repeating-linear-gradient(to right, transparent 0 4px, color-mix(in srgb, var(--st-surface-raised) 7%, transparent) 4px 6px),
+    color-mix(in oklab, var(--stx-shop-brand) 58%, var(--st-surface-raised));
+  clip-path: polygon(
+    0 0, 100% 0, calc(100% - 4px) 14%, 100% 27%, calc(100% - 5px) 41%, calc(100% - 1px) 55%,
+    calc(100% - 5px) 69%, 100% 84%, calc(100% - 3px) 100%, 3px 100%, 0 86%, 5px 71%, 1px 57%,
+    4px 43%, 0 29%, 5px 15%
+  );
+}
+
+.card[data-decoration='pin']::after {
+  top: -9px;
+  left: var(--_at);
+  width: 20px;
+  height: 20px;
+  translate: -50% 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 36% 30%, color-mix(in srgb, var(--stx-hero-scrim-ink) 85%, transparent) 0 9%, transparent 26%),
+    radial-gradient(circle at 50% 46%, var(--stx-shop-brand) 0 36%, color-mix(in oklab, var(--stx-shop-brand) 70%, var(--stx-hero-scrim)) 40% 62%, color-mix(in oklab, var(--stx-shop-brand) 88%, var(--stx-hero-scrim)) 66%);
+  box-shadow:
+    0 1px 1px color-mix(in srgb, var(--stx-hero-scrim) 40%, transparent),
+    3px 5px 5px color-mix(in srgb, var(--stx-hero-scrim) 45%, transparent);
+}
+
+.card.card.card[data-decoration='corners'] {
+  border-radius: 2px;
+}
+
+.card[data-decoration='corners']::after {
+  --_ink: color-mix(in srgb, var(--st-text) 62%, var(--st-surface-raised));
+  --_h: linear-gradient(var(--_ink), var(--_ink));
+  inset: 5px;
+  background:
+    var(--_h) 0 0 / 12px 1px, var(--_h) 0 0 / 1px 12px,
+    var(--_h) 100% 0 / 12px 1px, var(--_h) 100% 0 / 1px 12px,
+    var(--_h) 0 100% / 12px 1px, var(--_h) 0 100% / 1px 12px,
+    var(--_h) 100% 100% / 12px 1px, var(--_h) 100% 100% / 1px 12px;
+  background-repeat: no-repeat;
+}
+
+/* The stub's own edge is where the marks would be. */
+.card[data-card='ticket'][data-decoration='corners']:not(.foot)::after {
+  right: calc(var(--_stub) + 5px);
+}
+
+.card.foot[data-card='ticket'][data-decoration='corners']::after {
+  bottom: calc(var(--_stub) + 5px);
+}
+
+/* -- Tilt ----------------------------------------------------------------- */
+
+/* `rotate`, not `transform`: the theme's hover lift owns that one, and the two add up. */
+.card[data-tilt='slight'] {
+  rotate: var(--_angle);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card.card.card[data-tilt='slight'] {
+    transition:
+      rotate 220ms ease,
+      transform 200ms ease,
+      box-shadow 200ms ease;
+  }
+
+  .card[data-tilt='slight']:is(:hover, :focus-within) {
+    rotate: 0deg;
+  }
+}
+
+@media (forced-colors: active) {
+  .card.card.card[data-card] {
+    border: 1px solid;
+  }
+
+  .card[data-decoration]::after {
+    display: none;
+  }
+}

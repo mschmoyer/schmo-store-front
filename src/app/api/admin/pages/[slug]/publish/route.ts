@@ -10,6 +10,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
 
 import { requireAuth } from '@/lib/auth/session';
 import { publishPage, unpublishPage } from '@/lib/storefront-theme/pages.db';
@@ -18,9 +19,12 @@ import {
   badRequest,
   resolveStoreId,
   unauthorized,
+  zodFieldErrors,
 } from '../../../storefront-theme/auth';
 
 export const dynamic = 'force-dynamic';
+
+const publishBodySchema = z.object({ includeTheme: z.boolean() }).partial().strict();
 
 /**
  * Resolve the authenticated store, or the response to send instead.
@@ -39,8 +43,8 @@ async function requireStore(request: NextRequest): Promise<string | NextResponse
 }
 
 /**
- * Publish a page.
- * @param request - Incoming request
+ * Publish a page, and with `{ includeTheme: true }` the shop-wide theme draft in the same step.
+ * @param request - Incoming request; the body is optional
  * @param context - Route params carrying the slug
  * @returns The published page, or 404 when there is no draft to publish
  */
@@ -53,12 +57,25 @@ export async function POST(
 
   const { slug } = await context.params;
 
+  let body: unknown = {};
   try {
-    const page = await publishPage(store, slug);
-    if (!page) {
+    const text = await request.text();
+    if (text.trim().length > 0) body = JSON.parse(text);
+  } catch {
+    return badRequest('Request body must be valid JSON.');
+  }
+  const parsed = publishBodySchema.safeParse(body);
+  if (!parsed.success) {
+    return badRequest('The publish options are not valid.', zodFieldErrors(parsed.error));
+  }
+
+  try {
+    const published = await publishPage(store, slug, parsed.data);
+    if (!published) {
       return NextResponse.json({ success: false, error: 'Page not found.' }, { status: 404 });
     }
-    return NextResponse.json({ success: true, data: { page } });
+    const { theme, ...page } = published;
+    return NextResponse.json({ success: true, data: { page, theme: theme ?? null } });
   } catch (error) {
     console.error('Failed to publish store page:', error);
     return NextResponse.json(

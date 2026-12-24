@@ -3,7 +3,9 @@
  */
 
 /**
- * `POST /api/admin/media` enforcing its limits on callers that skipped the browser's checks.
+ * `/api/admin/media`: limits on uploads that skipped the browser's checks, and a library that only
+ * ever lists the signed-in shop's images. `tests/e2e/builder-controls.spec.js` proves the second
+ * against a real database.
  */
 jest.mock('../../../../../lib/auth/session', () => ({ requireAuth: jest.fn() }));
 jest.mock('../../../../../lib/database/connection', () => ({ db: { query: jest.fn() } }));
@@ -14,7 +16,7 @@ import sharp from 'sharp';
 import { requireAuth } from '@/lib/auth/session';
 import { db } from '@/lib/database/connection';
 import { MAX_STORED_BYTES } from '@/lib/media/limits';
-import { POST } from '../route';
+import { GET, POST } from '../route';
 
 const query = db.query as unknown as ReturnType<typeof jest.fn>;
 
@@ -85,5 +87,53 @@ describe('POST /api/admin/media', () => {
     expect(status).toBe(201);
     expect(body.stored).toBe(1);
     expect(body.failed).toEqual([{ filename: 'spin.gif', reason: expect.stringContaining('Animated') }]);
+  });
+});
+
+describe('GET /api/admin/media', () => {
+  const get = (search = '') =>
+    GET(new NextRequest(`http://localhost:3000/api/admin/media${search}`));
+  const signIn = requireAuth as unknown as ReturnType<typeof jest.fn>;
+
+  beforeEach(() => {
+    signIn.mockReset().mockResolvedValue({ storeId: 's1', userId: 'u1' });
+    query.mockReset().mockImplementation(async (sql: string) => ({
+      rows: sql.includes('COUNT') ? [{ total: '1' }] : [{ id: 'm1', filename: 'a.png' }]
+    }));
+  });
+
+  it('lists only the session’s store, whatever the request asks for', async () => {
+    const body = await (await get('?store_id=s2&storeId=s2')).json();
+    expect(body).toMatchObject({ success: true, total: 1, media: [{ url: '/api/media/m1' }] });
+    expect(query).toHaveBeenCalledTimes(2);
+    for (const [sql, params] of query.mock.calls) {
+      expect(sql).toMatch(/WHERE store_id = \$1/);
+      expect(params[0]).toBe('s1');
+      expect(params).not.toContain('s2');
+    }
+  });
+
+  it('never reads the image bytes', async () => {
+    await get();
+    for (const [sql] of query.mock.calls) expect(sql).not.toMatch(/\bbytes\b|\*\s+FROM/);
+  });
+
+  it('asks the database for nothing without a session, or without a store', async () => {
+    signIn.mockRejectedValueOnce(new Error('Authentication required'));
+    expect((await get()).status).toBeGreaterThanOrEqual(400);
+    signIn.mockResolvedValueOnce({ storeId: null, userId: 'u1' });
+    expect((await get()).status).toBe(404);
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['', 50, 0],
+    ['?limit=1000&offset=-5', 100, 0],
+    ['?limit=0', 1, 0],
+    ['?limit=2.9&offset=7.5', 2, 7],
+    ['?limit=x&offset=Infinity', 50, Number.MAX_SAFE_INTEGER]
+  ])('pages with whole numbers in range: %s', async (search, limit, offset) => {
+    await get(search);
+    expect(query.mock.calls[0][1]).toEqual(['s1', limit, offset]);
   });
 });

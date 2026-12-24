@@ -66,6 +66,7 @@ export default async function StoreAccountPage({ params, searchParams }: Account
         <StoreContainer width="narrow">
           <SectionHeading
             align="center"
+            level={1}
             heading="Accounts are not set up yet"
             subheading="You can order without one. Your confirmation email has your order number and, once it ships, your tracking link — keep it and you have everything an account would have given you."
           />

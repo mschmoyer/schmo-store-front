@@ -1,5 +1,6 @@
 const { test, expect } = require('@playwright/test');
 
+const { paintedContrast } = require('../fixtures/painted-contrast');
 const { ORIGIN, OTHER_MERCHANT, signIn } = require('../fixtures/sign-in');
 
 /**
@@ -87,6 +88,34 @@ test.afterAll(async ({ browser }) => {
   await page.close();
 });
 
+test('both buttons read over a dark photo in the original hero, whatever the button style', async ({ page }) => {
+  test.setTimeout(90_000);
+  // Light themes: their button inks are made for a pale page, and used to be drawn on the photo.
+  await page.setViewportSize(DESKTOP);
+  for (const preset of ['studio', 'marquee']) {
+    for (const style of ['solid', 'soft', 'outline']) {
+      const url = await draftHero(
+        page,
+        { layout: 'overlay', overlayOpacity: 35, image: '/demo/hero/demo-electronics.svg' },
+        { preset, buttons: { style } },
+      );
+      await page.goto(url);
+      const hero = page.locator('[data-section-type="hero"]');
+      await expect
+        .poll(() => hero.locator('img').first().evaluate((image) => image.complete && image.naturalWidth > 0))
+        .toBe(true);
+      for (const name of ['Shop', 'About']) {
+        const button = hero.getByRole('link', { name });
+        const where = `${name} on ${preset} with ${style} buttons`;
+        expect(await paintedContrast(page, button), where).toBeGreaterThanOrEqual(4.5);
+        await button.hover();
+        expect(await paintedContrast(page, button), `${where}, hovered`).toBeGreaterThanOrEqual(4.5);
+        await page.mouse.move(0, 0);
+      }
+    }
+  }
+});
+
 test('a hero setting repaints the preview, persists, and matches the storefront', async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize(DESKTOP);
@@ -143,55 +172,6 @@ test('a hero setting repaints the preview, persists, and matches the storefront'
   await expect(page.getByLabel('Dimming style')).toHaveValue('fade');
 });
 
-/**
- * Lowest contrast between a text element's ink and the pixels painted behind it.
- *
- * Read from a screenshot with the lettering hidden, because the scrim, the
- * gradient and the photograph only meet once the browser composites them.
- */
-async function paintedContrast(page, selector) {
-  // `>> nth=` picks one, so `.first()` only settles the plain selectors.
-  const target = page.locator(`[data-section-type="hero"] ${selector}`).first();
-  const { ink, clip } = await target.evaluate((node) => {
-    // The lettering's own box: a button's border is drawn in the same ink.
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    const { x, y, width, height } = range.getBoundingClientRect();
-    return { ink: getComputedStyle(node).color, clip: { x, y: y + window.scrollY, width, height } };
-  });
-  await target.evaluate((node) => node.style.setProperty('-webkit-text-fill-color', 'transparent'));
-  const shot = (await page.screenshot({ clip, fullPage: true })).toString('base64');
-  await target.evaluate((node) => node.style.removeProperty('-webkit-text-fill-color'));
-
-  return page.evaluate(
-    async ([png, color]) => {
-      const luminance = (r, g, b) => {
-        const channel = (value) => {
-          const c = value / 255;
-          return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-        };
-        return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-      };
-      // Not `fetch('data:…')`: the storefront's own CSP refuses it.
-      const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0));
-      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
-      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-      const context = canvas.getContext('2d');
-      context.drawImage(bitmap, 0, 0);
-      const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
-      const text = luminance(...color.match(/[\d.]+/g).slice(0, 3).map(Number));
-      let worst = 21;
-      for (let i = 0; i < data.length; i += 4) {
-        const ground = luminance(data[i], data[i + 1], data[i + 2]);
-        const [high, low] = text > ground ? [text, ground] : [ground, text];
-        worst = Math.min(worst, (high + 0.05) / (low + 0.05));
-      }
-      return worst;
-    },
-    [shot, ink],
-  );
-}
-
 const TREATMENTS = [
   { name: 'faded brand tint, edge to edge', layout: 'overlay', width: 'full', background: 'brand', overlayStyle: 'fade', headingSize: 'display' },
   { name: 'even brand tint', layout: 'overlay', background: 'brand', overlayOpacity: 0 },
@@ -216,7 +196,9 @@ for (const { name, ...settings } of TREATMENTS) {
         const at = `${color} at ${viewport.width}px`;
 
         for (const selector of ['[class*="heroEyebrow"]', 'h1', '[class*="heroLead"]', 'a', 'a >> nth=1']) {
-          const ratio = await paintedContrast(page, selector);
+          // `>> nth=` picks one, so `.first()` only settles the plain selectors.
+          const target = page.locator(`[data-section-type="hero"] ${selector}`).first();
+          const ratio = await paintedContrast(page, target);
           // 0.1 for the 8-bit rounding of two blended layers.
           expect(ratio, `${selector}, ${at}`).toBeGreaterThanOrEqual(4.4);
         }

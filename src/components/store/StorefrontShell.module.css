@@ -17,6 +17,14 @@
   min-height: 100dvh;
   /* Nothing inside a storefront may push the page sideways. */
   overflow-x: clip;
+  /* A pasted web address would be cut off by that, so a word wider than its line breaks. */
+  overflow-wrap: break-word;
+}
+
+/* In a centred column text is as wide as its longest word, so it has to be told where to stop.
+   No specificity: a component with a line length of its own keeps it, written `min(62ch, 100%)`. */
+:where(.root) :where(p, blockquote, h1, h2, h3, h4, li, dd) {
+  max-width: 100%;
 }
 
 .main {
@@ -38,6 +46,9 @@
   text-decoration: none;
 }
 
-.skipLink:focus-visible {
+/* Drawn inside the filled link, where its ink reads whatever is behind. Outranks the shop-wide ring. */
+.root .skipLink.skipLink:focus-visible {
   inset-inline-start: 0;
+  outline-color: var(--st-on-brand);
+  outline-offset: -5px;
 }

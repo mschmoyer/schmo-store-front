@@ -19,15 +19,19 @@
 
 import {
   Archivo,
+  Bebas_Neue,
   Bricolage_Grotesque,
+  Caveat,
   DM_Sans,
   Fraunces,
+  IBM_Plex_Mono,
   Instrument_Serif,
   Inter,
   JetBrains_Mono,
   Lora,
   Manrope,
   Outfit,
+  Permanent_Marker,
   Playfair_Display,
   Plus_Jakarta_Sans,
   Space_Grotesk,
@@ -145,7 +149,42 @@ export const DECLARED_FONT_CSS_VARS: Record<FontId, string> = {
   'bricolage-grotesque': '--st-font-bricolage-grotesque',
   archivo: '--st-font-archivo',
   'jetbrains-mono': '--st-font-jetbrains-mono',
+  'ibm-plex-mono': '--st-font-ibm-plex-mono',
+  'bebas-neue': '--st-font-bebas-neue',
+  caveat: '--st-font-caveat',
+  'permanent-marker': '--st-font-permanent-marker',
 };
+
+const ibmPlexMono = IBM_Plex_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  display: 'swap',
+  preload: false,
+  variable: '--st-font-ibm-plex-mono',
+});
+
+const bebasNeue = Bebas_Neue({
+  subsets: ['latin'],
+  weight: '400',
+  display: 'swap',
+  preload: false,
+  variable: '--st-font-bebas-neue',
+});
+
+const caveat = Caveat({
+  subsets: ['latin'],
+  display: 'swap',
+  preload: false,
+  variable: '--st-font-caveat',
+});
+
+const permanentMarker = Permanent_Marker({
+  subsets: ['latin'],
+  weight: '400',
+  display: 'swap',
+  preload: false,
+  variable: '--st-font-permanent-marker',
+});
 
 /** The class name that binds each curated font's custom property. */
 export const STOREFRONT_FONT_CLASSNAMES: Record<FontId, string> = {
@@ -162,6 +201,10 @@ export const STOREFRONT_FONT_CLASSNAMES: Record<FontId, string> = {
   'bricolage-grotesque': bricolageGrotesque.variable,
   archivo: archivo.variable,
   'jetbrains-mono': jetbrainsMono.variable,
+  'ibm-plex-mono': ibmPlexMono.variable,
+  'bebas-neue': bebasNeue.variable,
+  caveat: caveat.variable,
+  'permanent-marker': permanentMarker.variable,
 };
 
 /**
@@ -170,10 +213,10 @@ export const STOREFRONT_FONT_CLASSNAMES: Record<FontId, string> = {
  * Apply this to the storefront wrapper element:
  * `<div className={`storefront ${storefrontFontVariables}`}>`.
  *
- * All thirteen are declared because the customizer must be able to switch fonts
+ * All of them are declared because the customizer must be able to switch fonts
  * without a reload; Next only ships the subsetted faces that are actually
  * referenced by rendered CSS, so the cost of declaring them all is a handful of
- * `@font-face` rules, not thirteen downloads.
+ * `@font-face` rules, not a download each.
  */
 export const storefrontFontVariables: string = FONT_IDS.map(
   (id) => STOREFRONT_FONT_CLASSNAMES[id],

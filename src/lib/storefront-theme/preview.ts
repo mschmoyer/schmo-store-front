@@ -147,8 +147,10 @@ export async function isPreviewAuthorized(
  * Build the customizer's iframe URL for a store.
  * @param slug - The store slug
  * @param token - A preview token from `mintPreviewToken`
+ * @param pageSlug - A custom page to open instead of the home page
  * @returns A relative URL such as `/store/demo-electronics?preview=…`
  */
-export function previewUrl(slug: string, token: string): string {
-  return `/store/${encodeURIComponent(slug)}?preview=${encodeURIComponent(token)}`;
+export function previewUrl(slug: string, token: string, pageSlug?: string): string {
+  const page = pageSlug ? `/pages/${encodeURIComponent(pageSlug)}` : '';
+  return `/store/${encodeURIComponent(slug)}${page}?preview=${encodeURIComponent(token)}`;
 }

@@ -93,7 +93,7 @@
 
 .emptyBody {
   color: var(--st-text-muted);
-  max-width: 52ch;
+  max-width: min(52ch, 100%);
   line-height: 1.6;
 }
 

@@ -5,7 +5,7 @@
  *
  * 1. **The link.** `users.is_admin` reaches the merchant shell through
  *    `/api/admin/auth/verify` (a fresh database read on every verify, never the session) and
- *    `AdminContext`, and `AdminNav` draws an "Admin" item in the sidebar footer when it is set.
+ *    `AdminContext`, and `AdminNav` draws "View Site Admin" in the sidebar footer when it is set.
  * 2. **The refusal.** Not drawing the link is *not* access control. `/platform` and every
  *    `/api/platform/*` route re-check `users.is_admin` server-side, so a merchant who types the
  *    URL gets refused rather than served another tenant's data. That is asserted here as a
@@ -63,19 +63,27 @@ test.describe('Platform admin door', () => {
   // for reasons that have nothing to do with the navigation being tested.
   test.setTimeout(120000);
 
-  test('a platform admin sees the Admin item in the sidebar footer and it opens /platform', async ({
+  test('a platform admin sees View Site Admin in the sidebar footer and it opens /platform', async ({
     page,
   }) => {
     await signIn(page, OPERATOR, { mfa: true });
     // The operator has no store, and /admin/security is the one admin page that does without.
     await page.goto('/admin/security');
 
-    const adminLink = page.getByRole('link', { name: 'Admin', exact: true });
+    const adminLink = page.getByRole('link', { name: 'View Site Admin' });
     await expect(adminLink).toBeVisible({ timeout: 20000 });
 
     // It belongs in the footer, alongside "View store" and "Sign out" — not in the grouped nav.
     const footer = page.locator('[class*="navFooter"]');
-    await expect(footer.getByRole('link', { name: 'Admin', exact: true })).toBeVisible();
+    await expect(footer.getByRole('link', { name: 'View Site Admin' })).toBeVisible();
+
+    // It has to stand out from the rest: a fill of its own, and still readable.
+    const [fill, ink] = await adminLink.evaluate((node) => {
+      const label = node.querySelector('.mantine-NavLink-label') as HTMLElement;
+      return [getComputedStyle(node).backgroundColor, getComputedStyle(label).color];
+    });
+    expect(fill).toBe('rgb(124, 58, 237)');
+    expect(ink).toBe('rgb(255, 255, 255)');
 
     await adminLink.click();
     await page.waitForURL(/\/platform/, { timeout: 30000 });
@@ -85,13 +93,13 @@ test.describe('Platform admin door', () => {
     await expect(page.getByText(/this page could not be found/i)).toHaveCount(0);
   });
 
-  test('a merchant who is not a platform admin is not shown the Admin item', async ({ page }) => {
+  test('a merchant who is not a platform admin is not shown View Site Admin', async ({ page }) => {
     await openAdmin(page, MERCHANT);
 
     // Sign out proves the footer itself rendered, so the absence below is the item missing rather
     // than the nav never having drawn.
     await expect(page.getByRole('button', { name: /Sign out/ })).toBeVisible({ timeout: 20000 });
-    await expect(page.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'View Site Admin' })).toHaveCount(0);
     await expect(page.locator('[class*="navFooter"]').getByRole('link')).toHaveCount(0);
   });
 

@@ -44,6 +44,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         theme: published.raw,
         resolvedTheme: published.theme,
         sections: published.sections,
+        navigation: published.navigation,
         version: published.version,
         publishedAt: published.publishedAt,
         contrast: auditContrast(published.theme),

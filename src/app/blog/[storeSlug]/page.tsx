@@ -10,7 +10,8 @@ import {
   Alert,
   Title,
   Loader,
-  Center
+  Center,
+  VisuallyHidden
 } from '@mantine/core';
 import { IconRss, IconAlertCircle, IconArrowLeft } from '@tabler/icons-react';
 import { useSearchParams, useParams } from 'next/navigation';
@@ -124,6 +125,7 @@ export default function StoreBlogPage() {
       <Container size="xl" py="xl">
         <Center>
           <Stack align="center">
+            <VisuallyHidden component="h1">Blog</VisuallyHidden>
             <Loader size="lg" />
             <Text>Loading store...</Text>
           </Stack>
@@ -137,6 +139,7 @@ export default function StoreBlogPage() {
       <StoreThemeProvider themeId={store.theme_name || 'default'}>
         <div style={{ minHeight: '100vh', background: 'var(--theme-background)' }}>
           <Container size="xl" py="xl">
+            <VisuallyHidden component="h1">Blog</VisuallyHidden>
             <Alert color="red" title="Error Loading Blog" icon={<IconAlertCircle size="1rem" />}>
               {error}
             </Alert>

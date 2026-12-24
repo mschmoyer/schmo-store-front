@@ -16,6 +16,7 @@ import {
   IconDeviceMobile,
   IconDeviceTablet,
   IconExternalLink,
+  IconHistory,
   IconRefresh,
   IconRocket,
 } from '@tabler/icons-react';
@@ -35,6 +36,10 @@ const VIEWPORT_ICONS: Record<ViewportId, React.ComponentType<{ size?: number }>>
 export interface TopBarProps {
   storeName: string;
   storeSlug: string;
+  /** Moves between the home page and custom pages. */
+  switcher: React.ReactNode;
+  /** The custom page that is open and whether shoppers can reach it. Undefined on the home page. */
+  page?: { slug: string; live: boolean };
   viewport: ViewportId;
   onViewportChange: (viewport: ViewportId) => void;
   canUndo: boolean;
@@ -42,6 +47,9 @@ export interface TopBarProps {
   onUndo: () => void;
   onRedo: () => void;
   onDiscard: () => void;
+  /** Whether there is a live version to go back to, and something to go back from. */
+  canDiscard: boolean;
+  onOpenHistory: () => void;
   onPublish: () => void;
   onReloadPreview: () => void;
   saveState: SaveState;
@@ -59,6 +67,8 @@ export interface TopBarProps {
 export function TopBar({
   storeName,
   storeSlug,
+  switcher,
+  page,
   viewport,
   onViewportChange,
   canUndo,
@@ -66,6 +76,8 @@ export function TopBar({
   onUndo,
   onRedo,
   onDiscard,
+  canDiscard,
+  onOpenHistory,
   onPublish,
   onReloadPreview,
   saveState,
@@ -73,6 +85,9 @@ export function TopBar({
   unpublished,
   publishing,
 }: TopBarProps): React.ReactElement {
+  const address = `/store/${storeSlug}${page?.live ? `/pages/${page.slug}` : ''}`;
+  const offline = page !== undefined && !page.live;
+
   return (
     <div className={styles.topBar}>
       <div className={styles.storeBlock}>
@@ -81,16 +96,18 @@ export function TopBar({
           {/* One account edits one shop, so there is no store switcher here —
               the session decides which storefront this is. */}
           <a
-            href={`/store/${storeSlug}`}
+            href={address}
             target="_blank"
             rel="noreferrer"
             style={{ color: 'inherit', display: 'inline-flex', alignItems: 'center', gap: 4 }}
           >
-            /store/{storeSlug}
+            <span className={styles.storeAddress}>{address}</span>
             <IconExternalLink size={11} aria-hidden="true" />
           </a>
         </span>
       </div>
+
+      {switcher}
 
       <div className={styles.toolGroup} role="group" aria-label="Preview size">
         {(Object.keys(VIEWPORTS) as ViewportId[]).map((id) => {
@@ -109,9 +126,6 @@ export function TopBar({
             </Tooltip>
           );
         })}
-        <span className={styles.viewportSize} aria-live="polite">
-          {VIEWPORTS[viewport].width ? `${VIEWPORTS[viewport].width}px` : 'Fluid'}
-        </span>
       </div>
 
       <div className={styles.toolGroup} role="group" aria-label="History">
@@ -149,38 +163,52 @@ export function TopBar({
             <IconRefresh size={16} />
           </button>
         </Tooltip>
+        <Tooltip label="Version history">
+          <button
+            type="button"
+            className={styles.viewportButton}
+            aria-label="Version history"
+            onClick={onOpenHistory}
+          >
+            <IconHistory size={16} />
+          </button>
+        </Tooltip>
       </div>
 
-      <div className={styles.topBarSpacer} />
+      <div className={styles.topBarActions}>
+        <SaveStatus state={saveState} lastSavedAt={lastSavedAt} />
 
-      <SaveStatus state={saveState} lastSavedAt={lastSavedAt} />
+        {offline ? (
+          <Badge tone="neutral" dot size="sm">
+            Not published
+          </Badge>
+        ) : unpublished ? (
+          <Badge tone="amber" dot size="sm">
+            Not live yet
+          </Badge>
+        ) : (
+          <Badge tone="mint" dot size="sm">
+            Live
+          </Badge>
+        )}
 
-      {unpublished ? (
-        <Badge tone="amber" dot size="sm">
-          Not live yet
-        </Badge>
-      ) : (
-        <Badge tone="mint" dot size="sm">
-          Live
-        </Badge>
-      )}
+        <Button variant="ghost" size="sm" onClick={onDiscard} disabled={!canDiscard || publishing}>
+          Discard changes
+        </Button>
 
-      <Button variant="ghost" size="sm" onClick={onDiscard} disabled={!unpublished || publishing}>
-        Discard changes
-      </Button>
-
-      <Button
-        variant="primary"
-        size="sm"
-        loading={publishing}
-        disabled={!unpublished}
-        leftIcon={<IconRocket size={15} aria-hidden="true" />}
-        onClick={onPublish}
-      >
-        {/* Copy deck §5.1 says "Publish changes"; it pairs with "Discard
-            changes" beside it and names what is actually going live. */}
-        {unpublished ? 'Publish changes' : 'Published'}
-      </Button>
+        <Button
+          variant="primary"
+          size="sm"
+          loading={publishing}
+          disabled={!unpublished}
+          leftIcon={<IconRocket size={15} aria-hidden="true" />}
+          onClick={onPublish}
+        >
+          {/* Copy deck §5.1 says "Publish changes"; it pairs with "Discard
+              changes" beside it and names what is actually going live. */}
+          {offline ? 'Publish page' : unpublished ? 'Publish changes' : 'Published'}
+        </Button>
+      </div>
     </div>
   );
 }

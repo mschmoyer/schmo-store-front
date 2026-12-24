@@ -1,10 +1,14 @@
+import type * as React from 'react';
 import Image from 'next/image';
 
 import { toParagraphs } from '@/app/store/_lib/html';
-import { imageSrc, pick, str } from '@/app/store/_lib/settings';
+import { bool, imageSrc, pick, str } from '@/app/store/_lib/settings';
 import { resolveStoreHref } from '@/app/store/_lib/present';
 
-import { StoreBand, StoreContainer, StoreLinkButton, cx } from '../ui';
+import { Pill, StoreLinkButton, cx } from '../ui';
+import { cardLook } from '../ui/cards';
+import ui from '../ui/StoreUI.module.css';
+import { SectionBand, SectionTitle } from './SectionBand';
 import type { SectionProps } from './types';
 import styles from './Sections.module.css';
 
@@ -13,6 +17,7 @@ const RATIO: Record<string, string> = {
   square: '1 / 1',
   portrait: '3 / 4',
   landscape: '4 / 3',
+  wide: '16 / 9',
 };
 
 /**
@@ -32,14 +37,21 @@ export function ImageWithText({ section, ctx }: SectionProps) {
   const image = imageSrc(settings, 'image');
   if (!heading && !body && !image) return null;
 
+  const { storeSlug } = ctx.store;
+  const tagline = str(settings, 'tagline');
+  // On a card the line over the heading labels the card, so it sits above it.
+  const kicker = str(settings, 'kicker');
+  const badge = str(settings, 'badge');
   const ctaLabel = str(settings, 'ctaLabel');
-  const ctaHref = ctaLabel ? resolveStoreHref(ctx.store.storeSlug, str(settings, 'ctaHref')) : '';
+  const secondaryLabel = str(settings, 'secondaryLabel');
   const imageSide = pick(settings, 'imageSide', ['left', 'right'] as const, 'left');
-  const ratio = RATIO[pick(settings, 'imageRatio', ['square', 'portrait', 'landscape'] as const, 'landscape')];
+  const ratio = RATIO[pick(settings, 'imageRatio', ['square', 'portrait', 'landscape', 'wide'] as const, 'landscape')];
+  const look = bool(settings, 'boxed') ? cardLook(ctx.theme, settings) : null;
 
   const copy = (
     <div className={styles.splitCopy}>
-      {heading ? <h2>{heading}</h2> : null}
+      <SectionTitle settings={look && kicker ? { ...settings, kicker: '', titleRule: false } : settings} heading={heading} />
+      {tagline ? <p className={ui.tagline}>{tagline}</p> : null}
       {body ? (
         <div className={styles.prose}>
           {toParagraphs(body).map((paragraph, index) => (
@@ -47,34 +59,64 @@ export function ImageWithText({ section, ctx }: SectionProps) {
           ))}
         </div>
       ) : null}
-      {ctaLabel ? <StoreLinkButton href={ctaHref}>{ctaLabel}</StoreLinkButton> : null}
+      {ctaLabel && !secondaryLabel ? (
+        <StoreLinkButton href={resolveStoreHref(storeSlug, str(settings, 'ctaHref'))}>
+          {ctaLabel}
+        </StoreLinkButton>
+      ) : null}
+      {secondaryLabel ? (
+        <div className={styles.heroActions}>
+          {ctaLabel ? (
+            <StoreLinkButton href={resolveStoreHref(storeSlug, str(settings, 'ctaHref'))}>
+              {ctaLabel}
+            </StoreLinkButton>
+          ) : null}
+          <StoreLinkButton
+            href={resolveStoreHref(storeSlug, str(settings, 'secondaryHref'))}
+            variant="secondary"
+          >
+            {secondaryLabel}
+          </StoreLinkButton>
+        </div>
+      ) : null}
     </div>
   );
 
-  if (!image) {
-    return (
-      <StoreBand tone="surface">
-        <StoreContainer width="narrow">{copy}</StoreContainer>
-      </StoreBand>
-    );
-  }
-
   return (
-    <StoreBand tone="surface">
-      <StoreContainer>
-        <div className={cx(styles.split, imageSide === 'right' && styles.splitImageRight)}>
-          <div className={styles.splitMedia} style={{ aspectRatio: ratio }}>
-            <Image
-              src={image}
-              alt=""
-              fill
-              sizes="(max-width: 860px) 100vw, 50vw"
-              aria-hidden="true"
-            />
+    <SectionBand section={section} ctx={ctx} width={image ? 'default' : 'narrow'}>
+      {look && kicker ? (
+        <p className={cx(ui.eyebrow, styles.cardKicker, bool(settings, 'titleRule') && styles.cardKickerRule)}>
+          {kicker}
+        </p>
+      ) : null}
+      <div {...look} className={look ? cx(styles.splitCard, look.className) : undefined}>
+        {image ? (
+          <div className={cx(styles.split, imageSide === 'right' && styles.splitImageRight)}>
+            <div
+              className={styles.splitMedia}
+              style={{ '--_ratio': ratio } as React.CSSProperties}
+              data-frame={ctx.theme.productCard.imageFrame}
+            >
+              <Image
+                src={image}
+                alt={str(settings, 'imageAlt')}
+                fill
+                sizes="(max-width: 860px) 100vw, 50vw"
+              />
+              {badge ? (
+                <span className={styles.splitBadge}>
+                  <Pill brand look={ctx.theme.productCard.badgeStyle}>
+                    {badge}
+                  </Pill>
+                </span>
+              ) : null}
+            </div>
+            {copy}
           </div>
-          {copy}
-        </div>
-      </StoreContainer>
-    </StoreBand>
+        ) : (
+          copy
+        )}
+      </div>
+    </SectionBand>
   );
 }

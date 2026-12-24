@@ -184,6 +184,7 @@
 }
 
 .vendor {
+  font-family: var(--stx-font-label, inherit);
   font-size: var(--st-small);
   color: var(--st-text-muted);
   letter-spacing: 0.06em;
@@ -206,6 +207,37 @@
   overflow: hidden;
 }
 
+h3.nameLarge {
+  font-size: var(--st-h4);
+  line-height: 1.15;
+}
+
+/* Three lines, like the two on the name: enough to pitch, and rows still line up. */
+.summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.summaryPlain {
+  font-size: var(--st-small);
+  line-height: 1.5;
+  color: var(--st-text-muted);
+}
+
+.sku {
+  min-height: 1lh;
+  font-family: var(--stx-font-label, inherit);
+  font-size: var(--st-small);
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  text-transform: var(--stx-label-case, none);
+  text-align: var(--stx-card-align);
+  overflow-wrap: anywhere;
+  color: var(--st-text-muted);
+}
+
 /* The whole card is clickable, but only the name is the accessible link — a
    nested-link card is a keyboard trap and a screen-reader mess. */
 .nameLink {
@@ -221,7 +253,7 @@
 }
 
 .nameLink:hover {
-  color: var(--st-brand);
+  color: var(--stx-brand-ink, var(--st-brand));
 }
 
 .meta {
@@ -230,6 +262,91 @@
   align-items: var(--stx-card-items);
   gap: var(--st-space-2);
   margin-top: auto;
+}
+
+.cardAligned .body {
+  flex: 1;
+}
+
+/* Price and stock stand on the stub; `ProductGrid` works out how tall it has to be. */
+.card[data-card='ticket'] {
+  /* `--_foot-stub` asks how wide the card is, and only a container can answer. */
+  container-type: inline-size;
+}
+
+.card[data-card='ticket'] .meta {
+  justify-content: center;
+  min-height: calc(var(--_foot-stub, 4rem) - var(--st-space-4));
+  padding-top: var(--st-space-4);
+}
+
+/* -- Image frames --------------------------------------------------------- */
+
+/*
+ * The mount is a border, so the photograph, badges and quick add all stay inside it, and the
+ * tile keeps the merchant's ratio. The line around it is a shadow, which `overflow` does not clip.
+ */
+.media:is([data-frame='line'], [data-frame='mat']) {
+  /* A whole-object photograph sits straight on the mount. */
+  padding: 0;
+  background-color: var(--st-surface-raised);
+  border-radius: 0;
+}
+
+.media[data-frame='line'] {
+  border: 7px solid var(--st-surface-raised);
+  outline: 1px solid var(--st-border-strong);
+  outline-offset: -1px;
+}
+
+.media[data-frame='mat'] {
+  border: clamp(14px, 1.9vw, 24px) solid var(--st-surface-raised);
+  outline: 1px solid color-mix(in srgb, var(--st-text) 75%, var(--st-surface-raised));
+  outline-offset: -1px;
+}
+
+.media:is([data-frame='line'], [data-frame='mat']) .mediaInner {
+  border-radius: 0;
+}
+
+/* The bevel where a mount is cut. */
+:global(.storefront[data-image-fit='cover']) .media[data-frame='mat'] .mediaInner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--st-text) 28%, transparent),
+    inset 0 2px 4px color-mix(in srgb, var(--stx-hero-scrim) 26%, transparent);
+}
+
+/* Two inks: `multiply` prints the greys onto the brand colour, `lighten` floods the shadows. */
+.media[data-frame='duotone'] .mediaInner {
+  isolation: isolate;
+  background-color: color-mix(in oklab, var(--st-brand) 72%, var(--stx-hero-scrim-ink));
+}
+
+.media[data-frame='duotone'] :is(.image, .imageAlt) {
+  filter: grayscale(1) contrast(1.1) brightness(1.2);
+  mix-blend-mode: multiply;
+}
+
+.media[data-frame='duotone'] .mediaInner:has(.image)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-color: color-mix(in oklab, var(--stx-hero-scrim) 82%, var(--st-brand));
+  mix-blend-mode: lighten;
+}
+
+.card:is(:hover, :focus-within) .media[data-frame='duotone'] :is(.image, .imageAlt) {
+  filter: none;
+  mix-blend-mode: normal;
+}
+
+.card:is(:hover, :focus-within) .media[data-frame='duotone'] .mediaInner::after {
+  content: none;
 }
 
 /* -- Badges over the image ------------------------------------------------ */
@@ -244,6 +361,27 @@
   gap: var(--st-space-2);
   z-index: 2;
   pointer-events: none;
+}
+
+/* Across from Sale and Sold out, so the two can never meet. */
+.tag {
+  position: absolute;
+  inset-inline-end: var(--st-space-3);
+  bottom: var(--st-space-3);
+  z-index: 2;
+  max-width: calc(100% - 2 * var(--st-space-3));
+  pointer-events: none;
+}
+
+.tag > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Quick add takes the same corner while it is up. */
+.card:is(:hover, :focus-within) .media:has(.quickAdd) .tag {
+  visibility: hidden;
 }
 
 /* -- Quick add ------------------------------------------------------------ */
@@ -264,18 +402,54 @@
   transform: translateY(0);
 }
 
-/* Touch devices have no hover, so a hidden quick-add would be unreachable. */
-@media (hover: none) {
-  .quickAdd {
-    position: static;
-    opacity: 1;
-    transform: none;
-    margin-top: var(--st-space-2);
-  }
+.quickAddTouch {
+  display: none;
 }
 
-.quickAddStatic {
-  position: static;
-  opacity: 1;
-  transform: none;
+/* `coarse` as well, because some Samsung phones say they can hover. */
+@media (hover: none), (pointer: coarse) {
+  .quickAdd {
+    display: none;
+  }
+
+  /* A tap counts as hover, and the button is no longer in the tag's corner. */
+  .card:is(:hover, :focus-within) .media:has(.quickAdd) .tag {
+    visibility: visible;
+  }
+
+  .quickAddTouch {
+    display: block;
+    position: relative;
+    /* Over the name's stretched link, which would otherwise take the tap. */
+    z-index: 1;
+    width: 100%;
+    margin-top: auto;
+    padding-top: var(--st-space-1);
+  }
+
+  .quickAddTouch > * {
+    min-height: 44px;
+  }
+
+  /* Buttons line up along a row; prices stay under their names. */
+  .card:has(.quickAddTouch) .body {
+    flex: 1;
+  }
+
+  .card:not(.cardAligned) .meta {
+    margin-top: 0;
+  }
+
+  .cardAligned .quickAddTouch {
+    margin-top: 0;
+  }
+
+  /* A ticket's stub grows by the button. A sold-out one keeps the space, so the tear lines still meet. */
+  .grid:has(.quickAddTouch) {
+    --_foot-extra: calc(44px + var(--st-space-1) + var(--st-space-2));
+  }
+
+  .card[data-card='ticket']:not(:has(.quickAddTouch)) .body {
+    padding-bottom: var(--_foot-extra, 0px);
+  }
 }

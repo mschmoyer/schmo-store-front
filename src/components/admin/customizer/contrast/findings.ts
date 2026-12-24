@@ -26,7 +26,10 @@ import {
   contrastRatio,
   deriveTokens,
   isDark,
+  pageBackground,
   resolveTheme,
+  surfaceTokens,
+  type ResolvedTheme,
   type StorefrontThemeInput,
 } from '@/lib/storefront-theme';
 
@@ -113,17 +116,17 @@ const PAIR_ADVICE: Record<
   'success on surface': {
     path: 'brand.success',
     title: 'Success colour is too faint',
-    advise: (ratio) => `Your success colour is ${ratio}:1 against the page; it needs 3:1.`,
+    advise: (ratio) => `Your success colour is ${ratio}:1 against the page; it needs 4.5:1.`,
   },
   'warning on surface': {
     path: 'brand.warning',
     title: 'Warning colour is too faint',
-    advise: (ratio) => `Your warning colour is ${ratio}:1 against the page; it needs 3:1.`,
+    advise: (ratio) => `Your warning colour is ${ratio}:1 against the page; it needs 4.5:1.`,
   },
   'danger on surface': {
     path: 'brand.danger',
     title: 'Error colour is too faint',
-    advise: (ratio) => `Your error colour is ${ratio}:1 against the page; it needs 3:1.`,
+    advise: (ratio) => `Your error colour is ${ratio}:1 against the page; it needs 4.5:1.`,
   },
 };
 
@@ -136,9 +139,9 @@ const ADJUSTABLE: Array<{
 }> = [
   { path: 'brand.text', token: 'text', label: 'body text', required: 4.5 },
   { path: 'brand.textMuted', token: 'textMuted', label: 'muted text', required: 4.5 },
-  { path: 'brand.success', token: 'success', label: 'success colour', required: 3 },
-  { path: 'brand.warning', token: 'warning', label: 'warning colour', required: 3 },
-  { path: 'brand.danger', token: 'danger', label: 'error colour', required: 3 },
+  { path: 'brand.success', token: 'success', label: 'success colour', required: 4.5 },
+  { path: 'brand.warning', token: 'warning', label: 'warning colour', required: 4.5 },
+  { path: 'brand.danger', token: 'danger', label: 'error colour', required: 4.5 },
 ];
 
 /**
@@ -176,6 +179,75 @@ function darkenToContrast(color: string, background: string, required: number): 
     candidate = adjustLightness(candidate, direction * 0.02);
   }
   return candidate;
+}
+
+/** What a merchant calls each surface they can colour. */
+const SURFACES = [
+  ['card', 'cards'],
+  ['one', 'Surface one'],
+  ['two', 'Surface two'],
+] as const;
+
+/**
+ * Say where a surface does not use exactly the colour that was picked for it.
+ *
+ * Never blocks: whatever was picked, what ships is readable.
+ *
+ * @param theme - The resolved theme
+ * @returns One finding per adjusted colour
+ */
+function surfaceFindings(theme: ResolvedTheme): ContrastFinding[] {
+  const findings: ContrastFinding[] = [];
+
+  for (const [id, name] of SURFACES) {
+    const tokens = surfaceTokens(theme, id);
+    if (!tokens) continue;
+    const { text, accent, note } = theme.surfaces?.[id] ?? {};
+
+    const picked: Array<{ key: string; from?: string; to: string; detail: string }> = [
+      {
+        key: 'text',
+        from: text,
+        to: tokens.text,
+        detail: 'so your shop uses the closest shade that reads well',
+      },
+      {
+        key: 'accent',
+        from: accent,
+        to: tokens.brandInk,
+        // A colour too close to the ground is swapped out of buttons too, or they would vanish.
+        detail:
+          accent && normalizeHex(tokens.brand) === normalizeHex(accent)
+            ? 'so links use a stronger shade. Buttons keep your colour'
+            : 'so buttons and links use a colour that shows',
+      },
+      {
+        key: 'note',
+        from: note,
+        to: tokens.noteInk ?? tokens.brandInk,
+        detail: 'so taglines use a stronger shade',
+      },
+    ];
+
+    for (const { key, from, to, detail } of picked) {
+      if (!from) continue;
+      const chosen = normalizeHex(from);
+      const used = normalizeHex(to);
+      if (chosen === used) continue;
+      const path = `surfaces.${id}.${key}`;
+      findings.push({
+        id: `adjusted:${path}`,
+        level: 'adjusted',
+        path,
+        title: 'Adjusted for readability',
+        detail: `This colour is hard to read on ${name}, ${detail}.`,
+        from: chosen,
+        to: used,
+        fix: { path, value: used },
+      });
+    }
+  }
+  return findings;
 }
 
 /**
@@ -267,25 +339,44 @@ export function contrastFindings(theme: StorefrontThemeInput): ContrastFinding[]
     });
   }
 
+  const image = pageBackground(resolved);
+  const askedVeil = resolved.pageBackground?.veil ?? 0;
+  if (image && askedVeil < Math.round(image.floor * 100)) {
+    const used = Math.round(image.veil * 100);
+    findings.push({
+      id: 'adjusted:pageBackground.veil',
+      level: 'adjusted',
+      path: 'pageBackground.veil',
+      title: 'Adjusted for readability',
+      detail:
+        `You asked for ${askedVeil}% and your shop uses ${used}%, the least that keeps text readable over any image. ` +
+        'A page colour closer to white or black lets more of the image through.',
+    });
+  }
+
   for (const entry of ADJUSTABLE) {
     const chosen = normalizeHex(resolved.brand[entry.token as keyof typeof resolved.brand] as string);
     const used = normalizeHex(derived[entry.token]);
     if (chosen === used) continue;
 
     const ratio = Math.round(contrastRatio(chosen, resolved.brand.surface) * 100) / 100;
+    const reason =
+      ratio >= entry.required && image
+        ? `Your ${entry.label} is readable on your page colour but not over every part of your background image`
+        : `Your ${entry.label} was ${ratio}:1 against the page background, under the ${entry.required}:1 minimum`;
     findings.push({
       id: `adjusted:${entry.path}`,
       level: 'adjusted',
       path: entry.path,
       title: 'Adjusted for readability',
-      detail: `Your ${entry.label} was ${ratio}:1 against the page background, under the ${entry.required}:1 minimum, so your shop renders ${used} instead. Adopt it to keep what you see here and what visitors see identical.`,
+      detail: `${reason}, so your shop renders ${used} instead. Adopt it to keep what you see here and what visitors see identical.`,
       from: chosen,
       to: used,
       fix: { path: entry.path, value: used },
     });
   }
 
-  return findings;
+  return [...findings, ...surfaceFindings(resolved)];
 }
 
 /**

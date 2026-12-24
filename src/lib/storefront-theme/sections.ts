@@ -21,6 +21,7 @@ import type {
 } from './types';
 import { SECTION_TYPES } from './types';
 import { isSafeNavHref } from './navigation';
+import { EXTRA_BACKGROUND_OPTIONS, sharedSectionFields } from './section-style';
 
 /**
  * Build the default settings object from a settings schema.
@@ -33,6 +34,45 @@ function defaultsFrom(fields: SettingField[]): Record<string, unknown> {
   for (const field of fields) out[field.id] = field.default;
   return out;
 }
+
+/**
+ * Join a type's own fields to the ones every section shares.
+ * @param type - The section type
+ * @param fields - The type's own settings schema
+ * @returns The schema and its defaults
+ */
+function schemaFor(
+  type: SectionType,
+  fields: SettingField[],
+): Pick<SectionDefinition, 'settingsSchema' | 'defaultSettings'> {
+  const settingsSchema = [...fields, ...sharedSectionFields(type, fields)];
+  return { settingsSchema, defaultSettings: defaultsFrom(settingsSchema) };
+}
+
+/**
+ * The description a screen reader gives for an image that says something.
+ * @param id - Field id
+ * @param visibleWhen - When the image itself is offered
+ * @returns The field
+ */
+function altField(id: string, visibleWhen?: SettingField['visibleWhen']): SettingField {
+  return {
+    id,
+    label: 'Image description',
+    type: 'text',
+    default: '',
+    help: 'Read aloud to shoppers who cannot see the image. Leave blank if it is only decoration.',
+    ...(visibleWhen ? { visibleWhen } : {}),
+  };
+}
+
+/** One field of a list item. Blank by default: a new item starts empty. */
+const itemText = (id: string, label: string, type: 'text' | 'textarea' = 'text'): SettingField => ({
+  id,
+  label,
+  type,
+  default: '',
+});
 
 const HEADING_ALIGN_OPTIONS = [
   { value: 'left', label: 'Left' },
@@ -47,7 +87,25 @@ const heroFields: SettingField[] = [
     default: '',
     help: 'Small label above the headline. Leave blank to hide it.',
   },
-  { id: 'heading', label: 'Headline', type: 'text', default: 'Built to last. Priced to move.' },
+  {
+    id: 'eyebrowStyle',
+    label: 'Eyebrow style',
+    type: 'select',
+    default: 'label',
+    options: [
+      { value: 'label', label: 'Small label' },
+      { value: 'accent', label: 'Accent font' },
+    ],
+    help: 'Choose the accent font under Theme, Typography.',
+  },
+  { id: 'heading', label: 'Headline', type: 'text', default: '[Your headline]' },
+  {
+    id: 'headingImage',
+    label: 'Headline artwork',
+    type: 'image',
+    default: '',
+    help: 'Shown in place of the headline, for lettering or a logo. The headline is still what search engines and screen readers get.',
+  },
   {
     id: 'subheading',
     label: 'Supporting copy',
@@ -66,6 +124,14 @@ const heroFields: SettingField[] = [
   { id: 'secondaryLabel', label: 'Secondary button label', type: 'text', default: '' },
   { id: 'secondaryHref', label: 'Secondary button link', type: 'text', default: '' },
   { id: 'image', label: 'Background image', type: 'image', default: '' },
+  altField('imageAlt'),
+  {
+    id: 'phoneImage',
+    label: 'Image on phones',
+    type: 'image',
+    default: '',
+    help: 'Leave blank to use the same image everywhere.',
+  },
   // Every default from here down is the look the hero had before the option
   // existed. Stored heroes are backfilled from these, so changing one restyles
   // live shops.
@@ -99,6 +165,7 @@ const heroFields: SettingField[] = [
     options: [
       { value: 'surface', label: 'Page background' },
       { value: 'brand', label: 'Brand color' },
+      ...EXTRA_BACKGROUND_OPTIONS,
     ],
     help: 'Fills behind the text. With text over an image, it tints the image instead.',
   },
@@ -231,8 +298,7 @@ const richTextFields: SettingField[] = [
     id: 'body',
     label: 'Body',
     type: 'richtext',
-    default:
-      'We started in a garage with one pallet of stock and a label printer. Ten years later we still pack every order ourselves.',
+    default: '[Who you are, and how the shop started.]',
   },
   { id: 'align', label: 'Alignment', type: 'select', default: 'center', options: HEADING_ALIGN_OPTIONS },
   {
@@ -249,15 +315,38 @@ const richTextFields: SettingField[] = [
 
 const imageWithTextFields: SettingField[] = [
   { id: 'image', label: 'Image', type: 'image', default: '' },
-  { id: 'heading', label: 'Heading', type: 'text', default: 'Why people keep coming back' },
+  altField('imageAlt'),
+  { id: 'heading', label: 'Heading', type: 'text', default: 'Why shop with us' },
+  {
+    id: 'tagline',
+    label: 'Tagline',
+    type: 'text',
+    default: '',
+    help: 'One line under the heading, in your accent font.',
+  },
   {
     id: 'body',
     label: 'Body',
     type: 'textarea',
-    default: 'Real stock counts, honest shipping estimates and a human on the other end of the email.',
+    default: '[What you do that a bigger shop would not.]',
   },
   { id: 'ctaLabel', label: 'Button label', type: 'text', default: '' },
   { id: 'ctaHref', label: 'Button link', type: 'text', default: '' },
+  { id: 'secondaryLabel', label: 'Second button label', type: 'text', default: '' },
+  { id: 'secondaryHref', label: 'Second button link', type: 'text', default: '' },
+  {
+    id: 'badge',
+    label: 'Badge on the image',
+    type: 'text',
+    default: '',
+    help: 'A word or two, such as New.',
+  },
+  {
+    id: 'boxed',
+    label: 'Put it on a card',
+    type: 'toggle',
+    default: false,
+  },
   {
     id: 'imageSide',
     label: 'Image position',
@@ -277,6 +366,7 @@ const imageWithTextFields: SettingField[] = [
       { value: 'square', label: 'Square' },
       { value: 'portrait', label: 'Portrait' },
       { value: 'landscape', label: 'Landscape' },
+      { value: 'wide', label: 'Wide' },
     ],
   },
 ];
@@ -286,7 +376,14 @@ const valuePropsFields: SettingField[] = [
   {
     id: 'items',
     label: 'Items',
-    type: 'textarea',
+    type: 'list',
+    itemName: 'item',
+    maxItems: 8,
+    itemFields: [
+      { id: 'icon', label: 'Icon', type: 'icon', default: 'IconSparkles' },
+      itemText('title', 'Title'),
+      itemText('body', 'Text', 'textarea'),
+    ],
     default: [
       { icon: 'IconTruck', title: '[Dispatch speed]', body: '[How fast do orders leave you?]' },
       { icon: 'IconRotateClockwise', title: '[Returns]', body: '[How long, and on what conditions?]' },
@@ -313,11 +410,18 @@ const testimonialsFields: SettingField[] = [
   {
     id: 'items',
     label: 'Testimonials',
-    type: 'textarea',
+    type: 'list',
+    itemName: 'testimonial',
+    itemFields: [
+      itemText('quote', 'Quote', 'textarea'),
+      itemText('author', 'Name'),
+      { id: 'rating', label: 'Stars', type: 'range', default: 5, min: 0, max: 5, step: 1 },
+    ],
     default: [
-      { quote: 'Arrived next morning, exactly as described.', author: 'Dana R.', rating: 5 },
-      { quote: 'The only shop I trust for hard-to-find parts.', author: 'Marcus T.', rating: 5 },
-      { quote: 'Straight answers on stock. Rare these days.', author: 'Priya K.', rating: 5 },
+      // No stars either: a rating is something a customer gave.
+      { quote: '[What a customer told you, in their words.]', author: '[Their name]', rating: 0 },
+      { quote: '[Another one. Ask before you quote them.]', author: '[Their name]', rating: 0 },
+      { quote: '[And a third, or remove this one.]', author: '[Their name]', rating: 0 },
     ],
   },
   {
@@ -339,7 +443,10 @@ const faqFields: SettingField[] = [
   {
     id: 'items',
     label: 'Questions',
-    type: 'textarea',
+    type: 'list',
+    itemName: 'question',
+    maxItems: 20,
+    itemFields: [itemText('question', 'Question'), itemText('answer', 'Answer', 'textarea')],
     default: [
       { question: 'How fast do you ship?', answer: '[Your dispatch and delivery times.]' },
       { question: 'Can I return something?', answer: '[Your returns window and conditions.]' },
@@ -349,12 +456,12 @@ const faqFields: SettingField[] = [
 ];
 
 const newsletterFields: SettingField[] = [
-  { id: 'heading', label: 'Heading', type: 'text', default: 'Get restock alerts' },
+  { id: 'heading', label: 'Heading', type: 'text', default: 'Stay in touch' },
   {
     id: 'body',
     label: 'Supporting copy',
     type: 'text',
-    default: 'One email when something you want is back in stock. Nothing else.',
+    default: '[What you will write about, and how often.]',
   },
   { id: 'buttonLabel', label: 'Button label', type: 'text', default: 'Subscribe' },
   { id: 'placeholder', label: 'Input placeholder', type: 'text', default: 'you@example.com' },
@@ -367,6 +474,7 @@ const newsletterFields: SettingField[] = [
       { value: 'surface', label: 'Page background' },
       { value: 'sunken', label: 'Inset panel' },
       { value: 'brand', label: 'Brand color' },
+      ...EXTRA_BACKGROUND_OPTIONS,
     ],
   },
   {
@@ -389,7 +497,14 @@ const logoBarFields: SettingField[] = [
   {
     id: 'logos',
     label: 'Logos',
-    type: 'textarea',
+    type: 'list',
+    itemName: 'logo',
+    maxItems: 16,
+    itemFields: [
+      { id: 'image', label: 'Logo', type: 'image', default: '' },
+      itemText('name', 'Name'),
+      itemText('href', 'Link'),
+    ],
     default: [],
     help: 'Each logo has an image and an optional link.',
   },
@@ -406,7 +521,7 @@ const countdownFields: SettingField[] = [
     // text and the customizer renders a real date picker for it (see
     // `controls/registry.ts`). Add `'datetime'` to `SETTING_FIELD_TYPES` and
     // this becomes an ordinary schema entry.
-    type: 'text',
+    type: 'datetime',
     default: '',
     help: 'The section hides itself once this passes.',
   },
@@ -421,9 +536,183 @@ const countdownFields: SettingField[] = [
       { value: 'surface', label: 'Page background' },
       { value: 'sunken', label: 'Inset panel' },
       { value: 'brand', label: 'Brand color' },
+      ...EXTRA_BACKGROUND_OPTIONS,
     ],
   },
   { id: 'hideWhenExpired', label: 'Hide when the timer runs out', type: 'toggle', default: true },
+];
+
+const galleryFields: SettingField[] = [
+  { id: 'heading', label: 'Heading', type: 'text', default: 'Gallery' },
+  {
+    id: 'images',
+    label: 'Images',
+    type: 'list',
+    itemName: 'image',
+    maxItems: 24,
+    itemFields: [
+      { id: 'image', label: 'Image', type: 'image', default: '' },
+      itemText('alt', 'Image description'),
+      itemText('caption', 'Caption'),
+      itemText('href', 'Link'),
+    ],
+    default: [1, 2, 3].map(() => ({
+      image: '',
+      alt: '',
+      caption: '[What this picture shows]',
+      href: '',
+    })),
+    help: 'Describe each picture for shoppers who cannot see it.',
+  },
+  {
+    id: 'layout',
+    label: 'Layout',
+    type: 'select',
+    default: 'grid',
+    options: [
+      { value: 'grid', label: 'Grid' },
+      { value: 'masonry', label: 'Masonry' },
+      { value: 'strip', label: 'Sideways strip' },
+    ],
+  },
+  { id: 'columns', label: 'Columns on desktop', type: 'range', default: 3, min: 2, max: 5, step: 1 },
+  {
+    id: 'shape',
+    label: 'Image shape',
+    type: 'select',
+    default: 'square',
+    options: [
+      { value: 'original', label: 'As uploaded' },
+      { value: 'square', label: 'Square' },
+      { value: 'portrait', label: 'Portrait' },
+      { value: 'landscape', label: 'Landscape' },
+    ],
+    visibleWhen: { field: 'layout', in: ['grid', 'strip'] },
+  },
+  {
+    id: 'gap',
+    label: 'Space between images',
+    type: 'select',
+    default: 'medium',
+    options: [
+      { value: 'none', label: 'None' },
+      { value: 'small', label: 'Small' },
+      { value: 'medium', label: 'Medium' },
+      { value: 'large', label: 'Large' },
+    ],
+  },
+];
+
+const videoFields: SettingField[] = [
+  { id: 'heading', label: 'Heading', type: 'text', default: '' },
+  {
+    id: 'videoUrl',
+    label: 'Video link',
+    type: 'text',
+    default: '',
+    help: 'A YouTube or Vimeo address, or an https link to an .mp4 or .webm file. Nothing is loaded from YouTube or Vimeo until a shopper presses play.',
+  },
+  { id: 'poster', label: 'Cover image', type: 'image', default: '', help: 'Shown before the video plays.' },
+  { id: 'caption', label: 'Caption', type: 'text', default: '' },
+  {
+    id: 'shape',
+    label: 'Video shape',
+    type: 'select',
+    default: 'wide',
+    options: [
+      { value: 'wide', label: 'Widescreen (16:9)' },
+      { value: 'square', label: 'Square (1:1)' },
+      { value: 'tall', label: 'Vertical (9:16)' },
+    ],
+  },
+];
+
+const columnsFields: SettingField[] = [
+  { id: 'heading', label: 'Heading', type: 'text', default: '' },
+  {
+    id: 'items',
+    label: 'Columns',
+    type: 'list',
+    itemName: 'column',
+    maxItems: 8,
+    itemFields: [
+      { id: 'image', label: 'Image', type: 'image', default: '' },
+      itemText('alt', 'Image description'),
+      { id: 'icon', label: 'Icon', type: 'icon', default: '' },
+      itemText('title', 'Heading'),
+      itemText('body', 'Text', 'textarea'),
+      itemText('linkLabel', 'Link label'),
+      itemText('href', 'Link'),
+    ],
+    default: ['[First point]', '[Second point]', '[Third point]'].map((title) => ({
+      image: '',
+      alt: '',
+      icon: '',
+      title,
+      body: '[A sentence or two about it.]',
+      linkLabel: '',
+      href: '',
+    })),
+  },
+  { id: 'columns', label: 'Columns on desktop', type: 'range', default: 3, min: 2, max: 4, step: 1 },
+  { id: 'align', label: 'Alignment', type: 'select', default: 'left', options: HEADING_ALIGN_OPTIONS },
+  {
+    id: 'imageShape',
+    label: 'Image shape',
+    type: 'select',
+    default: 'landscape',
+    options: [
+      { value: 'landscape', label: 'Landscape' },
+      { value: 'square', label: 'Square' },
+      { value: 'portrait', label: 'Portrait' },
+      { value: 'circle', label: 'Circle' },
+    ],
+  },
+];
+
+const comparisonFields: SettingField[] = [
+  { id: 'heading', label: 'Heading', type: 'text', default: 'Compare' },
+  {
+    id: 'caption',
+    label: 'Table description',
+    type: 'text',
+    default: '',
+    help: 'Says what is being compared. Screen readers announce it; the heading is used when blank.',
+  },
+  {
+    id: 'columns',
+    label: 'Things compared',
+    type: 'list',
+    itemName: 'column',
+    maxItems: 4,
+    itemFields: [
+      itemText('name', 'Name'),
+      { id: 'highlight', label: 'Highlight this column', type: 'toggle', default: false },
+    ],
+    default: [
+      { name: '[Option one]', highlight: true },
+      { name: '[Option two]', highlight: false },
+    ],
+  },
+  {
+    id: 'rows',
+    label: 'Rows',
+    type: 'list',
+    itemName: 'row',
+    maxItems: 20,
+    itemFields: [
+      itemText('label', 'What is compared'),
+      itemText('cell1', 'First column'),
+      itemText('cell2', 'Second column'),
+      itemText('cell3', 'Third column'),
+      itemText('cell4', 'Fourth column'),
+    ],
+    default: [
+      { label: '[A feature]', cell1: 'yes', cell2: 'no', cell3: '', cell4: '' },
+      { label: '[A measurement]', cell1: '[Value]', cell2: '[Value]', cell3: '', cell4: '' },
+    ],
+    help: 'Type yes or no in a cell to show a tick or a cross.',
+  },
 ];
 
 /** Every section type the storefront can render, keyed by type. */
@@ -434,8 +723,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconLayoutNavbarExpand',
     description: 'The first thing a visitor sees: a headline, a line of copy and a call to action.',
     maxPerPage: 2,
-    settingsSchema: heroFields,
-    defaultSettings: defaultsFrom(heroFields),
+    ...schemaFor('hero', heroFields),
   },
   'featured-collection': {
     type: 'featured-collection',
@@ -443,8 +731,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconLayoutGrid',
     description: 'A grid of products pulled from a collection, or hand-picked.',
     maxPerPage: 6,
-    settingsSchema: featuredCollectionFields,
-    defaultSettings: defaultsFrom(featuredCollectionFields),
+    ...schemaFor('featured-collection', featuredCollectionFields),
   },
   'collection-grid': {
     type: 'collection-grid',
@@ -452,8 +739,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconCategory',
     description: 'Category tiles that send visitors into the right part of the catalogue.',
     maxPerPage: 3,
-    settingsSchema: collectionGridFields,
-    defaultSettings: defaultsFrom(collectionGridFields),
+    ...schemaFor('collection-grid', collectionGridFields),
   },
   'rich-text': {
     type: 'rich-text',
@@ -461,8 +747,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconTypography',
     description: 'A block of formatted copy. Good for a story, a policy or a promise.',
     maxPerPage: 6,
-    settingsSchema: richTextFields,
-    defaultSettings: defaultsFrom(richTextFields),
+    ...schemaFor('rich-text', richTextFields),
   },
   'image-with-text': {
     type: 'image-with-text',
@@ -470,8 +755,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconLayoutColumns',
     description: 'A photo beside a paragraph. The workhorse of a good home page.',
     maxPerPage: 6,
-    settingsSchema: imageWithTextFields,
-    defaultSettings: defaultsFrom(imageWithTextFields),
+    ...schemaFor('image-with-text', imageWithTextFields),
   },
   'value-props': {
     type: 'value-props',
@@ -479,8 +763,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconBadges',
     description: 'Three or four short reasons to buy here rather than somewhere else.',
     maxPerPage: 3,
-    settingsSchema: valuePropsFields,
-    defaultSettings: defaultsFrom(valuePropsFields),
+    ...schemaFor('value-props', valuePropsFields),
   },
   testimonials: {
     type: 'testimonials',
@@ -488,8 +771,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconQuote',
     description: 'Customer quotes, with optional star ratings.',
     maxPerPage: 2,
-    settingsSchema: testimonialsFields,
-    defaultSettings: defaultsFrom(testimonialsFields),
+    ...schemaFor('testimonials', testimonialsFields),
   },
   faq: {
     type: 'faq',
@@ -497,8 +779,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconHelpCircle',
     description: 'Accordion of questions. Answers the objections that stop a checkout.',
     maxPerPage: 2,
-    settingsSchema: faqFields,
-    defaultSettings: defaultsFrom(faqFields),
+    ...schemaFor('faq', faqFields),
   },
   newsletter: {
     type: 'newsletter',
@@ -506,8 +787,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconMail',
     description: 'Email capture with a single field and one clear promise.',
     maxPerPage: 2,
-    settingsSchema: newsletterFields,
-    defaultSettings: defaultsFrom(newsletterFields),
+    ...schemaFor('newsletter', newsletterFields),
   },
   'blog-posts': {
     type: 'blog-posts',
@@ -515,8 +795,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconArticle',
     description: 'The most recent posts from your blog.',
     maxPerPage: 2,
-    settingsSchema: blogPostsFields,
-    defaultSettings: defaultsFrom(blogPostsFields),
+    ...schemaFor('blog-posts', blogPostsFields),
   },
   'logo-bar': {
     type: 'logo-bar',
@@ -524,8 +803,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconBuildingStore',
     description: 'A row of brand or partner logos. Borrowed credibility.',
     maxPerPage: 2,
-    settingsSchema: logoBarFields,
-    defaultSettings: defaultsFrom(logoBarFields),
+    ...schemaFor('logo-bar', logoBarFields),
   },
   countdown: {
     type: 'countdown',
@@ -533,8 +811,39 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconClockHour4',
     description: 'A timer for a sale or a drop. Hides itself once the deadline passes.',
     maxPerPage: 1,
-    settingsSchema: countdownFields,
-    defaultSettings: defaultsFrom(countdownFields),
+    ...schemaFor('countdown', countdownFields),
+  },
+  gallery: {
+    type: 'gallery',
+    label: 'Gallery',
+    icon: 'IconPhoto',
+    description: 'Several pictures in a grid, a masonry wall or a strip shoppers swipe.',
+    maxPerPage: 4,
+    ...schemaFor('gallery', galleryFields),
+  },
+  video: {
+    type: 'video',
+    label: 'Video',
+    icon: 'IconPlayerPlay',
+    description: 'A YouTube, Vimeo or video file, played only when the shopper asks.',
+    maxPerPage: 4,
+    ...schemaFor('video', videoFields),
+  },
+  columns: {
+    type: 'columns',
+    label: 'Columns',
+    icon: 'IconColumns3',
+    description: 'Two to four side-by-side blocks, each with a picture or icon, words and a link.',
+    maxPerPage: 6,
+    ...schemaFor('columns', columnsFields),
+  },
+  comparison: {
+    type: 'comparison',
+    label: 'Comparison table',
+    icon: 'IconTable',
+    description: 'Set options side by side, row by row.',
+    maxPerPage: 2,
+    ...schemaFor('comparison', comparisonFields),
   },
 };
 
@@ -610,19 +919,18 @@ export function createSection(
 /**
  * The section list a brand-new store starts with.
  *
- * Every setting is pre-filled with copy that reads as intentional, so a merchant
- * who signs up and publishes without touching the customizer still gets a
- * storefront that looks designed rather than empty.
+ * Headings are true of any shop and the rest is prompts, which shoppers never see
+ * (`samples.ts`). So a shop published without opening the customizer looks
+ * designed, and claims nothing.
  *
  * @returns A fresh, ordered section list
  */
 export function defaultSections(): Section[] {
   return [
     createSection('hero', '1', {
-      eyebrow: 'New arrivals',
+      eyebrow: '',
       heading: '[Your headline]',
-      subheading:
-        'Live inventory straight from our warehouse, so what you see is genuinely on the shelf.',
+      subheading: '[One sentence on what you sell, and who it is for.]',
       primaryLabel: 'Shop all products',
       primaryHref: '/products',
       layout: 'split',
@@ -632,13 +940,12 @@ export function defaultSections(): Section[] {
       style: 'bar',
     }),
     createSection('featured-collection', '1', {
-      heading: 'Best sellers',
-      subheading: 'What people are actually buying this month.',
+      heading: 'Featured products',
       limit: 8,
       columns: 4,
     }),
     createSection('image-with-text', '1', {
-      heading: 'Run by people who pack the boxes',
+      heading: 'About us',
       body:
         '[Two or three sentences on who you are and why someone should buy from you.]',
       imageSide: 'left',
@@ -820,42 +1127,29 @@ function coerceImage(value: unknown): string {
 }
 
 /**
- * Coerce one item of a repeatable list against the shape of a template item.
- *
- * The template comes from the field's own default, so a section can grow a new
- * item key without this function learning about it.
+ * Coerce one item of a list against the fields an item has.
  *
  * @param value - Raw item
- * @param template - One item from the field's default, used for its keys
- * @returns An item carrying exactly the template's keys, or null if unusable
+ * @param fields - The list's `itemFields`
+ * @returns An item carrying exactly those fields, or null when there is nothing in it: an empty
+ *   item renders as an empty card, which looks broken
  */
 function coerceListItem(
   value: unknown,
-  template: Record<string, unknown>,
+  fields: readonly SettingField[],
 ): Record<string, unknown> | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
   const out: Record<string, unknown> = {};
-
-  for (const [key, sample] of Object.entries(template)) {
-    const supplied = raw[key];
-    if (typeof sample === 'boolean') {
-      out[key] = coerceToggle(supplied, sample);
-    } else if (typeof sample === 'number') {
-      const parsed = typeof supplied === 'number' ? supplied : Number(String(supplied ?? ''));
-      out[key] = Number.isFinite(parsed) ? parsed : sample;
-    } else {
-      // Every list item key in the registry today is a short string: an icon
-      // name, a title, a line of copy, a question or an answer.
-      out[key] = asCappedString(supplied, SETTING_LIMITS.textarea) ?? String(sample ?? '');
-    }
+  for (const field of fields) {
+    out[field.id] =
+      raw[field.id] === undefined ? field.default : coerceSettingValue(raw[field.id], field).value;
   }
-
-  // An item with nothing in it renders as an empty card, which looks broken.
-  const hasContent = Object.values(out).some(
-    (entry) => typeof entry === 'string' && entry.trim().length > 0,
+  const written = fields.some(
+    (field) =>
+      field.type !== 'icon' && typeof out[field.id] === 'string' && String(out[field.id]).trim(),
   );
-  return hasContent ? out : null;
+  return written ? out : null;
 }
 
 /**
@@ -874,38 +1168,24 @@ function coerceSettingValue(
   value: unknown,
   field: SettingField,
 ): { value: unknown; corrected: boolean } {
-  // A field whose default is an array is a repeatable list, whatever control
-  // type it declares — `items` on value-props is a `textarea` with an array
-  // default, and treating it by its declared type would flatten it to a string.
-  if (Array.isArray(field.default)) {
-    const template = field.default.find(
-      (item): item is Record<string, unknown> =>
-        typeof item === 'object' && item !== null && !Array.isArray(item),
-    );
-    if (!Array.isArray(value)) return { value: field.default, corrected: true };
-
-    if (!template) {
-      // A list of scalars, such as a product-list of ids.
-      const max =
-        field.type === 'product-list' ? SETTING_LIMITS.productList : SETTING_LIMITS.listItems;
-      const kept = value
-        .map((entry) => asCappedString(entry, SETTING_LIMITS.text))
-        .filter((entry): entry is string => Boolean(entry))
-        .slice(0, max);
-      return { value: kept, corrected: kept.length !== value.length };
-    }
-
-    const coerced = value.map((entry) => coerceListItem(entry, template));
-    const items = coerced
-      .filter((entry): entry is Record<string, unknown> => entry !== null)
-      .slice(0, SETTING_LIMITS.listItems);
-    // An empty list means the merchant deleted every item, which is legitimate;
-    // an unusable list means the payload was wrong, and the default is kinder.
-    if (value.length > 0 && items.length === 0) return { value: field.default, corrected: true };
-    return { value: items, corrected: items.length !== value.length };
-  }
-
   switch (field.type) {
+    case 'list': {
+      if (!Array.isArray(value)) return { value: field.default, corrected: true };
+      const items = value
+        .map((entry) => coerceListItem(entry, field.itemFields ?? []))
+        .filter((entry): entry is Record<string, unknown> => entry !== null)
+        .slice(0, field.maxItems ?? SETTING_LIMITS.listItems);
+      // An empty list means the merchant deleted every item, which is legitimate;
+      // an unusable list means the payload was wrong, and the default is kinder.
+      if (value.length > 0 && items.length === 0) return { value: field.default, corrected: true };
+      return { value: items, corrected: items.length !== value.length };
+    }
+    case 'icon': {
+      const text = asCappedString(value, 64);
+      return text && /^Icon[A-Za-z0-9]+$/.test(text)
+        ? { value: text, corrected: false }
+        : { value: field.default, corrected: true };
+    }
     case 'select': {
       const allowed = new Set((field.options ?? []).map((option) => option.value));
       const text = asCappedString(value, SETTING_LIMITS.text);
@@ -949,6 +1229,7 @@ function coerceSettingValue(
       return { value: kept, corrected: kept.length !== value.length };
     }
     case 'collection':
+    case 'datetime':
     case 'text':
     default: {
       const text = asCappedString(value, SETTING_LIMITS.text);

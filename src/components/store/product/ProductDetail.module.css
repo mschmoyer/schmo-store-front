@@ -37,7 +37,7 @@
 }
 
 .crumbLink:hover {
-  color: var(--st-brand);
+  color: var(--stx-brand-ink, var(--st-brand));
 }
 
 .crumbCurrent {
@@ -66,7 +66,7 @@
 
 .stage {
   position: relative;
-  aspect-ratio: 1 / 1;
+  aspect-ratio: var(--stx-gallery-ratio, 1 / 1);
   border-radius: var(--st-radius-image);
   overflow: hidden;
   background-color: var(--st-surface-sunken);
@@ -203,7 +203,7 @@
   margin-top: var(--st-space-10);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  max-width: 76ch;
+  max-width: min(76ch, 100%);
 }
 
 .tags {

@@ -9,14 +9,17 @@
  * are never cached: the customizer must always see exactly what it just saved.
  */
 
+import type { PoolClient } from 'pg';
+
 import { db } from '@/lib/database';
 import { saveWithMedia } from '@/lib/media/references';
 
 import type { StoreNavigation } from './navigation';
 import { presetSections, themeFromLegacyName } from './presets';
-import { defaultSections, normalizeSections } from './sections';
+import { normalizeSections } from './sections';
 import { resolveTheme } from './resolve';
 import type { ResolvedTheme, Section, StorefrontTheme, StorefrontThemeInput } from './types';
+import { recordPublishedVersion } from './versions.db';
 
 export type ThemeStatus = 'draft' | 'published';
 
@@ -67,7 +70,13 @@ interface CacheEntry {
 /** Published themes change rarely; 60s bounds staleness after an out-of-band write. */
 const PUBLISHED_CACHE_TTL_MS = 60_000;
 
-const publishedCache = new Map<string, CacheEntry>();
+/**
+ * On `globalThis` because Next bundles pages and routes apart, each with its own copy of this module.
+ * Publishing cleared the route's copy, and the shop's pages went on serving theirs for a minute.
+ * Another server instance still can, which is what the limit above is for.
+ */
+const shared = globalThis as unknown as { __publishedThemes?: Map<string, CacheEntry> };
+const publishedCache = (shared.__publishedThemes ??= new Map());
 
 /**
  * Drop a store's cached published theme.
@@ -175,6 +184,23 @@ export async function getPublishedTheme(
 }
 
 /**
+ * The look a shop has while nothing is published: the one its legacy theme name maps to.
+ *
+ * A draft that started from the shipped defaults instead showed the merchant somebody else's shop, and
+ * publishing would have put it over theirs.
+ *
+ * @param storeId - Store UUID
+ * @returns The theme patch shoppers are being shown
+ */
+async function unpublishedLook(storeId: string): Promise<StorefrontThemeInput> {
+  const shop = await db.query<{ theme_name: string | null }>(
+    'SELECT theme_name FROM stores WHERE id = $1',
+    [storeId],
+  );
+  return themeFromLegacyName(shop.rows[0]?.theme_name);
+}
+
+/**
  * Read a store's draft theme, creating one from the published row (or the
  * shipped defaults) the first time a merchant opens the customizer.
  *
@@ -201,9 +227,9 @@ export async function getDraftTheme(storeId: string): Promise<ResolvedThemeRecor
   // No draft yet: seed one from whatever is live so the merchant starts from
   // their own shop rather than from a blank slate.
   const published = await getPublishedTheme(storeId);
-  const seedTheme = published?.raw ?? {};
-  const seedSections = published?.sections ?? presetSections(published?.raw?.preset);
-  return saveDraft(storeId, seedTheme, seedSections);
+  const seedTheme = published?.raw ?? (await unpublishedLook(storeId));
+  const seedSections = published?.sections ?? presetSections(seedTheme.preset);
+  return saveDraft(storeId, seedTheme, seedSections, published?.navigation);
 }
 
 /**
@@ -222,33 +248,6 @@ export async function getThemeForRender(
 /* ------------------------------------------------------------------ *
  * Writes
  * ------------------------------------------------------------------ */
-
-/**
- * Substitute a preset's own home page for the generic starter list.
- *
- * Presets did not always carry a composition, so the callers that seed a brand
- * new draft — onboarding, and "reset to preset" — were written to hand over
- * `defaultSections()` alongside the chosen preset's theme. Now that a preset
- * *is* a composition, handing us the generic list next to a preset id means
- * "this preset's page", and honouring that literally would leave every store
- * opening on the same seven sections whichever look the merchant picked.
- *
- * Only the exact shipped starter list is substituted. Anything a merchant has
- * touched differs from it and is persisted verbatim.
- *
- * @param theme - The theme patch being saved, if any
- * @param sections - The sections the caller supplied, if any
- * @returns The sections to persist
- */
-function withPresetComposition(
-  theme: StorefrontThemeInput | undefined,
-  sections: Section[] | undefined,
-): Section[] | undefined {
-  if (sections === undefined || !theme?.preset) return sections;
-  const generic = JSON.stringify(defaultSections());
-  if (JSON.stringify(sections) !== generic) return sections;
-  return presetSections(theme.preset);
-}
 
 /**
  * Create or update a store's draft.
@@ -271,10 +270,8 @@ export async function saveDraft(
 ): Promise<ResolvedThemeRecord> {
   if (!storeId) throw new Error('saveDraft requires a storeId');
 
-  const resolvedSections = withPresetComposition(theme, sections);
-
   const themeJson = theme === undefined ? null : JSON.stringify(theme);
-  const sectionsJson = resolvedSections === undefined ? null : JSON.stringify(resolvedSections);
+  const sectionsJson = sections === undefined ? null : JSON.stringify(sections);
   const navigationJson = navigation === undefined ? null : JSON.stringify(navigation);
 
   // Which composition a *brand new* draft row starts from.
@@ -312,7 +309,7 @@ export async function saveDraft(
 
   const result = await saveWithMedia(
     db,
-    [theme, resolvedSections, navigation],
+    [theme, sections, navigation],
     /* Both rows: resetting a draft puts back what is already live. */
     (q) =>
       q.query(
@@ -339,7 +336,7 @@ export async function saveDraft(
 }
 
 /**
- * Copy the draft over the published row, in one transaction.
+ * Copy the draft over the published row and into the version history, in one transaction.
  *
  * @param storeId - Store UUID
  * @returns The newly published record, or null when there is no draft to publish
@@ -376,6 +373,7 @@ export async function publishDraft(storeId: string): Promise<ResolvedThemeRecord
         JSON.stringify(parseJson(row.navigation) ?? {}),
       ],
     );
+    await recordPublishedVersion(client, storeId, null);
     return result.rows[0] ?? null;
   });
 
@@ -386,10 +384,50 @@ export async function publishDraft(storeId: string): Promise<ResolvedThemeRecord
 }
 
 /**
+ * Publish the draft's theme and nothing else, inside a transaction that is publishing a page.
+ *
+ * The home page's sections and the menus stay as they are live: a merchant publishing their About
+ * page has not agreed to ship a half-finished home page. A shop that has never published gets the
+ * home page it is already showing, which comes from its legacy theme name.
+ *
+ * The caller must {@link invalidateThemeCache} once the transaction has committed.
+ *
+ * @param tx - The publishing transaction
+ * @param storeId - Store UUID
+ * @returns The live theme patch, or null when there is no draft
+ */
+export async function publishThemeOnly(
+  tx: PoolClient,
+  storeId: string,
+): Promise<StorefrontThemeInput | null> {
+  const shop = await tx.query<{ theme_name: string | null }>(
+    'SELECT theme_name FROM stores WHERE id = $1',
+    [storeId],
+  );
+  const shown = presetSections(themeFromLegacyName(shop.rows[0]?.theme_name).preset);
+
+  const result = await tx.query<{ theme: StorefrontThemeInput }>(
+    `INSERT INTO storefront_themes (store_id, status, theme, sections, published_at)
+     SELECT store_id, 'published', theme, $2::jsonb, NOW()
+       FROM storefront_themes
+      WHERE store_id = $1 AND status = 'draft'
+     ON CONFLICT (store_id, status) DO UPDATE
+        SET theme        = EXCLUDED.theme,
+            version      = storefront_themes.version + 1,
+            updated_at   = NOW(),
+            published_at = NOW()
+     RETURNING theme`,
+    [storeId, JSON.stringify(shown)],
+  );
+  if (!result.rows[0]) return null;
+  await recordPublishedVersion(tx, storeId, null);
+  return result.rows[0].theme;
+}
+
+/**
  * Throw away the draft and restore it from the published theme.
  *
- * When nothing has ever been published, the draft resets to the shipped
- * defaults instead — a merchant must always be able to get back to a good state.
+ * When nothing has ever been published, the draft resets to the look the shop has meanwhile.
  *
  * @param storeId - Store UUID
  * @returns The restored draft record
@@ -408,7 +446,7 @@ export async function resetDraft(storeId: string): Promise<ResolvedThemeRecord> 
   const publishedRow = result.rows[0];
   const theme = publishedRow
     ? ((parseJson(publishedRow.theme) ?? {}) as StorefrontThemeInput)
-    : ({} as StorefrontThemeInput);
+    : await unpublishedLook(storeId);
   const sections = publishedRow
     ? normalizeSections(parseJson(publishedRow.sections) ?? []).sections
     : presetSections(theme.preset);

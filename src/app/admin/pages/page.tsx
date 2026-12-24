@@ -47,8 +47,12 @@ import {
   IconFile,
   IconHelpCircle,
   IconMail,
+  IconPencil,
+  IconPhoto,
+  IconPlayerPlay,
   IconRocket,
   IconRuler2,
+  IconTable,
   IconTrash,
   IconTruckReturn,
   type IconProps,
@@ -82,8 +86,11 @@ const TEMPLATE_ICONS: Record<string, React.ComponentType<IconProps>> = {
   IconFile,
   IconHelpCircle,
   IconMail,
+  IconPhoto,
+  IconPlayerPlay,
   IconRocket,
   IconRuler2,
+  IconTable,
   IconTruckReturn,
 };
 
@@ -213,7 +220,7 @@ export default function AdminPagesScreen() {
 
       notifications.show({
         title: 'Page created',
-        message: `"${title.trim()}" is saved as a draft. Publish it when you are ready.`,
+        message: `"${title.trim()}" is saved as a draft. Edit it to fill in the prompts, then publish.`,
         color: 'green',
       });
       setChosen(null);
@@ -322,7 +329,7 @@ export default function AdminPagesScreen() {
               <Title order={4}>Your pages</Title>
               {pages.map((page) => (
                 <Card key={page.slug} withBorder padding="md">
-                  <Group justify="space-between" wrap="nowrap">
+                  <Group justify="space-between">
                     <div style={{ minWidth: 0 }}>
                       <Group gap="xs">
                         <Text fw={600}>{page.title}</Text>
@@ -354,6 +361,17 @@ export default function AdminPagesScreen() {
                           </ActionIcon>
                         </Tooltip>
                       ) : null}
+
+                      <Button
+                        component={Link}
+                        href={`/admin/design?page=${encodeURIComponent(page.slug)}`}
+                        size="xs"
+                        variant="default"
+                        leftSection={<IconPencil size={14} />}
+                        aria-label={`Edit ${page.title}`}
+                      >
+                        Edit
+                      </Button>
 
                       <Button
                         size="xs"

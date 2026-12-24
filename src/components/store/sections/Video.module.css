@@ -1,0 +1,108 @@
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-space-3);
+  margin: 0 auto;
+}
+
+.wide {
+  --_ratio: 16 / 9;
+  max-inline-size: 960px;
+}
+
+.square {
+  --_ratio: 1;
+  max-inline-size: 640px;
+}
+
+.tall {
+  --_ratio: 9 / 16;
+  max-inline-size: 360px;
+}
+
+.frame {
+  position: relative;
+  aspect-ratio: var(--_ratio);
+  overflow: hidden;
+  border-radius: var(--st-radius-card);
+  background-color: var(--st-surface-sunken);
+  box-shadow: var(--st-shadow-card);
+}
+
+.frame > * {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  border: 0;
+}
+
+.frame video {
+  object-fit: contain;
+}
+
+.facade {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.facade img {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+
+/* A solid pill, so the words read over any cover. */
+.play {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--st-space-2);
+  min-block-size: 52px;
+  padding: var(--st-space-3) var(--st-space-5);
+  border: 2px solid var(--st-on-brand);
+  border-radius: 999px;
+  background-color: var(--st-brand);
+  color: var(--st-on-brand);
+  font-family: var(--stx-font-label, var(--st-font-body));
+  font-size: var(--st-body);
+  font-weight: 600;
+  box-shadow: var(--st-shadow-popover);
+  transition: transform 160ms ease;
+}
+
+.facade:hover .play {
+  transform: scale(1.05);
+}
+
+.facade:focus-visible {
+  outline: 0;
+}
+
+/* Inside the frame, which clips anything outside it. */
+.facade:focus-visible .play {
+  outline: 3px solid var(--st-brand);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .play {
+    transition: none;
+  }
+
+  .facade:hover .play {
+    transform: none;
+  }
+}
+
+.caption {
+  color: var(--st-text-muted);
+  font-size: var(--st-small);
+  text-align: center;
+  overflow-wrap: anywhere;
+}

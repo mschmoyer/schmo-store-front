@@ -1,38 +1,30 @@
 /**
- * Shipped copy may not make promises on a merchant's behalf.
+ * Shipped copy may not say anything about a shop we know nothing about.
  *
- * `presets.ts` already established this rule for the announcement bar, and the
- * reasoning in its header is the reasoning here: *sample copy inside a section
- * is a starting point a merchant will edit; a promise is a commitment made on
- * their behalf.* The section copy had not been held to it.
+ * Sign-up saves a preset's page and publishes it, so this copy goes live as the
+ * merchant's own word, often before they have read it. A merchant picked
+ * "Marquee" and published; their live shop, selling Lightroom presets, then read
+ * "One mill, nine years" and, under a heading of its own, "We do not run sales".
+ * Others promised a two-year warranty with free return postage, or showed five
+ * stars from three customers who do not exist.
  *
- * A merchant picked "Marquee" during onboarding and published. Their live shop
- * — selling Lightroom presets — then read "One mill, nine years" and, under a
- * heading of its own, "We do not run sales": a public pricing commitment they
- * had never agreed to and would break with their first Black Friday bundle.
- * Others promised same-day dispatch, 30-day returns, a two-year warranty and
- * net-30 terms. A shopper can hold a merchant to any of those.
+ * This file used to allow the first kind as "brand voice". It is a false statement
+ * of fact in somebody's shop, so now:
  *
- * The rule this file enforces is deliberately narrow:
+ *   - **Headings and buttons** have to be true of any shop: "Shop by category".
+ *   - **Everything longer is a bracketed prompt**, or blank. So is a headline, a
+ *     review and the name under it.
  *
- *   - **Brand voice is fine.** "The Autumn Edit", "Built to last", "Cut once,
- *     in a mill we have used for nine years" — evocative copy a merchant will
- *     obviously rewrite, that commits them to nothing enforceable.
- *   - **Commitments are not.** A delivery time, a returns window, a warranty
- *     length, a discount rate, payment terms, a free-shipping threshold, or a
- *     stated pricing policy. These must be visible bracketed prompts, so they
- *     are unmistakably unfinished both in the editor and on the rendered page.
- *
- * The trade is real and worth stating: the value-prop cards read less
- * impressively in a screenshot now. That is the correct direction. A merchant
- * editing three cards is a much better outcome than a merchant unknowingly
- * advertising a returns window they never chose.
+ * Shoppers never see a prompt on a home page (`samples.ts`), so a page nobody has
+ * edited is short rather than false.
  */
 
 import { PAGE_TEMPLATE_IDS, pageTemplateSections } from '../page-templates';
 import { PRESETS, PRESET_IDS, presetSections } from '../presets';
-import { defaultSections } from '../sections';
-import type { Section } from '../types';
+import { shopperSections } from '../samples';
+import { SECTION_REGISTRY, createSection, defaultSections } from '../sections';
+import { SECTION_TYPES, type Section } from '../types';
+import retired from './fixtures/retired-samples.json';
 
 /**
  * Patterns that state something a customer could hold a merchant to.
@@ -65,6 +57,29 @@ const COMMITMENTS: { label: string; pattern: RegExp }[] = [
   { label: 'a no-restocking-fee promise', pattern: /\bno restocking fee\b/i },
   { label: 'a price threshold', pattern: /\bfree over \$?\d+/i },
 ];
+
+/**
+ * Facts a heading or a button can state in passing.
+ *
+ * Not a list of the old phrases: each pattern is a kind of claim, and the last
+ * test in this file checks that it catches every one we shipped.
+ */
+const FACTS: { label: string; pattern: RegExp }[] = [
+  {
+    label: 'that something is popular',
+    pattern: /\b(best[- ]?sell\w*|favou?rites?|most (popular|loved|bought|often)|loved|fast movers|reordered|repurchased|coming back)\b/i,
+  },
+  { label: 'that something is new or in stock', pattern: /\b(just landed|in stock|new this|restock\w*|warehouse|still warm)\b/i },
+  { label: 'how things are made', pattern: /\b(by hand|handmade|small batch|workshop|bench|kiln|mill)\b/i },
+  { label: 'a kind of business', pattern: /\b(trade counter|subscri(ption|bers?)|skin(care)?)\b/i },
+  { label: 'a number', pattern: /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eighteen)\s+\w/i },
+  // "Brands we carry" heads a row of logos the merchant uploaded, so it is true whenever it shows.
+  { label: 'something the shop does or did', pattern: /\bwe (?!carry\b)|\b(people|who) (pack|actually)\b/i },
+  { label: 'what every order gets', pattern: /\b(ships?|every (line|piece|order|time)|on schedule|skip any)\b/i },
+];
+
+/** Settings that are sentences about the shop, whichever section they are in. */
+const PROMPT_ONLY = ['body', 'subheading', 'answer', 'quote', 'author', 'tagline', 'eyebrow', 'badge'];
 
 /**
  * Strip bracketed prompts, which are allowed to mention anything precisely
@@ -115,6 +130,82 @@ function findings(label: string, sections: Section[]): string[] {
   return out;
 }
 
+/**
+ * Copy that has to be a prompt and is not, or that states a fact.
+ *
+ * Page templates are not held to this: they are created one at a time by a merchant who then edits
+ * them, and their headings name the page.
+ *
+ * @param label - What is being checked
+ * @param sections - The composition
+ * @returns One finding per offending string
+ */
+function claims(label: string, sections: Section[]): string[] {
+  const out: string[] = [];
+  const walk = (type: string, key: string, value: unknown): void => {
+    if (Array.isArray(value)) return value.forEach((entry) => walk(type, key, entry));
+    if (value && typeof value === 'object') {
+      return Object.entries(value).forEach(([id, entry]) => walk(type, id, entry));
+    }
+    if (typeof value !== 'string') return;
+    const copy = outsidePrompts(value).trim();
+    if (!copy) return;
+    const where = `${label} → ${type}.${key}`;
+    if (PROMPT_ONLY.includes(key) || (type === 'hero' && key === 'heading')) {
+      out.push(`${where}: has to be a [prompt] — ${JSON.stringify(value)}`);
+      return;
+    }
+    // A question claims nothing. Its answer is checked above.
+    if (copy.endsWith('?')) return;
+    for (const { label: kind, pattern } of FACTS) {
+      if (/^(heading|title|label|name|caption|.*Label)$/.test(key) && pattern.test(copy)) {
+        out.push(`${where}: states ${kind} — ${JSON.stringify(value)}`);
+      }
+    }
+  };
+  for (const section of sections) walk(section.type, 'settings', section.settings);
+  return out;
+}
+
+describe('shipped copy states nothing about the shop', () => {
+  it('holds for every preset, whose page sign-up saves and publishes', () => {
+    expect(PRESET_IDS.flatMap((id) => claims(`preset "${id}"`, presetSections(id)))).toEqual([]);
+  });
+
+  it('holds for the starter page', () => {
+    expect(claims('default sections', defaultSections())).toEqual([]);
+  });
+
+  it('holds for what a new section is filled in with', () => {
+    const sections = SECTION_TYPES.map((type) => ({
+      id: type,
+      type,
+      enabled: true,
+      settings: SECTION_REGISTRY[type].defaultSettings,
+    }));
+    expect(claims('new section', sections)).toEqual([]);
+    expect(findings('new section', sections)).toEqual([]);
+  });
+
+  it('holds for shops that saved the old samples, once the retired ones are taken out', () => {
+    const saved = (retired as { type: Section['type']; settings: Record<string, unknown> }[]).map(
+      ({ type, settings }, index) => createSection(type, String(index), settings),
+    );
+    expect(claims('saved', saved).length).toBeGreaterThan(50);
+    expect(claims('shown', shopperSections(saved))).toEqual([]);
+    expect(findings('shown', shopperSections(saved))).toEqual([]);
+  });
+
+  it('gives no stars nobody gave', () => {
+    const pages = [...PRESET_IDS.map((id) => presetSections(id)), defaultSections()].flat();
+    const ratings = pages
+      .filter((section) => section.type === 'testimonials')
+      .flatMap((section) => (section.settings.items as { rating: number }[]).map((item) => item.rating));
+    expect(ratings.length).toBeGreaterThan(0);
+    expect(ratings.filter((rating) => rating !== 0)).toEqual([]);
+  });
+});
+
 describe('shipped copy makes no promises on a merchant behalf', () => {
   it('holds for every preset composition', () => {
     const all = PRESET_IDS.flatMap((id) => findings(`preset "${id}"`, presetSections(id)));
@@ -164,22 +255,48 @@ describe('the rule itself', () => {
     }
   });
 
-  it('leaves brand voice alone', () => {
-    // If this starts failing, the patterns have grown too greedy and are
-    // pushing merchants towards bracketed placeholders where real copy belongs.
-    const allowed = [
-      'The Autumn Edit',
-      'Built to last. Priced to move.',
-      'Eighteen pieces. Cut once, in a mill we have used for nine years.',
-      'What people are actually buying this month.',
-      'Shop by category',
-      'Questions',
-      'Straight answers on stock. Rare these days.',
+  it('leaves headings that are true of any shop alone', () => {
+    // If this starts failing, the patterns have grown too greedy.
+    const allowed = ['Shop by category', 'About us', 'Questions', 'Featured products', 'Keep me posted'];
+    const patterns = [...COMMITMENTS, ...FACTS];
+    expect(allowed.filter((copy) => patterns.some(({ pattern }) => pattern.test(copy)))).toEqual([]);
+  });
+
+  it('catches every fact we used to ship', () => {
+    const shipped = (type: Section['type'], settings: Record<string, unknown>): Section => ({
+      id: type,
+      type,
+      enabled: true,
+      settings,
+    });
+    const old = [
+      shipped('hero', { heading: 'Gear that ships before you finish reading this.' }),
+      shipped('hero', { heading: 'The Autumn Edit' }),
+      shipped('hero', { eyebrow: 'Small batch' }),
+      shipped('hero', { primaryLabel: 'Start a subscription' }),
+      shipped('hero', { primaryLabel: 'Shop skincare' }),
+      shipped('rich-text', { heading: 'A note from the bench' }),
+      shipped('rich-text', { body: 'One kiln, two benches, and a rule.' }),
+      shipped('image-with-text', { heading: 'One mill, nine years' }),
+      shipped('image-with-text', { heading: 'Why people keep coming back' }),
+      shipped('image-with-text', { heading: 'Run by people who pack the boxes' }),
+      shipped('featured-collection', { heading: 'Best sellers' }),
+      shipped('featured-collection', { heading: 'Customer favourites' }),
+      shipped('featured-collection', { heading: 'Loved right now' }),
+      shipped('featured-collection', { heading: 'Fast movers' }),
+      shipped('featured-collection', { heading: 'Just landed' }),
+      shipped('featured-collection', { heading: 'Back in stock' }),
+      shipped('featured-collection', { heading: 'New this season' }),
+      shipped('value-props', { items: [{ title: 'Skip any delivery', body: '' }] }),
+      shipped('value-props', { items: [{ title: 'Specifications', body: 'Weights on every line.' }] }),
+      shipped('faq', { items: [{ question: 'Faulty?', answer: 'We replace it within two years.' }] }),
+      shipped('testimonials', { items: [{ quote: 'The only shop I trust.', author: '' }] }),
+      shipped('testimonials', { items: [{ quote: '', author: 'Dana R.' }] }),
+      shipped('testimonials', { heading: 'What subscribers say' }),
+      shipped('newsletter', { heading: 'Get restock alerts' }),
+      shipped('newsletter', { body: 'One email a week.' }),
     ];
-    for (const copy of allowed) {
-      const hit = COMMITMENTS.some(({ pattern }) => pattern.test(outsidePrompts(copy)));
-      expect(`${copy} → ${hit ? 'FLAGGED' : 'allowed'}`).toBe(`${copy} → allowed`);
-    }
+    expect(old.filter((section) => claims('old', [section]).length === 0)).toEqual([]);
   });
 
   it('treats a bracketed prompt as unfinished, whatever it says', () => {

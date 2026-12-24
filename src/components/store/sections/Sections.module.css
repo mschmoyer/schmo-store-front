@@ -43,12 +43,34 @@
 .heroPlain .heroCopy {
   align-items: center;
   text-align: center;
-  max-width: 44ch;
+  max-width: min(44ch, 100%);
   padding-inline: var(--st-space-5);
 }
 
-.heroPlain .heroLead {
-  max-width: 52ch;
+.heroPlain /* An `h2` when another hero already carries the page's `h1`; the same size either way. */
+.heroHeading {
+  font-size: var(--st-h1);
+}
+
+.heroArt {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(100%, 560px);
+  max-height: 260px;
+}
+
+.heroCopyCenter .heroArt {
+  margin-inline: auto;
+}
+
+.heroLead {
+  max-width: min(52ch, 100%);
+}
+
+/* The container is a grid item, so a long address in the copy would otherwise widen it past a phone. */
+:is(.heroPlain, .heroOverlay) > * {
+  min-width: 0;
 }
 
 /* Left-aligned copy is still honoured; only the dead column is removed. */
@@ -60,7 +82,7 @@
 .heroPlainStart .heroCopy {
   align-items: flex-start;
   text-align: start;
-  max-width: 62ch;
+  max-width: min(62ch, 100%);
 }
 
 .heroCopy {
@@ -75,14 +97,14 @@
   align-items: center;
   text-align: center;
   margin-inline: auto;
-  max-width: 780px;
+  max-width: min(780px, 100%);
 }
 
 .heroLead {
   font-size: var(--st-h5);
   line-height: 1.5;
   color: var(--st-text-muted);
-  max-width: 56ch;
+  max-width: min(56ch, 100%);
   font-weight: 400;
 }
 
@@ -151,13 +173,25 @@
  * rather than a hope.
  */
 :global(.storefront[data-scheme='light']) .heroOverlay .heroCopy,
-:global(.storefront[data-scheme='light']) .heroOverlay .heroCopy :is(h1, p) {
+:global(.storefront[data-scheme='light']) .heroOverlay .heroCopy :is(h1, h2, p) {
   color: var(--st-surface-raised);
 }
 
 :global(.storefront[data-scheme='dark']) .heroOverlay .heroCopy,
-:global(.storefront[data-scheme='dark']) .heroOverlay .heroCopy :is(h1, p) {
+:global(.storefront[data-scheme='dark']) .heroOverlay .heroCopy :is(h1, h2, p) {
   color: var(--st-text);
+}
+
+/* Buttons without a fill of their own were left in the page's dark ink here, on a dark scrim. */
+:global(.storefront[data-scheme='light']) .heroOverlay .heroCopy:not(.heroInk) {
+  --st-text: var(--st-surface-raised);
+  --st-border-strong: var(--st-surface-raised);
+  --st-surface-sunken: var(--st-overlay);
+}
+
+:global(.storefront[data-scheme='light'][data-buttons='outline']) .heroOverlay .heroCopy:not(.heroInk) {
+  --stx-btn-fg: var(--st-surface-raised);
+  --stx-btn-border: var(--st-surface-raised);
 }
 
 /* The eyebrow's brand colour has no contrast promise against a scrim either. */
@@ -211,6 +245,10 @@
   background: var(--_ground);
 }
 
+.heroOnSurface.heroOnSurface {
+  background: var(--st-surface);
+}
+
 .heroOnTint {
   --_ground: var(--stx-hero-tint);
   --_ink: var(--stx-hero-tint-ink);
@@ -232,6 +270,8 @@
   --st-surface-sunken: transparent;
   --st-border-strong: var(--_ink);
   --st-brand: var(--_ink);
+  --stx-brand-ink: var(--_ink);
+  --stx-note-ink-large: var(--_ink);
   --stx-btn-bg: var(--_ink);
   --stx-btn-fg: var(--_ground);
   --stx-btn-border: var(--_ink);
@@ -270,8 +310,8 @@
   width: 100%;
 }
 
-.heroLarge h1,
-.heroDisplay h1 {
+.heroLarge .heroHeading,
+.heroDisplay .heroHeading {
   font-size: min(
     max(var(--st-h1), var(--_size)),
     calc(100cqi / (var(--_word) * var(--stx-heading-advance)))
@@ -437,6 +477,7 @@
 
 .heroPanelBox {
   z-index: 1;
+  min-width: 0;
   grid-row: 1;
   grid-column: var(--_box);
   margin-top: var(--st-space-9);
@@ -566,6 +607,33 @@
   }
 }
 
+/*
+ * A shaped bottom edge on a hero that runs to the sides cuts into the picture itself, so the strip
+ * comes out of the hero's own box and the words move up to clear it.
+ */
+.hero.heroFull:not(:has(.heroPanel))[data-edge]:not([data-edge='line']) {
+  border-bottom-width: 0;
+}
+
+/* The same for the edge of whatever is above it. */
+.hero.heroFull:not(:has(.heroPanel)) {
+  border-top-width: 0;
+}
+
+.hero[data-edge] :is(.heroOverlayFull, .heroSplitFull) {
+  padding-bottom: var(--_foot-h, 0px);
+}
+
+.hero[data-edge] .heroPlainFull {
+  padding-bottom: calc(var(--st-space-11) + var(--_foot-h, 0px));
+}
+
+@media (min-width: 860.02px) {
+  .hero[data-edge] .heroSplitFull .heroMedia:not(.heroCutout) {
+    margin-bottom: calc(-1 * var(--_foot-h, 0px));
+  }
+}
+
 /* -- Collection grid ------------------------------------------------------ */
 
 .tiles {
@@ -646,7 +714,7 @@
 }
 
 .tile:hover .tileName {
-  color: var(--st-brand);
+  color: var(--stx-brand-ink, var(--st-brand));
 }
 
 .tileCount {
@@ -658,6 +726,7 @@
 /* -- Rich text ------------------------------------------------------------ */
 
 .prose {
+  max-width: 100%;
   color: var(--st-text-muted);
   font-size: var(--st-body);
   line-height: 1.7;
@@ -672,7 +741,7 @@
 }
 
 .prose a {
-  color: var(--st-brand);
+  color: var(--stx-brand-ink, var(--st-brand));
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -705,7 +774,7 @@
 }
 
 .proseNarrow {
-  max-width: 68ch;
+  max-width: min(68ch, 100%);
   margin-inline: auto;
 }
 
@@ -724,6 +793,7 @@
 
 .splitMedia {
   position: relative;
+  aspect-ratio: var(--_ratio);
   border-radius: var(--st-radius-image);
   overflow: hidden;
   background-color: var(--st-surface-sunken);
@@ -749,6 +819,99 @@
   .splitImageRight .splitMedia {
     order: -1;
   }
+}
+
+/* The whole pairing on one card. */
+.splitCard {
+  padding: var(--st-space-5);
+  border: var(--stx-border-visible) solid var(--st-border);
+  border-radius: var(--st-radius-card);
+  background-color: var(--st-surface-raised);
+  box-shadow: var(--st-shadow-card);
+}
+
+.cardKicker {
+  display: flex;
+  align-items: center;
+  gap: var(--st-space-4);
+  margin-block-end: var(--st-space-4);
+}
+
+.cardKickerRule::after {
+  content: '';
+  flex: 1;
+  border-bottom: 1px var(--stx-rule-style, solid) var(--st-border-strong);
+}
+
+.splitBadge {
+  position: absolute;
+  inset-inline-end: var(--st-space-4);
+  inset-block-end: var(--st-space-4);
+  max-width: calc(100% - 2 * var(--st-space-4));
+}
+
+.splitBadge > * {
+  max-width: 100%;
+  white-space: normal;
+}
+
+/* The product card's frames, on an image that fills its box instead of sitting in another. */
+.splitMedia:is([data-frame='line'], [data-frame='mat']) {
+  border-radius: 0;
+}
+
+.splitMedia[data-frame='line'] {
+  border: 8px solid var(--st-surface-raised);
+  outline: 1px solid var(--st-border-strong);
+  outline-offset: -1px;
+}
+
+.splitMedia[data-frame='mat'] {
+  border: clamp(18px, 3.4vw, 48px) solid var(--st-surface-raised);
+  outline: 1px solid color-mix(in srgb, var(--st-text) 75%, var(--st-surface-raised));
+  outline-offset: -1px;
+}
+
+.splitMedia[data-frame='mat']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--st-text) 28%, transparent),
+    inset 0 2px 5px color-mix(in srgb, var(--stx-hero-scrim) 26%, transparent);
+}
+
+.splitMedia[data-frame='duotone'] {
+  isolation: isolate;
+  background-color: color-mix(in oklab, var(--st-brand) 72%, var(--stx-hero-scrim-ink));
+}
+
+.splitMedia[data-frame='duotone'] img {
+  filter: grayscale(1) contrast(1.1) brightness(1.2);
+  mix-blend-mode: multiply;
+}
+
+.splitMedia[data-frame='duotone']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-color: color-mix(in oklab, var(--stx-hero-scrim) 82%, var(--st-brand));
+  mix-blend-mode: lighten;
+}
+
+.splitMedia[data-frame='duotone']:hover img {
+  filter: none;
+  mix-blend-mode: normal;
+}
+
+.splitMedia[data-frame='duotone']:hover::after {
+  content: none;
+}
+
+.splitMedia[data-frame] .splitBadge {
+  z-index: 1;
 }
 
 /* -- Value props ---------------------------------------------------------- */
@@ -785,7 +948,7 @@
   justify-content: center;
   gap: var(--st-space-4) var(--st-space-8);
   padding: var(--st-space-4) var(--st-space-5);
-  border-block: 1px solid var(--st-border);
+  border-block: 1px var(--stx-rule-style, solid) var(--st-border);
 }
 
 .propsBar .prop {
@@ -800,7 +963,7 @@
 
 .propIcon {
   display: inline-flex;
-  color: var(--st-brand);
+  color: var(--stx-brand-ink, var(--st-brand));
 }
 
 .propTitle {
@@ -891,7 +1054,7 @@
 }
 
 .faqItem {
-  border-bottom: 1px solid var(--st-border);
+  border-bottom: 1px var(--stx-rule-style, solid) var(--st-border);
 }
 
 .faqSummary {
@@ -1002,7 +1165,7 @@
 }
 
 .post:hover .postTitle {
-  color: var(--st-brand);
+  color: var(--stx-brand-ink, var(--st-brand));
 }
 
 .postMeta {
@@ -1088,6 +1251,17 @@
   min-width: 68px;
 }
 
+/* Four units and their gaps are wider than the smallest phones. */
+@media (max-width: 380px) {
+  .clock {
+    gap: var(--st-space-2);
+  }
+
+  .clockUnit {
+    min-width: 0;
+  }
+}
+
 .clockValue {
   font-family: var(--st-font-heading);
   font-size: var(--st-h2);
@@ -1100,6 +1274,58 @@
   text-transform: uppercase;
   letter-spacing: 0.09em;
   opacity: 0.75;
+}
+
+/* -- Cards: what each kind of content needs from each style ---------------- */
+
+/* Pictures run to the edge of a plain card. Paper and tickets keep a margin: that is what they are. */
+:is(.tile, .post):is(.tile, .post):is([data-card='flat'], [data-card='outline'], [data-card='raised']):not([data-decoration]) {
+  padding: 0 0 var(--st-space-4);
+}
+
+:is(.tile, .post):is([data-card='flat'], [data-card='outline'], [data-card='raised']):not([data-decoration]) > * {
+  margin-inline: var(--st-space-4);
+}
+
+:is(.tile, .post):is([data-card='flat'], [data-card='outline'], [data-card='raised']):not([data-decoration]) > :first-child {
+  margin-top: var(--st-space-4);
+}
+
+:is(.tile, .post):is(.tile, .post):is([data-card='flat'], [data-card='outline'], [data-card='raised']):not([data-decoration]) > :is(.tileFrame, .postMedia) {
+  --_corner: max(0px, var(--st-radius-card) - var(--stx-border-visible, 0px));
+  margin: 0;
+  border-radius: var(--_corner) var(--_corner) 0 0;
+}
+
+/* The name sits on the stub. */
+.tile[data-card='ticket'] {
+  --_foot-stub: calc(var(--st-h6) * 1.55 + 2 * var(--st-space-4));
+}
+
+.tile[data-card='ticket'] .tileBody {
+  margin-top: auto;
+  padding-top: var(--st-space-4);
+}
+
+.faq[data-card] .faqItem:last-child {
+  border-bottom: 0;
+}
+
+.faq[data-card] .faqItem:last-child .faqSummary:last-child,
+.faq[data-card] .faqItem:last-child:not([open]) .faqSummary {
+  padding-bottom: var(--st-space-1);
+}
+
+/* These run the width of the page, where the row's angles would swing the corners too far. */
+:is(.faq, .splitCard):is(.faq, .splitCard):is(.faq, .splitCard)[data-tilt] {
+  --_angle: -0.3deg;
+}
+
+/* A scroll rail cuts off whatever leaves it: shadows, tape and corners get room inside. */
+.quotesRail:has(> [data-card], > [data-decoration], > [data-tilt]) {
+  margin: calc(-1 * var(--st-space-4)) calc(-1 * var(--st-space-4)) calc(-1 * var(--st-space-7));
+  padding: var(--st-space-4) var(--st-space-4) var(--st-space-9);
+  scroll-padding-inline: var(--st-space-4);
 }
 
 /* -- Failure card (customizer preview only) ------------------------------- */

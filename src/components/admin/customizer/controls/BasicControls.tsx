@@ -30,6 +30,9 @@ export function asText(value: unknown, fallback: unknown = ''): string {
   return '';
 }
 
+/** Links are stored under ids ending in `href`; most describe themselves nowhere else. */
+const LINK_HELP = 'A path on your store, such as /products, or a full https address.';
+
 /**
  * Single-line text field.
  * @param props - {@link SettingControlProps}
@@ -48,7 +51,7 @@ export function TextControl({
       <Input
         id={controlId}
         label={field.label}
-        hint={field.help}
+        hint={field.help ?? (/href$/i.test(field.id) ? LINK_HELP : undefined)}
         value={asText(value)}
         disabled={disabled}
         size="sm"

@@ -4,6 +4,8 @@ import { notFound } from 'next/navigation';
 import { StorefrontShell } from '@/components/store/StorefrontShell';
 import { SectionList } from '@/components/store/sections';
 import { SectionHeading, StoreBand, StoreContainer } from '@/components/store/ui';
+import { storefrontUrl } from '@/lib/seo/siteUrl';
+import { withoutRetiredSamples } from '@/lib/storefront-theme';
 import { getDraftPage, getPublishedPage } from '@/lib/storefront-theme/pages.db';
 
 import { loadStorefront, type SearchParams } from '../../../_lib/load';
@@ -54,9 +56,16 @@ export async function generateMetadata({ params }: StorePageProps): Promise<Meta
   const page = await getPublishedPage(store.id, pageSlug);
   if (!page) return {};
 
+  const title = page.seo.metaTitle || page.title;
+  const description = page.seo.metaDescription || undefined;
+  // Its own, or it inherits the layout's and tells Google it is a copy of the shop's home page.
+  const canonical = storefrontUrl(store.storeSlug, `/pages/${pageSlug}`);
+
   return {
-    title: page.seo.metaTitle || `${page.title} — ${store.storeName}`,
-    description: page.seo.metaDescription || undefined,
+    title,
+    description,
+    alternates: { canonical },
+    openGraph: { title, description, type: 'website', siteName: store.storeName, url: canonical },
     ...(page.seo.noindex ? { robots: { index: false, follow: false } } : {}),
   };
 }
@@ -88,16 +97,21 @@ export default async function StoreCustomPage({ params, searchParams }: StorePag
   const page = await readPage(store.id, pageSlug, isPreview);
   if (!page) notFound();
 
-  const enabled = page.sections.filter((section) => section.enabled);
+  const sections = withoutRetiredSamples(page.sections);
+  const enabled = sections.filter((section) => section.enabled);
 
   return (
     <StorefrontShell {...result.data}>
       {enabled.length > 0 ? (
-        <SectionList sections={page.sections} ctx={{ store, theme, categories, isPreview }} />
+        <SectionList
+          sections={sections}
+          ctx={{ store, theme, categories, isPreview }}
+          title={page.title}
+        />
       ) : (
         <StoreBand>
           <StoreContainer width="narrow">
-            <SectionHeading align="center" heading={page.title} />
+            <SectionHeading align="center" heading={page.title} level={1} />
           </StoreContainer>
         </StoreBand>
       )}
