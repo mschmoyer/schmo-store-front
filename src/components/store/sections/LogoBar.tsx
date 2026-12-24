@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { bool, imageSrc, list, str } from '@/app/store/_lib/settings';
 import { resolveStoreHref } from '@/app/store/_lib/present';
 
-import { SectionHeading, StoreBand, StoreContainer, cx } from '../ui';
+import { cx } from '../ui';
+import { SectionBand } from './SectionBand';
 import type { SectionProps } from './types';
 import styles from './Sections.module.css';
 
@@ -65,11 +66,13 @@ export function LogoBar({ section, ctx }: SectionProps) {
   if (entries.length === 0) return null;
 
   return (
-    <StoreBand tone="surface" tight>
-      <StoreContainer>
-        <SectionHeading heading={str(settings, 'heading')} align="center" />
-        <div className={cx(styles.logos, grayscale && styles.logosMuted)}>{entries}</div>
-      </StoreContainer>
-    </StoreBand>
+    <SectionBand
+      section={section}
+      ctx={ctx}
+      tight
+      title={{ heading: str(settings, 'heading'), align: 'center' }}
+    >
+      <div className={cx(styles.logos, grayscale && styles.logosMuted)}>{entries}</div>
+    </SectionBand>
   );
 }

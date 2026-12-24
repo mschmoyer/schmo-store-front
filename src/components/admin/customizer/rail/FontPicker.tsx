@@ -24,9 +24,10 @@ const CATEGORY_LABELS: Record<FontCategory, string> = {
   serif: 'Serif',
   display: 'Display',
   mono: 'Monospace',
+  handwriting: 'Handwriting',
 };
 
-const CATEGORY_ORDER: FontCategory[] = ['sans', 'serif', 'display', 'mono'];
+const CATEGORY_ORDER: FontCategory[] = ['sans', 'serif', 'display', 'mono', 'handwriting'];
 
 export interface FontPickerProps {
   label: string;

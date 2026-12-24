@@ -1,7 +1,8 @@
 import { sanitizeRichText, toParagraphs } from '@/app/store/_lib/html';
 import { pick, str } from '@/app/store/_lib/settings';
 
-import { SectionHeading, StoreBand, StoreContainer, cx } from '../ui';
+import { cx } from '../ui';
+import { SectionBand } from './SectionBand';
 import type { SectionProps } from './types';
 import styles from './Sections.module.css';
 
@@ -17,7 +18,7 @@ import styles from './Sections.module.css';
  * @param props - {@link SectionProps}
  * @returns A prose band, or null when there is nothing to say
  */
-export function RichText({ section }: SectionProps) {
+export function RichText({ section, ctx }: SectionProps) {
   const { settings } = section;
   const heading = str(settings, 'heading');
   const body = str(settings, 'body');
@@ -30,23 +31,25 @@ export function RichText({ section }: SectionProps) {
   const html = looksLikeHtml ? sanitizeRichText(body) : '';
 
   return (
-    <StoreBand tone="surface">
-      <StoreContainer width={width === 'narrow' ? 'narrow' : 'default'}>
-        <SectionHeading heading={heading} align={align} />
-        <div
-          className={cx(
-            styles.prose,
-            align === 'center' && styles.proseCenter,
-            width === 'narrow' && styles.proseNarrow,
-          )}
-        >
-          {html ? (
-            <div dangerouslySetInnerHTML={{ __html: html }} />
-          ) : (
-            toParagraphs(body).map((paragraph, index) => <p key={index}>{paragraph}</p>)
-          )}
-        </div>
-      </StoreContainer>
-    </StoreBand>
+    <SectionBand
+      section={section}
+      ctx={ctx}
+      width={width === 'narrow' ? 'narrow' : 'default'}
+      title={{ heading, align }}
+    >
+      <div
+        className={cx(
+          styles.prose,
+          align === 'center' && styles.proseCenter,
+          width === 'narrow' && styles.proseNarrow,
+        )}
+      >
+        {html ? (
+          <div dangerouslySetInnerHTML={{ __html: html }} />
+        ) : (
+          toParagraphs(body).map((paragraph, index) => <p key={index}>{paragraph}</p>)
+        )}
+      </div>
+    </SectionBand>
   );
 }

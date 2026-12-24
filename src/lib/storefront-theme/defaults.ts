@@ -87,12 +87,15 @@ export const BASE_THEME: StorefrontTheme = {
     headingWeight: 700,
     headingCase: 'none',
     headingTracking: -0.02,
+    labelFont: 'body',
+    accentFont: 'body',
   },
   shape: {
     radius: 'soft',
     borderWidth: 1,
     shadow: 'subtle',
     density: 'default',
+    rules: 'solid',
   },
   buttons: {
     style: 'solid',
@@ -105,7 +108,14 @@ export const BASE_THEME: StorefrontTheme = {
     showVendor: false,
     showQuickAdd: true,
     hoverEffect: 'lift',
+    showSummary: false,
+    summaryStyle: 'plain',
+    showSku: false,
+    badgeStyle: 'pill',
+    imageFrame: 'none',
   },
+  cards: { surface: 'card', style: 'theme', decoration: 'none', tilt: 'none' },
+  surfaces: {},
   header: {
     layout: 'logo-left',
     sticky: true,
@@ -124,6 +134,7 @@ export const BASE_THEME: StorefrontTheme = {
     focus: 'center',
     tileSize: 320,
     veil: 80,
+    phoneImage: '',
   },
   custom: {},
 };

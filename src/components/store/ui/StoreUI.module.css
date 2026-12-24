@@ -48,6 +48,7 @@
 .bandBrand {
   background-color: var(--st-brand);
   color: var(--st-on-brand);
+  --stx-brand-ink: var(--st-on-brand);
 }
 
 /*
@@ -101,11 +102,49 @@
 }
 
 .eyebrow {
+  font-family: var(--stx-font-label, inherit);
   font-size: var(--st-small);
   font-weight: 600;
   letter-spacing: 0.09em;
   text-transform: uppercase;
   color: var(--stx-brand-ink, var(--st-brand));
+}
+
+/* The one expressive line: a tagline, a product summary. */
+.accentLine {
+  font-family: var(--stx-font-accent, var(--st-font-body));
+  font-size: calc(var(--st-h5) * 1.1);
+  line-height: 1.25;
+  color: var(--stx-brand-ink);
+}
+
+/* A page's own title is its `h1` for readers and search engines, at the size it always had. */
+h1.pageTitle {
+  font-size: var(--st-h2);
+}
+
+h1.titleSmall,
+h2.titleSmall {
+  font-size: var(--st-h4);
+}
+
+h1.titleLarge,
+h2.titleLarge {
+  font-size: clamp(var(--st-h2), 5vw, calc(var(--st-h2) * 1.4));
+  overflow-wrap: anywhere;
+}
+
+h1.titleDisplay,
+h2.titleDisplay {
+  font-size: clamp(var(--st-h2), 7.5vw, calc(var(--st-h2) * 2));
+  line-height: 1.02;
+  overflow-wrap: anywhere;
+}
+
+.headRule {
+  flex: 1 1 var(--st-space-7);
+  align-self: center;
+  border-bottom: 1px var(--stx-rule-style, solid) var(--st-border-strong);
 }
 
 /* -- Button --------------------------------------------------------------- */
@@ -125,7 +164,7 @@
   border-radius: var(--st-radius-button);
   background-color: var(--_bg);
   color: var(--_fg);
-  font-family: var(--st-font-body);
+  font-family: var(--stx-font-label, var(--st-font-body));
   font-size: var(--st-body);
   font-weight: var(--stx-btn-weight);
   letter-spacing: var(--stx-btn-tracking);

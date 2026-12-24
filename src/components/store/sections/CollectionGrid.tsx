@@ -5,7 +5,9 @@ import Link from 'next/link';
 import { bool, num, pick, str } from '@/app/store/_lib/settings';
 
 import { ProductMark } from '../product/ProductMark';
-import { SectionHeading, StoreBand, StoreContainer, cx } from '../ui';
+import { cx } from '../ui';
+import { cardLook } from '../ui/cards';
+import { SectionBand } from './SectionBand';
 import type { SectionProps } from './types';
 import styles from './Sections.module.css';
 
@@ -41,50 +43,54 @@ export function CollectionGrid({ section, ctx }: SectionProps) {
     landscape: styles.tileLandscape,
   }[shape];
 
+  const look = cardLook(ctx.theme, settings, { open: true });
+
   return (
-    <StoreBand tone="surface">
-      <StoreContainer>
-        <SectionHeading heading={str(settings, 'heading', 'Shop by category')} />
-        <div className={styles.tiles} style={{ '--_cols': columns } as React.CSSProperties}>
-          {shown.map((category) => {
-            const art = category.imageUrl || category.sampleImageUrl;
-            return (
-              <Link
-                key={category.id}
-                href={`/store/${store.storeSlug}/products?category=${encodeURIComponent(category.slug)}`}
-                className={styles.tile}
-              >
-                <span className={cx(styles.tileFrame, shapeClass)}>
-                  {art ? (
-                    <Image
-                      src={art}
-                      alt=""
-                      fill
-                      sizes="(max-width: 700px) 100vw, 33vw"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    // A category with no art of its own and no product
-                    // photograph to borrow used to leave an empty grey box in
-                    // the middle of the grid. The same themed, deterministic
-                    // mark the product cards use is derived from the merchant's
-                    // own two colours, so the tile still belongs to the shop.
-                    <ProductMark name={category.name} sku={category.slug} />
-                  )}
-                </span>
-                <span className={styles.tileBody}>
-                  <span className={styles.tileName}>{category.name}</span>
-                  {showCount ? (
-                    <span className={styles.tileCount}>
-                      {category.productCount} {category.productCount === 1 ? 'product' : 'products'}
-                    </span>
-                  ) : null}
-                </span>
-              </Link>
-            );
-          })}
-        </div>
-      </StoreContainer>
-    </StoreBand>
+    <SectionBand
+      section={section}
+      ctx={ctx}
+      title={{ heading: str(settings, 'heading', 'Shop by category') }}
+    >
+      <div className={styles.tiles} style={{ '--_cols': columns } as React.CSSProperties}>
+        {shown.map((category) => {
+          const art = category.imageUrl || category.sampleImageUrl;
+          return (
+            <Link
+              key={category.id}
+              href={`/store/${store.storeSlug}/products?category=${encodeURIComponent(category.slug)}`}
+              {...look}
+              className={cx(styles.tile, look.className)}
+            >
+              <span className={cx(styles.tileFrame, shapeClass)}>
+                {art ? (
+                  <Image
+                    src={art}
+                    alt=""
+                    fill
+                    sizes="(max-width: 700px) 100vw, 33vw"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  // A category with no art of its own and no product
+                  // photograph to borrow used to leave an empty grey box in
+                  // the middle of the grid. The same themed, deterministic
+                  // mark the product cards use is derived from the merchant's
+                  // own two colours, so the tile still belongs to the shop.
+                  <ProductMark name={category.name} sku={category.slug} />
+                )}
+              </span>
+              <span className={styles.tileBody}>
+                <span className={styles.tileName}>{category.name}</span>
+                {showCount ? (
+                  <span className={styles.tileCount}>
+                    {category.productCount} {category.productCount === 1 ? 'product' : 'products'}
+                  </span>
+                ) : null}
+              </span>
+            </Link>
+          );
+        })}
+      </div>
+    </SectionBand>
   );
 }

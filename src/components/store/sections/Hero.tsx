@@ -1,11 +1,12 @@
 import type * as React from 'react';
-import Image from 'next/image';
+import Image, { getImageProps } from 'next/image';
 
 import { imageSrc, num, pick, str } from '@/app/store/_lib/settings';
 import { resolveStoreHref } from '@/app/store/_lib/present';
-import { presetSectionDefault } from '@/lib/storefront-theme';
+import { presetSectionDefault, usableGround } from '@/lib/storefront-theme';
 
 import { StoreBand, StoreContainer, StoreLinkButton, cx, storeUi } from '../ui';
+import { bandFrame } from './SectionBand';
 import type { SectionProps } from './types';
 import styles from './Sections.module.css';
 
@@ -73,6 +74,41 @@ function longestWord(text: string): number {
 }
 
 /**
+ * The hero photograph, with a different crop for phones when the merchant chose one.
+ *
+ * A `<picture>`, so a phone downloads only the image it shows.
+ *
+ * @param props.src - The image
+ * @param props.phoneSrc - The image for narrow screens, or empty
+ * @param props.alt - What it shows; empty when it is decoration
+ * @param props.sizes - Rendered width, for the image optimizer
+ * @returns The image, filling its positioned parent
+ */
+function HeroImage({
+  src,
+  phoneSrc,
+  alt,
+  sizes,
+}: {
+  src: string;
+  phoneSrc: string;
+  alt: string;
+  sizes: string;
+}) {
+  const shared = { alt, fill: true, sizes, priority: true, 'aria-hidden': alt ? undefined : true };
+  if (!phoneSrc) return <Image {...shared} src={src} />;
+
+  const { srcSet, src: phone } = getImageProps({ ...shared, src: phoneSrc }).props;
+  const { props } = getImageProps({ ...shared, src });
+  return (
+    <picture>
+      <source media="(max-width: 767.98px)" srcSet={srcSet ?? phone} sizes="100vw" />
+      <img {...props} alt={alt} />
+    </picture>
+  );
+}
+
+/**
  * The hero section.
  *
  * Four layouts, all from the merchant's settings:
@@ -115,6 +151,10 @@ export function Hero({ section, ctx }: SectionProps) {
     store.storeDescription ||
     '';
 
+  const accentEyebrow = str(settings, 'eyebrowStyle') === 'accent';
+  const headingArt = imageSrc(settings, 'headingImage');
+  const Heading = ctx.leadId === undefined || ctx.leadId === section.id ? 'h1' : 'h2';
+
   const primaryLabel = str(settings, 'primaryLabel', 'Shop all');
   const primaryHref = resolveStoreHref(store.storeSlug, str(settings, 'primaryHref', '/products'));
   const secondaryLabel = str(settings, 'secondaryLabel');
@@ -134,7 +174,14 @@ export function Hero({ section, ctx }: SectionProps) {
     Math.max(num(settings, 'overlayOpacity', 35, 0, 80), OVERLAY_SCRIM_FLOOR) / 100;
 
   const full = pick(settings, 'width', ['contained', 'full'] as const, 'contained') === 'full';
-  const brand = pick(settings, 'background', ['surface', 'brand'] as const, 'surface') === 'brand';
+  const ground = usableGround(
+    ctx.theme,
+    pick(settings, 'background', ['page', 'brand', 'card', 'one', 'two'] as const, 'page'),
+    'page',
+  );
+  const brand = ground === 'brand';
+  // Card and the merchant's own surfaces bring every ink with them; only the brand fill is inked here.
+  const surface = ground === 'page' || brand ? undefined : ground;
   const headingSize = pick(
     settings,
     'headingSize',
@@ -150,7 +197,7 @@ export function Hero({ section, ctx }: SectionProps) {
 
   // Which layouts put the copy on something other than the page. The plain
   // overlay keeps the ink rules it shipped with.
-  const overlayInk = layout === 'overlay' && (full || brand || fade);
+  const overlayInk = layout === 'overlay' && (full || brand || surface !== undefined || fade);
   const inked = overlayInk || (brand && layout !== 'overlay');
 
   const heightClass = {
@@ -175,9 +222,29 @@ export function Hero({ section, ctx }: SectionProps) {
       }
     >
       {eyebrow ? (
-        <span className={cx(storeUi.eyebrow, styles.heroEyebrow)}>{eyebrow}</span>
+        <span
+          className={cx(
+            accentEyebrow ? storeUi.accentLine : storeUi.eyebrow,
+            styles.heroEyebrow,
+          )}
+        >
+          {eyebrow}
+        </span>
       ) : null}
-      <h1>{heading}</h1>
+      <Heading className={styles.heroHeading}>
+        {headingArt ? (
+          <Image
+            src={headingArt}
+            alt={heading}
+            width={1120}
+            height={520}
+            priority
+            className={styles.heroArt}
+          />
+        ) : (
+          heading
+        )}
+      </Heading>
       {subheading ? <p className={styles.heroLead}>{subheading}</p> : null}
       {primaryLabel || secondaryLabel ? (
         <div className={styles.heroActions}>
@@ -201,25 +268,36 @@ export function Hero({ section, ctx }: SectionProps) {
   const framed = (hero: React.ReactElement) =>
     full ? hero : <StoreContainer>{hero}</StoreContainer>;
   const words = full ? <StoreContainer>{copy}</StoreContainer> : copy;
-  const bandClass = cx(styles.hero, full && styles.heroFull);
+  const { className: frameClass, ...frame } = bandFrame(settings);
+  const band = {
+    tone: 'surface' as const,
+    className: cx(styles.hero, full && styles.heroFull, frameClass),
+    ...frame,
+  };
+  const photo = {
+    src: image,
+    phoneSrc: imageSrc(settings, 'phoneImage'),
+    alt: str(settings, 'imageAlt'),
+  };
 
   if (layout === 'overlay') {
     return (
-      <StoreBand tone="surface" className={bandClass} tight>
+      <StoreBand {...band} tight>
         {framed(
           <div
             className={cx(
               styles.heroOverlay,
               heightClass,
               full && styles.heroOverlayFull,
-              overlayInk && (brand ? styles.heroOnTint : styles.heroOnShade),
+              overlayInk && (brand || surface ? styles.heroOnTint : styles.heroOnShade),
               fade && styles.heroFade,
               fade && align === 'center' && styles.heroFadeUp,
             )}
             style={{ '--_scrim': scrim } as React.CSSProperties}
+            data-surface={surface}
           >
             <div className={cx(styles.heroOverlayImage, focusClass)}>
-              <Image src={image} alt="" fill priority sizes="100vw" aria-hidden="true" />
+              <HeroImage {...photo} sizes="100vw" />
             </div>
             {fade ? null : <div className={styles.heroScrim} aria-hidden="true" />}
             {words}
@@ -231,7 +309,7 @@ export function Hero({ section, ctx }: SectionProps) {
 
   if (layout === 'text-only') {
     return (
-      <StoreBand tone="surface" className={bandClass} tight>
+      <StoreBand {...band} tight>
         {framed(
           <div
             className={cx(
@@ -240,7 +318,9 @@ export function Hero({ section, ctx }: SectionProps) {
               heightClass,
               full && styles.heroPlainFull,
               brand && styles.heroOnBrand,
+              surface && styles.heroOnSurface,
             )}
+            data-surface={surface}
           >
             {words}
           </div>,
@@ -251,7 +331,7 @@ export function Hero({ section, ctx }: SectionProps) {
 
   if (layout === 'panel') {
     return (
-      <StoreBand tone="surface" className={bandClass} tight>
+      <StoreBand {...band} tight>
         {framed(
           <div
             className={cx(
@@ -262,16 +342,14 @@ export function Hero({ section, ctx }: SectionProps) {
             )}
           >
             <div className={cx(styles.heroPanelMedia, focusClass)}>
-              <Image
-                src={image}
-                alt=""
-                fill
-                priority
-                sizes="(max-width: 860px) 100vw, 75vw"
-                aria-hidden="true"
-              />
+              <HeroImage {...photo} sizes="(max-width: 860px) 100vw, 75vw" />
             </div>
-            <div className={cx(styles.heroPanelBox, brand && styles.heroOnBrand)}>{copy}</div>
+            <div
+              className={cx(styles.heroPanelBox, brand && styles.heroOnBrand)}
+              data-surface={brand ? undefined : (surface ?? 'card')}
+            >
+              {copy}
+            </div>
           </div>,
         )}
       </StoreBand>
@@ -279,7 +357,7 @@ export function Hero({ section, ctx }: SectionProps) {
   }
 
   return (
-    <StoreBand tone="surface" className={bandClass}>
+    <StoreBand {...band}>
       {framed(
         <div
           className={cx(
@@ -287,19 +365,14 @@ export function Hero({ section, ctx }: SectionProps) {
             heightClass,
             full && styles.heroSplitFull,
             brand && styles.heroOnBrand,
-            brand && !full && styles.heroBlock,
+            surface && styles.heroOnSurface,
+            (brand || surface) && !full && styles.heroBlock,
           )}
+          data-surface={surface}
         >
           {copy}
           <div className={cx(styles.heroMedia, cutout && styles.heroCutout, focusClass)}>
-            <Image
-              src={image}
-              alt=""
-              fill
-              priority
-              sizes="(max-width: 860px) 100vw, 50vw"
-              aria-hidden="true"
-            />
+            <HeroImage {...photo} sizes="(max-width: 860px) 100vw, 50vw" />
           </div>
         </div>,
       )}

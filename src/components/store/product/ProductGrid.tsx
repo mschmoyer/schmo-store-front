@@ -4,6 +4,7 @@ import type { ProductRecord } from '@/app/store/_lib/types';
 import type { ResolvedTheme } from '@/lib/storefront-theme';
 
 import { cx } from '../ui';
+import type { CardLook } from '../ui/cards';
 import { ProductCard } from './ProductCard';
 import styles from './ProductCard.module.css';
 
@@ -21,6 +22,8 @@ export interface ProductGridProps {
   /** How many leading images opt out of lazy loading. @default 4 */
   priorityCount?: number;
   className?: string;
+  /** How the cards are dressed, from `cardLook`. */
+  look?: CardLook;
 }
 
 /**
@@ -44,6 +47,7 @@ export function ProductGrid({
   boxed = true,
   priorityCount = 4,
   className,
+  look,
 }: ProductGridProps) {
   if (products.length === 0) return null;
 
@@ -62,6 +66,7 @@ export function ProductGrid({
           currency={currency}
           card={card}
           boxed={boxed}
+          look={look}
           priority={index < priorityCount}
         />
       ))}

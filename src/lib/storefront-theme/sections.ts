@@ -21,6 +21,7 @@ import type {
 } from './types';
 import { SECTION_TYPES } from './types';
 import { isSafeNavHref } from './navigation';
+import { EXTRA_BACKGROUND_OPTIONS, sharedSectionFields } from './section-style';
 
 /**
  * Build the default settings object from a settings schema.
@@ -32,6 +33,37 @@ function defaultsFrom(fields: SettingField[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const field of fields) out[field.id] = field.default;
   return out;
+}
+
+/**
+ * Join a type's own fields to the ones every section shares.
+ * @param type - The section type
+ * @param fields - The type's own settings schema
+ * @returns The schema and its defaults
+ */
+function schemaFor(
+  type: SectionType,
+  fields: SettingField[],
+): Pick<SectionDefinition, 'settingsSchema' | 'defaultSettings'> {
+  const settingsSchema = [...fields, ...sharedSectionFields(type, fields)];
+  return { settingsSchema, defaultSettings: defaultsFrom(settingsSchema) };
+}
+
+/**
+ * The description a screen reader gives for an image that says something.
+ * @param id - Field id
+ * @param visibleWhen - When the image itself is offered
+ * @returns The field
+ */
+function altField(id: string, visibleWhen?: SettingField['visibleWhen']): SettingField {
+  return {
+    id,
+    label: 'Image description',
+    type: 'text',
+    default: '',
+    help: 'Read aloud to shoppers who cannot see the image. Leave blank if it is only decoration.',
+    ...(visibleWhen ? { visibleWhen } : {}),
+  };
 }
 
 const HEADING_ALIGN_OPTIONS = [
@@ -47,7 +79,25 @@ const heroFields: SettingField[] = [
     default: '',
     help: 'Small label above the headline. Leave blank to hide it.',
   },
+  {
+    id: 'eyebrowStyle',
+    label: 'Eyebrow style',
+    type: 'select',
+    default: 'label',
+    options: [
+      { value: 'label', label: 'Small label' },
+      { value: 'accent', label: 'Accent font' },
+    ],
+    help: 'Choose the accent font under Theme, Typography.',
+  },
   { id: 'heading', label: 'Headline', type: 'text', default: 'Built to last. Priced to move.' },
+  {
+    id: 'headingImage',
+    label: 'Headline artwork',
+    type: 'image',
+    default: '',
+    help: 'Shown in place of the headline, for lettering or a logo. The headline is still what search engines and screen readers get.',
+  },
   {
     id: 'subheading',
     label: 'Supporting copy',
@@ -66,6 +116,14 @@ const heroFields: SettingField[] = [
   { id: 'secondaryLabel', label: 'Secondary button label', type: 'text', default: '' },
   { id: 'secondaryHref', label: 'Secondary button link', type: 'text', default: '' },
   { id: 'image', label: 'Background image', type: 'image', default: '' },
+  altField('imageAlt'),
+  {
+    id: 'phoneImage',
+    label: 'Image on phones',
+    type: 'image',
+    default: '',
+    help: 'Leave blank to use the same image everywhere.',
+  },
   // Every default from here down is the look the hero had before the option
   // existed. Stored heroes are backfilled from these, so changing one restyles
   // live shops.
@@ -99,6 +157,7 @@ const heroFields: SettingField[] = [
     options: [
       { value: 'surface', label: 'Page background' },
       { value: 'brand', label: 'Brand color' },
+      ...EXTRA_BACKGROUND_OPTIONS,
     ],
     help: 'Fills behind the text. With text over an image, it tints the image instead.',
   },
@@ -249,7 +308,15 @@ const richTextFields: SettingField[] = [
 
 const imageWithTextFields: SettingField[] = [
   { id: 'image', label: 'Image', type: 'image', default: '' },
+  altField('imageAlt'),
   { id: 'heading', label: 'Heading', type: 'text', default: 'Why people keep coming back' },
+  {
+    id: 'tagline',
+    label: 'Tagline',
+    type: 'text',
+    default: '',
+    help: 'One line under the heading, in your accent font.',
+  },
   {
     id: 'body',
     label: 'Body',
@@ -258,6 +325,21 @@ const imageWithTextFields: SettingField[] = [
   },
   { id: 'ctaLabel', label: 'Button label', type: 'text', default: '' },
   { id: 'ctaHref', label: 'Button link', type: 'text', default: '' },
+  { id: 'secondaryLabel', label: 'Second button label', type: 'text', default: '' },
+  { id: 'secondaryHref', label: 'Second button link', type: 'text', default: '' },
+  {
+    id: 'badge',
+    label: 'Badge on the image',
+    type: 'text',
+    default: '',
+    help: 'A word or two, such as New.',
+  },
+  {
+    id: 'boxed',
+    label: 'Put it on a card',
+    type: 'toggle',
+    default: false,
+  },
   {
     id: 'imageSide',
     label: 'Image position',
@@ -367,6 +449,7 @@ const newsletterFields: SettingField[] = [
       { value: 'surface', label: 'Page background' },
       { value: 'sunken', label: 'Inset panel' },
       { value: 'brand', label: 'Brand color' },
+      ...EXTRA_BACKGROUND_OPTIONS,
     ],
   },
   {
@@ -421,6 +504,7 @@ const countdownFields: SettingField[] = [
       { value: 'surface', label: 'Page background' },
       { value: 'sunken', label: 'Inset panel' },
       { value: 'brand', label: 'Brand color' },
+      ...EXTRA_BACKGROUND_OPTIONS,
     ],
   },
   { id: 'hideWhenExpired', label: 'Hide when the timer runs out', type: 'toggle', default: true },
@@ -434,8 +518,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconLayoutNavbarExpand',
     description: 'The first thing a visitor sees: a headline, a line of copy and a call to action.',
     maxPerPage: 2,
-    settingsSchema: heroFields,
-    defaultSettings: defaultsFrom(heroFields),
+    ...schemaFor('hero', heroFields),
   },
   'featured-collection': {
     type: 'featured-collection',
@@ -443,8 +526,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconLayoutGrid',
     description: 'A grid of products pulled from a collection, or hand-picked.',
     maxPerPage: 6,
-    settingsSchema: featuredCollectionFields,
-    defaultSettings: defaultsFrom(featuredCollectionFields),
+    ...schemaFor('featured-collection', featuredCollectionFields),
   },
   'collection-grid': {
     type: 'collection-grid',
@@ -452,8 +534,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconCategory',
     description: 'Category tiles that send visitors into the right part of the catalogue.',
     maxPerPage: 3,
-    settingsSchema: collectionGridFields,
-    defaultSettings: defaultsFrom(collectionGridFields),
+    ...schemaFor('collection-grid', collectionGridFields),
   },
   'rich-text': {
     type: 'rich-text',
@@ -461,8 +542,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconTypography',
     description: 'A block of formatted copy. Good for a story, a policy or a promise.',
     maxPerPage: 6,
-    settingsSchema: richTextFields,
-    defaultSettings: defaultsFrom(richTextFields),
+    ...schemaFor('rich-text', richTextFields),
   },
   'image-with-text': {
     type: 'image-with-text',
@@ -470,8 +550,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconLayoutColumns',
     description: 'A photo beside a paragraph. The workhorse of a good home page.',
     maxPerPage: 6,
-    settingsSchema: imageWithTextFields,
-    defaultSettings: defaultsFrom(imageWithTextFields),
+    ...schemaFor('image-with-text', imageWithTextFields),
   },
   'value-props': {
     type: 'value-props',
@@ -479,8 +558,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconBadges',
     description: 'Three or four short reasons to buy here rather than somewhere else.',
     maxPerPage: 3,
-    settingsSchema: valuePropsFields,
-    defaultSettings: defaultsFrom(valuePropsFields),
+    ...schemaFor('value-props', valuePropsFields),
   },
   testimonials: {
     type: 'testimonials',
@@ -488,8 +566,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconQuote',
     description: 'Customer quotes, with optional star ratings.',
     maxPerPage: 2,
-    settingsSchema: testimonialsFields,
-    defaultSettings: defaultsFrom(testimonialsFields),
+    ...schemaFor('testimonials', testimonialsFields),
   },
   faq: {
     type: 'faq',
@@ -497,8 +574,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconHelpCircle',
     description: 'Accordion of questions. Answers the objections that stop a checkout.',
     maxPerPage: 2,
-    settingsSchema: faqFields,
-    defaultSettings: defaultsFrom(faqFields),
+    ...schemaFor('faq', faqFields),
   },
   newsletter: {
     type: 'newsletter',
@@ -506,8 +582,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconMail',
     description: 'Email capture with a single field and one clear promise.',
     maxPerPage: 2,
-    settingsSchema: newsletterFields,
-    defaultSettings: defaultsFrom(newsletterFields),
+    ...schemaFor('newsletter', newsletterFields),
   },
   'blog-posts': {
     type: 'blog-posts',
@@ -515,8 +590,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconArticle',
     description: 'The most recent posts from your blog.',
     maxPerPage: 2,
-    settingsSchema: blogPostsFields,
-    defaultSettings: defaultsFrom(blogPostsFields),
+    ...schemaFor('blog-posts', blogPostsFields),
   },
   'logo-bar': {
     type: 'logo-bar',
@@ -524,8 +598,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconBuildingStore',
     description: 'A row of brand or partner logos. Borrowed credibility.',
     maxPerPage: 2,
-    settingsSchema: logoBarFields,
-    defaultSettings: defaultsFrom(logoBarFields),
+    ...schemaFor('logo-bar', logoBarFields),
   },
   countdown: {
     type: 'countdown',
@@ -533,8 +606,7 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     icon: 'IconClockHour4',
     description: 'A timer for a sale or a drop. Hides itself once the deadline passes.',
     maxPerPage: 1,
-    settingsSchema: countdownFields,
-    defaultSettings: defaultsFrom(countdownFields),
+    ...schemaFor('countdown', countdownFields),
   },
 };
 

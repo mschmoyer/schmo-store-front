@@ -35,7 +35,7 @@
 
 .header {
   background-color: var(--st-surface);
-  border-bottom: 1px solid var(--st-border);
+  border-bottom: 1px var(--stx-rule-style, solid) var(--st-border);
   z-index: 50;
 }
 
@@ -87,6 +87,7 @@
 }
 
 .navLink {
+  font-family: var(--stx-font-label, inherit);
   color: var(--st-text);
   text-decoration: none;
   font-size: var(--st-body);
@@ -96,7 +97,7 @@
 }
 
 .navLink:hover {
-  color: var(--st-brand);
+  color: var(--stx-brand-ink);
   border-bottom-color: var(--st-brand);
 }
 
@@ -204,7 +205,7 @@
   justify-content: center;
   gap: var(--st-space-6);
   padding-block: var(--st-space-3);
-  border-top: 1px solid var(--st-border);
+  border-top: 1px var(--stx-rule-style, solid) var(--st-border);
 }
 
 /* -- Mobile --------------------------------------------------------------- */
@@ -291,7 +292,7 @@
 }
 
 .drawerLink:hover {
-  color: var(--st-brand);
+  color: var(--stx-brand-ink);
 }
 
 /* -- Footer --------------------------------------------------------------- */
@@ -301,6 +302,10 @@
   border-top: 1px solid var(--st-border);
   padding-block: var(--st-space-9) var(--st-space-6);
   margin-top: var(--st-space-10);
+}
+
+.footerSurface.footerSurface {
+  background-color: var(--st-surface);
 }
 
 .footerGrid {
@@ -332,7 +337,7 @@
 }
 
 .footerHeading {
-  font-family: var(--st-font-heading);
+  font-family: var(--stx-font-label, var(--st-font-heading));
   font-size: var(--st-small);
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -347,7 +352,7 @@
 }
 
 .footerLink:hover {
-  color: var(--st-brand);
+  color: var(--stx-brand-ink);
 }
 
 .footerBottom {

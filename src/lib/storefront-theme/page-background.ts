@@ -16,7 +16,12 @@ import {
   toHex,
   worstContrast,
 } from './color';
-import type { PageBackgroundFit, PageBackgroundFocus, StorefrontTheme } from './types';
+import type {
+  PageBackgroundFit,
+  PageBackgroundFocus,
+  StorefrontTheme,
+  ThemePageBackground,
+} from './types';
 
 /** Browsers round opacity to 8 bits, so the veil painted can be a shade thinner than the one asked for. */
 const VEIL_SLACK = 0.01;
@@ -25,6 +30,8 @@ const VEIL_SLACK = 0.01;
 export interface PageBackground {
   /** Same-origin path or `https:` URL. Not yet escaped for CSS. */
   src: string;
+  /** Replaces `src` on a phone; empty when the merchant did not choose one. */
+  phoneSrc: string;
   fit: PageBackgroundFit;
   focus: PageBackgroundFocus;
   tileSize: number;
@@ -72,14 +79,29 @@ export function pageBackgroundSrc(value: unknown): string {
  * @returns What to paint, or null when there is no usable image
  */
 export function pageBackground(theme: StorefrontTheme): PageBackground | null {
-  const settings = theme.pageBackground;
-  const src = pageBackgroundSrc(settings?.image);
-  const surface = parseHex(theme.brand.surface);
-  if (!settings || !src || !surface) return null;
+  return theme.pageBackground ? imageBehind(theme.pageBackground, theme.brand.surface) : null;
+}
+
+/** What a merchant chooses for an image behind text, on the page or on one section. */
+export type ImageBehindSettings = Omit<ThemePageBackground, 'phoneImage'> & {
+  phoneImage?: string;
+};
+
+/**
+ * Work out an image behind text on any ground: the page, or one section's surface.
+ *
+ * @param settings - The merchant's choices
+ * @param ground - Hex colour the image fades into
+ * @returns The image with a veil that keeps text readable, or null when there is nothing to paint
+ */
+export function imageBehind(settings: ImageBehindSettings, ground: string): PageBackground | null {
+  const src = pageBackgroundSrc(settings.image);
+  const surface = parseHex(ground);
+  if (!src || !surface) return null;
 
   // The furthest `ensureContrast` can walk an ink: it lightens on a dark page and darkens on a light one.
-  const ink = hexToOklch(theme.brand.surface).l < 0.5 ? '#ffffff' : '#000000';
-  const floor = Math.min(1, scrimFloor(ink, theme.brand.surface) + VEIL_SLACK);
+  const ink = hexToOklch(ground).l < 0.5 ? '#ffffff' : '#000000';
+  const floor = Math.min(1, scrimFloor(ink, ground) + VEIL_SLACK);
   const chosen = Number(settings.veil);
   const veil = Math.min(1, Math.max(floor, Number.isFinite(chosen) ? chosen / 100 : 1));
 
@@ -93,6 +115,7 @@ export function pageBackground(theme: StorefrontTheme): PageBackground | null {
 
   return {
     src,
+    phoneSrc: pageBackgroundSrc(settings.phoneImage),
     fit: settings.fit,
     focus: settings.focus,
     tileSize: settings.tileSize,

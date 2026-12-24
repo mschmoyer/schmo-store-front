@@ -1,0 +1,78 @@
+/* The frame every section shares. Tokens only; see SectionBand.tsx.
+   `section.` outranks the band's own padding whichever stylesheet loads first. */
+
+section.surface {
+  background-color: var(--st-surface);
+}
+
+section.topNone { padding-top: 0; }
+section.topSmall { padding-top: var(--st-space-6); }
+section.topMedium { padding-top: var(--st-space-10); }
+section.topLarge { padding-top: calc(var(--st-space-10) * 1.75); }
+section.bottomNone { padding-bottom: 0; }
+section.bottomSmall { padding-bottom: var(--st-space-6); }
+section.bottomMedium { padding-bottom: var(--st-space-10); }
+section.bottomLarge { padding-bottom: calc(var(--st-space-10) * 1.75); }
+
+div.full {
+  max-width: none;
+}
+
+section.withImage {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--st-surface);
+  color: var(--st-text);
+}
+
+.image {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.image img {
+  object-fit: cover;
+  object-position: var(--_focus, 50% 50%);
+}
+
+.veil {
+  position: absolute;
+  inset: 0;
+  background-color: var(--st-surface);
+  opacity: var(--_veil);
+}
+
+.pattern {
+  background: var(--_pattern);
+}
+
+/* The veil keeps text at 4.5:1. Someone who asked for more gets the plain colour. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .image {
+    display: none;
+  }
+}
+
+.hidePhone,
+.hideDesktop {
+  display: contents;
+}
+
+@media (max-width: 767.98px) {
+  .hidePhone {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) {
+  .hideDesktop {
+    display: none;
+  }
+}
+
+section.edge {
+  position: relative;
+}

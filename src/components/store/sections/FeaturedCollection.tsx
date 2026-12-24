@@ -2,7 +2,9 @@ import { getSectionProducts } from '@/app/store/_lib/queries';
 import { bool, idList, num, str } from '@/app/store/_lib/settings';
 
 import { ProductGrid } from '../product/ProductGrid';
-import { SectionHeading, StoreBand, StoreContainer, StoreLinkButton } from '../ui';
+import { StoreLinkButton } from '../ui';
+import { cardLook } from '../ui/cards';
+import { SectionBand } from './SectionBand';
 import type { SectionProps } from './types';
 
 /**
@@ -39,27 +41,27 @@ export async function FeaturedCollection({ section, ctx }: SectionProps) {
     : `/store/${store.storeSlug}/products`;
 
   return (
-    <StoreBand tone="surface">
-      <StoreContainer>
-        <SectionHeading
-          heading={heading}
-          subheading={subheading}
-          action={
-            showViewAll ? (
-              <StoreLinkButton href={viewAllHref} variant="secondary" size="sm">
-                View all
-              </StoreLinkButton>
-            ) : null
-          }
-        />
-        <ProductGrid
-          products={products}
-          storeSlug={store.storeSlug}
-          currency={store.currency}
-          card={theme.productCard}
-          columns={num(settings, 'columns', 4, 2, 6)}
-        />
-      </StoreContainer>
-    </StoreBand>
+    <SectionBand
+      section={section}
+      ctx={ctx}
+      title={{
+        heading,
+        subheading,
+        action: showViewAll ? (
+          <StoreLinkButton href={viewAllHref} variant="secondary" size="sm">
+            View all
+          </StoreLinkButton>
+        ) : null,
+      }}
+    >
+      <ProductGrid
+        products={products}
+        storeSlug={store.storeSlug}
+        currency={store.currency}
+        card={theme.productCard}
+        look={cardLook(theme, settings)}
+        columns={num(settings, 'columns', 4, 2, 6)}
+      />
+    </SectionBand>
   );
 }

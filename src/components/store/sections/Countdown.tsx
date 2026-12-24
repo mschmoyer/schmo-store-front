@@ -1,8 +1,9 @@
-import { bool, pick, str } from '@/app/store/_lib/settings';
+import { bool, str } from '@/app/store/_lib/settings';
 import { resolveStoreHref } from '@/app/store/_lib/present';
 
-import { StoreBand, StoreContainer, StoreLinkButton } from '../ui';
+import { StoreLinkButton } from '../ui';
 import { CountdownClock } from './CountdownClock';
+import { SectionBand, SectionTitle } from './SectionBand';
 import type { SectionProps } from './types';
 import styles from './Sections.module.css';
 
@@ -32,18 +33,15 @@ export function Countdown({ section, ctx }: SectionProps) {
 
   const ctaLabel = str(settings, 'ctaLabel', 'Shop the sale');
   const ctaHref = resolveStoreHref(ctx.store.storeSlug, str(settings, 'ctaHref', '/products'));
-  const background = pick(settings, 'background', ['surface', 'sunken', 'brand'] as const, 'brand');
 
   return (
-    <StoreBand tone={background}>
-      <StoreContainer>
-        <div className={styles.countdown}>
-          <h2>{str(settings, 'heading', 'Sale ends soon')}</h2>
-          <CountdownClock endsAt={endsAt} hideWhenExpired={hideWhenExpired}>
-            {ctaLabel ? <StoreLinkButton href={ctaHref}>{ctaLabel}</StoreLinkButton> : null}
-          </CountdownClock>
-        </div>
-      </StoreContainer>
-    </StoreBand>
+    <SectionBand section={section} ctx={ctx} tone="brand">
+      <div className={styles.countdown}>
+        <SectionTitle settings={settings} heading={str(settings, 'heading', 'Sale ends soon')} />
+        <CountdownClock endsAt={endsAt} hideWhenExpired={hideWhenExpired}>
+          {ctaLabel ? <StoreLinkButton href={ctaHref}>{ctaLabel}</StoreLinkButton> : null}
+        </CountdownClock>
+      </div>
+    </SectionBand>
   );
 }

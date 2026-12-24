@@ -47,7 +47,24 @@
   padding-inline: var(--st-space-5);
 }
 
-.heroPlain .heroLead {
+.heroPlain /* An `h2` when another hero already carries the page's `h1`; the same size either way. */
+.heroHeading {
+  font-size: var(--st-h1);
+}
+
+.heroArt {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(100%, 560px);
+  max-height: 260px;
+}
+
+.heroCopyCenter .heroArt {
+  margin-inline: auto;
+}
+
+.heroLead {
   max-width: 52ch;
 }
 
@@ -151,13 +168,25 @@
  * rather than a hope.
  */
 :global(.storefront[data-scheme='light']) .heroOverlay .heroCopy,
-:global(.storefront[data-scheme='light']) .heroOverlay .heroCopy :is(h1, p) {
+:global(.storefront[data-scheme='light']) .heroOverlay .heroCopy :is(h1, h2, p) {
   color: var(--st-surface-raised);
 }
 
 :global(.storefront[data-scheme='dark']) .heroOverlay .heroCopy,
-:global(.storefront[data-scheme='dark']) .heroOverlay .heroCopy :is(h1, p) {
+:global(.storefront[data-scheme='dark']) .heroOverlay .heroCopy :is(h1, h2, p) {
   color: var(--st-text);
+}
+
+/* Buttons without a fill of their own were left in the page's dark ink here, on a dark scrim. */
+:global(.storefront[data-scheme='light']) .heroOverlay .heroCopy:not(.heroInk) {
+  --st-text: var(--st-surface-raised);
+  --st-border-strong: var(--st-surface-raised);
+  --st-surface-sunken: transparent;
+}
+
+:global(.storefront[data-scheme='light'][data-buttons='outline']) .heroOverlay .heroCopy:not(.heroInk) {
+  --stx-btn-fg: var(--st-surface-raised);
+  --stx-btn-border: var(--st-surface-raised);
 }
 
 /* The eyebrow's brand colour has no contrast promise against a scrim either. */
@@ -211,6 +240,10 @@
   background: var(--_ground);
 }
 
+.heroOnSurface.heroOnSurface {
+  background: var(--st-surface);
+}
+
 .heroOnTint {
   --_ground: var(--stx-hero-tint);
   --_ink: var(--stx-hero-tint-ink);
@@ -232,6 +265,7 @@
   --st-surface-sunken: transparent;
   --st-border-strong: var(--_ink);
   --st-brand: var(--_ink);
+  --stx-brand-ink: var(--_ink);
   --stx-btn-bg: var(--_ink);
   --stx-btn-fg: var(--_ground);
   --stx-btn-border: var(--_ink);
@@ -270,8 +304,8 @@
   width: 100%;
 }
 
-.heroLarge h1,
-.heroDisplay h1 {
+.heroLarge .heroHeading,
+.heroDisplay .heroHeading {
   font-size: min(
     max(var(--st-h1), var(--_size)),
     calc(100cqi / (var(--_word) * var(--stx-heading-advance)))
@@ -724,6 +758,7 @@
 
 .splitMedia {
   position: relative;
+  aspect-ratio: var(--_ratio);
   border-radius: var(--st-radius-image);
   overflow: hidden;
   background-color: var(--st-surface-sunken);
@@ -749,6 +784,21 @@
   .splitImageRight .splitMedia {
     order: -1;
   }
+}
+
+/* The whole pairing on one card. */
+.splitCard {
+  padding: var(--st-space-5);
+  border: var(--stx-border-visible) solid var(--st-border);
+  border-radius: var(--st-radius-card);
+  background-color: var(--st-surface-raised);
+  box-shadow: var(--st-shadow-card);
+}
+
+.splitBadge {
+  position: absolute;
+  inset-inline-end: var(--st-space-4);
+  inset-block-end: var(--st-space-4);
 }
 
 /* -- Value props ---------------------------------------------------------- */

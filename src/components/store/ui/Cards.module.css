@@ -1,0 +1,29 @@
+/*
+ * Card treatments. `cards.ts` puts `.card` and these attributes on an element; nothing here applies
+ * to a card nobody restyled.
+ *
+ * Doubled class: these have to outrank the component's own card rules whichever sheet loads first.
+ */
+
+.card.card {
+  background-color: var(--st-surface-raised);
+}
+
+.padded.padded {
+  padding: var(--st-space-4);
+}
+
+.card.card[data-card='flat'] {
+  border: 0;
+  box-shadow: none;
+}
+
+.card.card[data-card='outline'] {
+  border: 1px solid var(--st-border-strong);
+  box-shadow: none;
+}
+
+.card.card[data-card='raised'] {
+  border: 0;
+  box-shadow: var(--st-shadow-popover);
+}

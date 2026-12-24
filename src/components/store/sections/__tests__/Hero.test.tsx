@@ -22,7 +22,7 @@ import type { SectionContext } from '../types';
 
 const ctx = {
   store: { storeSlug: 'shop', storeName: 'A Shop', heroTitle: '', heroDescription: '', heroImageUrl: null },
-  theme: resolveTheme({}),
+  theme: resolveTheme({ surfaces: { one: { background: '#f7f0e0' }, two: { background: '#123456' } } }),
   categories: [],
   isPreview: false,
 } as unknown as SectionContext;
@@ -64,7 +64,7 @@ describe('a hero saved before the composition settings existed', () => {
       'hero', 'band', 'bandTight', 'bandSurface', 'container', 'eyebrow', 'btn', 'btnLarge',
       'btnSecondary', 'heroSplit', 'heroMedia', 'heroOverlay', 'heroOverlayImage', 'heroScrim',
       'heroPlain', 'heroPlainStart', 'heroCopy', 'heroCopyCenter', 'heroEyebrow', 'heroLead',
-      'heroActions', 'heightSmall', 'heightMedium', 'heightLarge',
+      'heroActions', 'heroHeading', 'heightSmall', 'heightMedium', 'heightLarge',
     ]);
     expect(classes(root).filter((name) => !known.has(name))).toEqual([]);
     expect(root.querySelector('h1')?.parentElement?.getAttribute('style')).toBeNull();
@@ -108,7 +108,10 @@ describe('the composition settings', () => {
     const wire = { sections: [{ id: 'hero-1', type: 'hero', enabled: true, settings }] };
     const parsed = saveDraftBodySchema.parse(JSON.parse(JSON.stringify(wire)));
     expect(parsed.sections?.[0].settings).toEqual(settings);
-    expect(coerceSectionSettings('hero', settings)).toEqual({ settings, problems: [] });
+    expect(coerceSectionSettings('hero', settings)).toEqual({
+      settings: { ...SECTION_REGISTRY.hero.defaultSettings, ...settings },
+      problems: [],
+    });
   });
 
   it('fall back instead of breaking when a stored value is unknown', () => {

@@ -93,11 +93,15 @@ export default async function StoreCustomPage({ params, searchParams }: StorePag
   return (
     <StorefrontShell {...result.data}>
       {enabled.length > 0 ? (
-        <SectionList sections={page.sections} ctx={{ store, theme, categories, isPreview }} />
+        <SectionList
+          sections={page.sections}
+          ctx={{ store, theme, categories, isPreview }}
+          title={page.title}
+        />
       ) : (
         <StoreBand>
           <StoreContainer width="narrow">
-            <SectionHeading align="center" heading={page.title} />
+            <SectionHeading align="center" heading={page.title} level={1} />
           </StoreContainer>
         </StoreBand>
       )}

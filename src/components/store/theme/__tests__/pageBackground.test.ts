@@ -25,7 +25,7 @@ describe('page background CSS', () => {
   it('emits nothing extra without an image', () => {
     for (const preset of PRESET_IDS) {
       const plain = rendererVars(resolveTheme({ preset }), SCOPE);
-      expect(plain).not.toMatch(/::before|--stx-band-surface|--stx-brand-ink/);
+      expect(plain).not.toMatch(/::before|--stx-band-surface/);
       expect(css({ image: '', fit: 'tile', veil: 10 }, { preset })).toBe(plain);
       expect(css({ image: 'javascript:alert(1)' }, { preset })).toBe(plain);
     }

@@ -18,6 +18,8 @@ export * from './presets';
 export * from './fonts';
 export * from './page-background';
 export * from './resolve';
+export * from './surfaces';
+export * from './section-style';
 export * from './sanitize';
 export * from './sections';
 export * from './preview';

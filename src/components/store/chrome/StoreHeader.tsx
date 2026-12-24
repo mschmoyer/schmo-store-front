@@ -11,6 +11,7 @@ import {
 } from '@/lib/storefront-theme';
 
 import { StoreContainer, cx, storeUi } from '../ui';
+import { surfaceAttribute } from '../ui/cards';
 import { CartBadge } from './CartBadge';
 import { MobileNav } from './MobileNav';
 import styles from './Chrome.module.css';
@@ -84,7 +85,10 @@ export function StoreHeader({ store, theme, categories, navigation }: StoreHeade
   );
 
   return (
-    <header className={cx(styles.header, theme.header.sticky && styles.headerSticky)}>
+    <header
+      className={cx(styles.header, theme.header.sticky && styles.headerSticky)}
+      data-surface={surfaceAttribute(theme, theme.header.surface)}
+    >
       <StoreContainer>
         <div className={styles.bar}>
           {brand}

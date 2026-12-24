@@ -9,6 +9,7 @@ import {
 import { ProductGrid } from '@/components/store/product/ProductGrid';
 import { EmptyCatalogue, NoResults } from '@/components/store/states/EmptyStates';
 import { SectionHeading, StoreBand, StoreContainer } from '@/components/store/ui';
+import { cardLook } from '@/components/store/ui/cards';
 
 import { loadStorefront, type SearchParams } from '../../_lib/load';
 import { countActiveProducts, parseCatalogueQuery, queryProducts } from '../../_lib/queries';
@@ -145,6 +146,7 @@ export default async function ProductsPage({ params, searchParams }: ProductsPag
                     storeSlug={store.storeSlug}
                     currency={store.currency}
                     card={theme.productCard}
+                    look={cardLook(theme)}
                     columns={4}
                   />
                   <Pagination

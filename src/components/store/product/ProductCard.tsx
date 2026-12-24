@@ -6,9 +6,13 @@ import type { ProductRecord } from '@/app/store/_lib/types';
 import type { ResolvedTheme } from '@/lib/storefront-theme';
 
 import { Pill, StockIndicator, StoreLinkButton, StorePrice, cx } from '../ui';
+import type { CardLook } from '../ui/cards';
 import { AddToCartButton } from './AddToCartButton';
 import { ProductMark } from './ProductMark';
+import ui from '../ui/StoreUI.module.css';
 import styles from './ProductCard.module.css';
+
+const PLAIN_CARD: CardLook = { 'data-surface': 'card' };
 
 export interface ProductCardProps {
   product: ProductRecord;
@@ -20,6 +24,8 @@ export interface ProductCardProps {
   priority?: boolean;
   /** Draw the card as a bordered/elevated container. @default true */
   boxed?: boolean;
+  /** How the card is dressed, from `cardLook`. */
+  look?: CardLook;
 }
 
 /**
@@ -47,6 +53,7 @@ export function ProductCard({
   card,
   priority = false,
   boxed = true,
+  look = PLAIN_CARD,
 }: ProductCardProps) {
   const href = productHref(storeSlug, product);
   const state = stockState(product);
@@ -62,11 +69,25 @@ export function ProductCard({
   const discounted = product.compareAtPrice !== null;
 
   return (
-    <article className={cx(styles.card, boxed && styles.cardBoxed, soldOut && styles.cardSoldOut)}>
-      <div className={styles.media}>
+    <article
+      {...(boxed ? look : {})}
+      className={cx(
+        styles.card,
+        boxed && styles.cardBoxed,
+        soldOut && styles.cardSoldOut,
+        boxed && look.className,
+      )}
+    >
+      {card.showSku && product.sku ? <span className={styles.sku}>{product.sku}</span> : null}
+
+      <div className={styles.media} data-frame={card.imageFrame}>
         <div className={styles.flags}>
-          {discounted ? <Pill brand>Sale</Pill> : null}
-          {soldOut ? <Pill>Sold out</Pill> : null}
+          {discounted ? (
+            <Pill brand look={card.badgeStyle}>
+              Sale
+            </Pill>
+          ) : null}
+          {soldOut ? <Pill look={card.badgeStyle}>Sold out</Pill> : null}
         </div>
 
         <div className={styles.mediaInner}>
@@ -132,6 +153,17 @@ export function ProductCard({
             {product.name}
           </Link>
         </h3>
+
+        {card.showSummary && product.shortDescription ? (
+          <p
+            className={cx(
+              styles.summary,
+              card.summaryStyle === 'accent' ? ui.accentLine : styles.summaryPlain,
+            )}
+          >
+            {product.shortDescription}
+          </p>
+        ) : null}
 
         <div className={styles.meta}>
           <StorePrice

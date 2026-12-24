@@ -15,9 +15,13 @@ import {
   rgba,
   scrimFloor,
   toHex,
+  SURFACE_IDS,
+  fontStack,
+  surfaceTokens,
   type PageBackground,
   type PageBackgroundFocus,
   type ResolvedTheme,
+  type SurfaceTokens,
 } from '@/lib/storefront-theme';
 
 /**
@@ -60,9 +64,15 @@ export const THEME_BLOCK_SENTINEL = '/*__storefront-base__*/';
  * here rather than in CSS because `color-mix()` cannot check its own contrast.
  *
  * @param theme - The resolved theme
+ * @param tokens - The colours of the ground the buttons sit on
+ * @param image - An image behind that ground
  * @returns Declaration lines for the button variables
  */
-function buttonVars(theme: ResolvedTheme): string[] {
+function buttonVars(
+  theme: ResolvedTheme,
+  tokens: SurfaceTokens,
+  image: PageBackground | null,
+): string[] {
   const uppercase = theme.buttons.uppercase;
   const shared = [
     `--stx-btn-case: ${uppercase ? 'uppercase' : 'none'}`,
@@ -74,9 +84,8 @@ function buttonVars(theme: ResolvedTheme): string[] {
   // than it looks: quick-add sits on the product card's image tile, not on the
   // card, which is why an outline label measured differently in the grid than
   // it did in the hero.
-  const { brand, surface, surfaceRaised, surfaceSunken } = deriveTokens(theme);
+  const { brand, surface, surfaceRaised, surfaceSunken } = tokens;
   const grounds = [surface, surfaceRaised, surfaceSunken];
-  const image = pageBackground(theme);
 
   switch (theme.buttons.style) {
     case 'outline': {
@@ -167,8 +176,72 @@ function heroScrimVars(theme: ResolvedTheme): string[] {
   ];
 }
 
+/**
+ * Everything that changes with the ground under it, as custom-property declarations.
+ *
+ * Buttons are declared again here because a `var()` inside a custom property resolves where it is
+ * declared: the page's `--stx-btn-bg` would carry the page's brand colour onto every card.
+ *
+ * @param theme - The resolved theme
+ * @param tokens - The ground's colours, from `surfaceTokens`
+ * @param image - An image behind that ground
+ * @returns Custom property names and values
+ */
+export function surfaceDeclarations(
+  theme: ResolvedTheme,
+  tokens: SurfaceTokens,
+  image: PageBackground | null = null,
+): Record<string, string> {
+  const out: Record<string, string> = {
+    '--st-surface': tokens.surface,
+    '--st-surface-raised': tokens.surfaceRaised,
+    '--st-surface-sunken': tokens.surfaceSunken,
+    '--st-text': tokens.text,
+    '--st-text-muted': tokens.textMuted,
+    '--st-border': tokens.border,
+    '--st-border-strong': tokens.borderStrong,
+    '--st-brand': tokens.brand,
+    '--st-brand-hover': tokens.brandHover,
+    '--st-brand-active': tokens.brandActive,
+    '--st-on-brand': tokens.onBrand,
+    '--st-text-on-brand': tokens.onBrand,
+    '--st-success': tokens.success,
+    '--st-warning': tokens.warning,
+    '--st-danger': tokens.danger,
+    '--stx-brand-ink': tokens.brandInk,
+    '--stx-hero-tint': tokens.surface,
+    '--stx-hero-tint-ink': tokens.text,
+    '--stx-hero-tint-floor': String(scrimFloor(tokens.text, tokens.surface)),
+  };
+  for (const line of buttonVars(theme, tokens, image)) {
+    const at = line.indexOf(':');
+    out[line.slice(0, at)] = line.slice(at + 1).trim();
+  }
+  return out;
+}
+
+/**
+ * Emit one rule per surface.
+ *
+ * Zero specificity, so a component that styles its own marked element still wins.
+ *
+ * @param theme - The resolved theme
+ * @param scope - The already-escaped storefront selector
+ * @returns CSS rules
+ */
+function surfaceRules(theme: ResolvedTheme, scope: string): string {
+  return SURFACE_IDS.flatMap((id) => {
+    const tokens = surfaceTokens(theme, id);
+    if (!tokens) return [];
+    const lines = Object.entries(surfaceDeclarations(theme, tokens)).map(
+      ([name, value]) => `${name}: ${value}`,
+    );
+    return `:where(${scope} [data-surface=${id}]) { ${lines.join('; ')}; color: var(--st-text); }`;
+  }).join('\n');
+}
+
 /** `background-position` for each focus the merchant can pick. */
-const FOCUS_POSITION: Record<PageBackgroundFocus, string> = {
+export const FOCUS_POSITION: Record<PageBackgroundFocus, string> = {
   center: 'center',
   top: 'center top',
   bottom: 'center bottom',
@@ -186,7 +259,7 @@ const FOCUS_POSITION: Record<PageBackgroundFocus, string> = {
  * @param width - Pixels needed across
  * @returns A quoted `url()`, safe inside a `<style>` element
  */
-function cssImage(src: string, width: number): string {
+export function cssImage(src: string, width: number): string {
   const direct = src.startsWith('/') && src.includes('?');
   const { srcSet, src: original } = getImageProps({
     src,
@@ -222,9 +295,6 @@ function pageBackgroundRules(theme: ResolvedTheme, scope: string): string {
 
   const veil = rgba(surface, image.veil);
   const layers = (url: string): string => pageBackgroundLayers(image, url, veil, rgba(surface, 1));
-  // Page-coloured bands turn clear, and brand-coloured words need the same promise as other text.
-  const { brand, surfaceRaised, surfaceSunken } = deriveTokens(theme);
-  const ink = ensureOverImage(brand, [theme.brand.surface, surfaceRaised, surfaceSunken], image);
 
   const box = {
     cover: 'position: fixed; inset: 0; height: 100lvh;',
@@ -234,11 +304,11 @@ function pageBackgroundRules(theme: ResolvedTheme, scope: string): string {
   const small = image.fit === 'tile' ? image.tileSize * 2 : 1080;
 
   return [
-    `${scope} { position: relative; isolation: isolate; --stx-band-surface: transparent; --stx-brand-ink: ${ink}; }`,
-    `${scope}::before { content: ""; z-index: -1; pointer-events: none; ${box} background: ${layers(cssImage(image.src, small))}; }`,
-    ...(image.fit === 'tile'
+    `${scope} { position: relative; isolation: isolate; --stx-band-surface: transparent; }`,
+    `${scope}::before { content: ""; z-index: -1; pointer-events: none; ${box} background: ${layers(cssImage(image.phoneSrc || image.src, small))}; }`,
+    ...(image.fit === 'tile' && !image.phoneSrc
       ? []
-      : [`@media (min-width: 768px) { ${scope}::before { background: ${layers(cssImage(image.src, 2048))}; } }`]),
+      : [`@media (min-width: 768px) { ${scope}::before { background: ${layers(cssImage(image.src, image.fit === 'tile' ? small : 2048))}; } }`]),
     `@media (prefers-contrast: more), (forced-colors: active) { ${scope}::before { display: none; } }`,
   ].join('\n');
 }
@@ -252,7 +322,7 @@ function pageBackgroundRules(theme: ResolvedTheme, scope: string): string {
  * @param solid - The page colour, opaque
  * @returns A two-layer `background` value
  */
-function pageBackgroundLayers(
+export function pageBackgroundLayers(
   image: PageBackground,
   url: string,
   veil: string,
@@ -278,8 +348,17 @@ function pageBackgroundLayers(
 export function rendererVars(theme: ResolvedTheme, scope: string): string {
   const centered = theme.productCard.align === 'center';
 
+  const tokens = deriveTokens(theme);
+  const { labelFont = 'body', accentFont = 'body' } = theme.typography;
+
   const lines = [
-    ...buttonVars(theme),
+    ...buttonVars(theme, tokens, pageBackground(theme)),
+    `--stx-brand-ink: ${tokens.brandInk}`,
+    ...(labelFont === 'body' ? [] : [`--stx-font-label: ${fontStack(labelFont)}`]),
+    ...(accentFont === 'body' ? [] : [`--stx-font-accent: ${fontStack(accentFont)}`]),
+    ...(theme.shape.rules && theme.shape.rules !== 'solid'
+      ? [`--stx-rule-style: ${theme.shape.rules}`]
+      : []),
     // An *opaque* scrim colour for the overlay hero.
     //
     // `--st-overlay` already carries an alpha (0.55 light / 0.72 dark), and the
@@ -301,8 +380,9 @@ export function rendererVars(theme: ResolvedTheme, scope: string): string {
   ];
 
   const vars = `${scope} {\n${lines.map((line) => `  ${line};`).join('\n')}\n}`;
-  const background = pageBackgroundRules(theme, scope);
-  return background ? `${vars}\n${background}` : vars;
+  return [vars, surfaceRules(theme, scope), pageBackgroundRules(theme, scope)]
+    .filter(Boolean)
+    .join('\n');
 }
 
 /**

@@ -114,17 +114,17 @@ const PAIR_ADVICE: Record<
   'success on surface': {
     path: 'brand.success',
     title: 'Success colour is too faint',
-    advise: (ratio) => `Your success colour is ${ratio}:1 against the page; it needs 3:1.`,
+    advise: (ratio) => `Your success colour is ${ratio}:1 against the page; it needs 4.5:1.`,
   },
   'warning on surface': {
     path: 'brand.warning',
     title: 'Warning colour is too faint',
-    advise: (ratio) => `Your warning colour is ${ratio}:1 against the page; it needs 3:1.`,
+    advise: (ratio) => `Your warning colour is ${ratio}:1 against the page; it needs 4.5:1.`,
   },
   'danger on surface': {
     path: 'brand.danger',
     title: 'Error colour is too faint',
-    advise: (ratio) => `Your error colour is ${ratio}:1 against the page; it needs 3:1.`,
+    advise: (ratio) => `Your error colour is ${ratio}:1 against the page; it needs 4.5:1.`,
   },
 };
 
@@ -137,9 +137,9 @@ const ADJUSTABLE: Array<{
 }> = [
   { path: 'brand.text', token: 'text', label: 'body text', required: 4.5 },
   { path: 'brand.textMuted', token: 'textMuted', label: 'muted text', required: 4.5 },
-  { path: 'brand.success', token: 'success', label: 'success colour', required: 3 },
-  { path: 'brand.warning', token: 'warning', label: 'warning colour', required: 3 },
-  { path: 'brand.danger', token: 'danger', label: 'error colour', required: 3 },
+  { path: 'brand.success', token: 'success', label: 'success colour', required: 4.5 },
+  { path: 'brand.warning', token: 'warning', label: 'warning colour', required: 4.5 },
+  { path: 'brand.danger', token: 'danger', label: 'error colour', required: 4.5 },
 ];
 
 /**

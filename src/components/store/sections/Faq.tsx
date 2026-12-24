@@ -2,7 +2,9 @@ import { IconChevronDown } from '@tabler/icons-react';
 
 import { bool, list, str } from '@/app/store/_lib/settings';
 
-import { SectionHeading, StoreBand, StoreContainer } from '../ui';
+import { cx } from '../ui';
+import { cardLook } from '../ui/cards';
+import { SectionBand } from './SectionBand';
 import type { SectionProps } from './types';
 import styles from './Sections.module.css';
 
@@ -17,35 +19,38 @@ import styles from './Sections.module.css';
  * @param props - {@link SectionProps}
  * @returns The band, or null when there are no questions
  */
-export function Faq({ section }: SectionProps) {
+export function Faq({ section, ctx }: SectionProps) {
   const { settings } = section;
   const items = list(settings, 'items', 20);
   if (items.length === 0) return null;
 
   const openFirst = bool(settings, 'openFirst', true);
 
-  return (
-    <StoreBand tone="surface">
-      <StoreContainer>
-        <SectionHeading heading={str(settings, 'heading', 'Questions')} align="center" />
-        <div className={styles.faq}>
-          {items.map((item, index) => {
-            const question = typeof item.question === 'string' ? item.question : '';
-            const answer = typeof item.answer === 'string' ? item.answer : '';
-            if (!question) return null;
+  const look = cardLook(ctx.theme, settings, { open: true });
 
-            return (
-              <details key={index} className={styles.faqItem} open={openFirst && index === 0}>
-                <summary className={styles.faqSummary}>
-                  {question}
-                  <IconChevronDown size={18} className={styles.faqChevron} aria-hidden="true" />
-                </summary>
-                {answer ? <p className={styles.faqAnswer}>{answer}</p> : null}
-              </details>
-            );
-          })}
-        </div>
-      </StoreContainer>
-    </StoreBand>
+  return (
+    <SectionBand
+      section={section}
+      ctx={ctx}
+      title={{ heading: str(settings, 'heading', 'Questions'), align: 'center' }}
+    >
+      <div {...look} className={cx(styles.faq, look.className)}>
+        {items.map((item, index) => {
+          const question = typeof item.question === 'string' ? item.question : '';
+          const answer = typeof item.answer === 'string' ? item.answer : '';
+          if (!question) return null;
+
+          return (
+            <details key={index} className={styles.faqItem} open={openFirst && index === 0}>
+              <summary className={styles.faqSummary}>
+                {question}
+                <IconChevronDown size={18} className={styles.faqChevron} aria-hidden="true" />
+              </summary>
+              {answer ? <p className={styles.faqAnswer}>{answer}</p> : null}
+            </details>
+          );
+        })}
+      </div>
+    </SectionBand>
   );
 }

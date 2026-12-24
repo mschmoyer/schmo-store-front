@@ -16,7 +16,9 @@ import {
 
 import { list, num, pick, str } from '@/app/store/_lib/settings';
 
-import { SectionHeading, StoreBand, StoreContainer, cx } from '../ui';
+import { cx } from '../ui';
+import { cardLook } from '../ui/cards';
+import { SectionBand } from './SectionBand';
 import type { SectionProps } from './types';
 import styles from './Sections.module.css';
 
@@ -53,7 +55,7 @@ const ICONS: Record<string, React.ComponentType<{ size?: number }>> = {
  * @param props - {@link SectionProps}
  * @returns The band, or null when no items are configured
  */
-export function ValueProps({ section }: SectionProps) {
+export function ValueProps({ section, ctx }: SectionProps) {
   const { settings } = section;
   const items = list(settings, 'items', 8);
   if (items.length === 0) return null;
@@ -62,6 +64,7 @@ export function ValueProps({ section }: SectionProps) {
   const heading = str(settings, 'heading');
   const columns = num(settings, 'columns', 3, 2, 4);
   const isBar = style === 'bar';
+  const look = style === 'cards' ? cardLook(ctx.theme, settings) : {};
 
   const props = items.map((item, index) => {
     const iconName = typeof item.icon === 'string' ? item.icon : '';
@@ -71,7 +74,11 @@ export function ValueProps({ section }: SectionProps) {
     if (!title && !body) return null;
 
     return (
-      <div key={index} className={cx(styles.prop, style === 'cards' && styles.propCard)}>
+      <div
+        key={index}
+        {...look}
+        className={cx(styles.prop, style === 'cards' && styles.propCard, look.className)}
+      >
         <span className={styles.propIcon} aria-hidden="true">
           <Icon size={isBar ? 20 : 26} />
         </span>
@@ -82,16 +89,13 @@ export function ValueProps({ section }: SectionProps) {
   });
 
   return (
-    <StoreBand tone="surface" tight={isBar}>
-      <StoreContainer>
-        <SectionHeading heading={heading} align="center" />
-        <div
-          className={isBar ? styles.propsBar : styles.props}
-          style={isBar ? undefined : ({ '--_cols': columns } as React.CSSProperties)}
-        >
-          {props}
-        </div>
-      </StoreContainer>
-    </StoreBand>
+    <SectionBand section={section} ctx={ctx} tight={isBar} title={{ heading, align: 'center' }}>
+      <div
+        className={isBar ? styles.propsBar : styles.props}
+        style={isBar ? undefined : ({ '--_cols': columns } as React.CSSProperties)}
+      >
+        {props}
+      </div>
+    </SectionBand>
   );
 }

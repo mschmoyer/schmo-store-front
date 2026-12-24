@@ -206,6 +206,26 @@
   overflow: hidden;
 }
 
+/* Three lines, like the two on the name: enough to pitch, and rows still line up. */
+.summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.summaryPlain {
+  font-size: var(--st-small);
+  line-height: 1.5;
+  color: var(--st-text-muted);
+}
+
+.sku {
+  font-family: var(--stx-font-label, inherit);
+  font-size: var(--st-small);
+  color: var(--st-text-muted);
+}
+
 /* The whole card is clickable, but only the name is the accessible link — a
    nested-link card is a keyboard trap and a screen-reader mess. */
 .nameLink {

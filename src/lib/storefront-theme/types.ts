@@ -34,6 +34,10 @@ export const FONT_IDS = [
   'bricolage-grotesque',
   'archivo',
   'jetbrains-mono',
+  'ibm-plex-mono',
+  'bebas-neue',
+  'caveat',
+  'permanent-marker',
 ] as const;
 
 export type FontId = (typeof FONT_IDS)[number];
@@ -57,6 +61,30 @@ export type CardAlign = 'left' | 'center';
 export type CardHoverEffect = 'none' | 'lift' | 'zoom' | 'swap';
 export type HeaderLayout = 'logo-left' | 'logo-center' | 'logo-left-nav-below';
 export type FooterLayout = 'columns' | 'minimal';
+export type RuleStyle = 'solid' | 'dashed' | 'dotted';
+
+/**
+ * A coloured ground that carries its own inks.
+ *
+ * `card` and `brand` come from the palette; `one` and `two` are the merchant's own. Everything
+ * drawn on a surface reads the same `--st-*` tokens as the page, re-derived for that ground, so a
+ * component never needs to know which one it is on. See `surfaces.ts`.
+ */
+export const SURFACE_IDS = ['card', 'brand', 'one', 'two'] as const;
+export type SurfaceId = (typeof SURFACE_IDS)[number];
+/** A surface, or `page` for no surface of its own. */
+export type GroundId = 'page' | SurfaceId;
+
+export const CARD_STYLES = ['theme', 'flat', 'outline', 'raised', 'paper', 'ticket'] as const;
+export type CardStyle = (typeof CARD_STYLES)[number];
+export const CARD_DECORATIONS = ['none', 'tape', 'pin', 'corners'] as const;
+export type CardDecoration = (typeof CARD_DECORATIONS)[number];
+export const CARD_TILTS = ['none', 'slight'] as const;
+export type CardTilt = (typeof CARD_TILTS)[number];
+export const IMAGE_FRAMES = ['none', 'line', 'mat', 'duotone'] as const;
+export type ImageFrame = (typeof IMAGE_FRAMES)[number];
+export const BADGE_STYLES = ['pill', 'stamp', 'tag'] as const;
+export type BadgeStyle = (typeof BADGE_STYLES)[number];
 
 export interface ThemeBrand {
   /** Merchant's primary/accent color. */
@@ -86,6 +114,10 @@ export interface ThemeTypography {
   headingCase: HeadingCase;
   /** Letter-spacing in em, -0.04..0.04. */
   headingTracking: number;
+  /** Small labels: eyebrows, badges, menus, buttons, prices. `body` follows the body font. */
+  labelFont?: FontId | 'body';
+  /** The one expressive line: hero taglines and product summaries. */
+  accentFont?: FontId | 'body';
 }
 
 export interface ThemeShape {
@@ -95,6 +127,8 @@ export interface ThemeShape {
   shadow: ShadowStyle;
   /** Spacing multiplier 0.85 / 1 / 1.2. */
   density: Density;
+  /** How dividing lines are drawn. */
+  rules?: RuleStyle;
 }
 
 export interface ThemeButtons {
@@ -110,6 +144,38 @@ export interface ThemeProductCard {
   showQuickAdd: boolean;
   /** `swap` shows the second product image on hover. */
   hoverEffect: CardHoverEffect;
+  /** The product's short description, under its name. */
+  showSummary?: boolean;
+  /** `accent` sets the summary in the accent font and colour. */
+  summaryStyle?: 'plain' | 'accent';
+  /** The SKU, on a line above the photograph. */
+  showSku?: boolean;
+  badgeStyle?: BadgeStyle;
+  imageFrame?: ImageFrame;
+}
+
+/** A surface the merchant defines. Without a background it does not exist. */
+export interface ThemeSurface {
+  background?: string;
+  /** Preferred ink. Unset picks one from the palette; either way it is lifted until it reads. */
+  text?: string;
+  /** Buttons and links on this surface. Unset uses the brand colour. */
+  accent?: string;
+}
+
+export interface ThemeSurfaces {
+  /** The ground of a card is `brand.surfaceRaised`. */
+  card?: Omit<ThemeSurface, 'background'>;
+  one?: ThemeSurface;
+  two?: ThemeSurface;
+}
+
+/** How every card in the shop is dressed. A section can choose differently for its own. */
+export interface ThemeCards {
+  surface?: SurfaceId;
+  style?: CardStyle;
+  decoration?: CardDecoration;
+  tilt?: CardTilt;
 }
 
 export interface ThemeAnnouncement {
@@ -122,11 +188,14 @@ export interface ThemeHeader {
   layout: HeaderLayout;
   sticky: boolean;
   announcement?: ThemeAnnouncement;
+  surface?: GroundId;
 }
 
 export interface ThemeFooter {
   layout: FooterLayout;
   showNewsletter: boolean;
+  /** Unset keeps the slightly sunken page colour. */
+  surface?: GroundId;
 }
 
 /** `cover` fills the window, `top` runs across the top and fades out, `tile` repeats. */
@@ -143,6 +212,8 @@ export interface ThemePageBackground {
   tileSize: number;
   /** Percent of the page colour laid over the image. Raised when text would not be readable. */
   veil: number;
+  /** Used instead of `image` on a phone. Empty means the same image everywhere. */
+  phoneImage?: string;
 }
 
 export interface ThemeCustom {
@@ -159,6 +230,8 @@ export interface StorefrontTheme {
   shape: ThemeShape;
   buttons: ThemeButtons;
   productCard: ThemeProductCard;
+  cards?: ThemeCards;
+  surfaces?: ThemeSurfaces;
   header: ThemeHeader;
   footer: ThemeFooter;
   /** Read through `pageBackground()`: the URL and veil in here are unchecked. */
@@ -242,12 +315,16 @@ export interface SettingFieldCondition {
   in: readonly string[];
 }
 
+/** Which part of a section's form a field sits in. Unset is the content at the top. */
+export type SettingGroup = 'style' | 'background' | 'cards' | 'devices';
+
 export interface SettingField {
   id: string;
   label: string;
   type: SettingFieldType;
   default: unknown;
   help?: string;
+  group?: SettingGroup;
   /**
    * Hides a control that would do nothing right now. Editing UI only: the
    * stored value is kept, so switching back restores the merchant's choice.
@@ -364,6 +441,8 @@ export const themeTypographyInputSchema = z
     ]),
     headingCase: z.enum(['none', 'uppercase']),
     headingTracking: z.number().min(-0.04).max(0.04),
+    labelFont: z.union([fontIdSchema, z.literal('body')]),
+    accentFont: z.union([fontIdSchema, z.literal('body')]),
   })
   .partial()
   .strict();
@@ -374,6 +453,7 @@ export const themeShapeInputSchema = z
     borderWidth: z.union([z.literal(0), z.literal(1), z.literal(2)]),
     shadow: z.enum(['none', 'subtle', 'lifted']),
     density: z.enum(['compact', 'default', 'roomy']),
+    rules: z.enum(['solid', 'dashed', 'dotted']),
   })
   .partial()
   .strict();
@@ -394,9 +474,41 @@ export const themeProductCardInputSchema = z
     showVendor: z.boolean(),
     showQuickAdd: z.boolean(),
     hoverEffect: z.enum(['none', 'lift', 'zoom', 'swap']),
+    showSummary: z.boolean(),
+    summaryStyle: z.enum(['plain', 'accent']),
+    showSku: z.boolean(),
+    badgeStyle: z.enum(BADGE_STYLES),
+    imageFrame: z.enum(IMAGE_FRAMES),
   })
   .partial()
   .strict();
+
+const surfaceInkSchema = { text: hexColorSchema, accent: hexColorSchema };
+const themeSurfaceInputSchema = z
+  .object({ background: hexColorSchema, ...surfaceInkSchema })
+  .partial()
+  .strict();
+
+export const themeSurfacesInputSchema = z
+  .object({
+    card: z.object(surfaceInkSchema).partial().strict(),
+    one: themeSurfaceInputSchema,
+    two: themeSurfaceInputSchema,
+  })
+  .partial()
+  .strict();
+
+export const themeCardsInputSchema = z
+  .object({
+    surface: z.enum(SURFACE_IDS),
+    style: z.enum(CARD_STYLES),
+    decoration: z.enum(CARD_DECORATIONS),
+    tilt: z.enum(CARD_TILTS),
+  })
+  .partial()
+  .strict();
+
+const groundIdSchema = z.enum(['page', ...SURFACE_IDS]);
 
 export const themeAnnouncementInputSchema = z
   .object({
@@ -412,6 +524,7 @@ export const themeHeaderInputSchema = z
     layout: z.enum(['logo-left', 'logo-center', 'logo-left-nav-below']),
     sticky: z.boolean(),
     announcement: themeAnnouncementInputSchema,
+    surface: groundIdSchema,
   })
   .partial()
   .strict();
@@ -420,6 +533,7 @@ export const themeFooterInputSchema = z
   .object({
     layout: z.enum(['columns', 'minimal']),
     showNewsletter: z.boolean(),
+    surface: groundIdSchema,
   })
   .partial()
   .strict();
@@ -436,6 +550,7 @@ export const themePageBackgroundInputSchema = z
     focus: z.enum(['center', 'top', 'bottom', 'left', 'right']),
     tileSize: z.number().min(40).max(1200),
     veil: z.number().min(0).max(100),
+    phoneImage: z.string().max(2048),
   })
   .partial()
   .strict();
@@ -460,6 +575,8 @@ export const storefrontThemeInputSchema = z
     shape: themeShapeInputSchema,
     buttons: themeButtonsInputSchema,
     productCard: themeProductCardInputSchema,
+    cards: themeCardsInputSchema,
+    surfaces: themeSurfacesInputSchema,
     header: themeHeaderInputSchema,
     footer: themeFooterInputSchema,
     pageBackground: themePageBackgroundInputSchema,

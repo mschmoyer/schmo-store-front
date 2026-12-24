@@ -13,7 +13,7 @@
 
 import { FONT_IDS, type FontId } from './types';
 
-export type FontCategory = 'sans' | 'serif' | 'display' | 'mono';
+export type FontCategory = 'sans' | 'serif' | 'display' | 'mono' | 'handwriting';
 
 export interface FontDefinition {
   id: FontId;
@@ -37,6 +37,7 @@ const SANS_FALLBACK =
 const SERIF_FALLBACK = 'ui-serif, Georgia, Cambria, "Times New Roman", serif';
 const MONO_FALLBACK =
   'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace';
+const HAND_FALLBACK = '"Bradley Hand", "Segoe Print", cursive';
 
 /**
  * Every font a merchant may select, keyed by id.
@@ -175,7 +176,47 @@ export const FONTS: Record<FontId, FontDefinition> = {
     previewText: 'SKU-9481 · $129.00 · 12 in stock',
     fallback: MONO_FALLBACK,
     weights: ['400', '500', '700'],
+  },  'ibm-plex-mono': {
+    id: 'ibm-plex-mono',
+    label: 'IBM Plex Mono',
+    family: 'IBM Plex Mono',
+    cssVar: '--st-font-ibm-plex-mono',
+    category: 'mono',
+    previewText: 'Engineered and warm. Good for labels.',
+    fallback: MONO_FALLBACK,
+    weights: ['400', '500', '600', '700'],
   },
+  'bebas-neue': {
+    id: 'bebas-neue',
+    label: 'Bebas Neue',
+    family: 'Bebas Neue',
+    cssVar: '--st-font-bebas-neue',
+    category: 'display',
+    previewText: 'Tall, tight capitals for big headlines.',
+    fallback: 'Impact, "Arial Narrow", sans-serif',
+    weights: ['400'],
+  },
+  caveat: {
+    id: 'caveat',
+    label: 'Caveat',
+    family: 'Caveat',
+    cssVar: '--st-font-caveat',
+    category: 'handwriting',
+    previewText: 'A quick note in pen.',
+    fallback: HAND_FALLBACK,
+    weights: ['400', '500', '600', '700'],
+  },
+  'permanent-marker': {
+    id: 'permanent-marker',
+    label: 'Permanent Marker',
+    family: 'Permanent Marker',
+    cssVar: '--st-font-permanent-marker',
+    category: 'handwriting',
+    previewText: 'Bold strokes from a marker pen.',
+    fallback: HAND_FALLBACK,
+    weights: ['400'],
+  },
+
 };
 
 /** The registry as an array, in customizer display order. */
@@ -225,4 +266,5 @@ export const FONTS_BY_CATEGORY: Record<FontCategory, FontDefinition[]> = {
   serif: FONT_LIST.filter((f) => f.category === 'serif'),
   display: FONT_LIST.filter((f) => f.category === 'display'),
   mono: FONT_LIST.filter((f) => f.category === 'mono'),
+  handwriting: FONT_LIST.filter((f) => f.category === 'handwriting'),
 };

@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { getBlogPosts } from '@/app/store/_lib/queries';
 import { bool, num, str } from '@/app/store/_lib/settings';
 
-import { SectionHeading, StoreBand, StoreContainer } from '../ui';
+import { cx } from '../ui';
+import { cardLook } from '../ui/cards';
+import { SectionBand } from './SectionBand';
 import type { SectionProps } from './types';
 import styles from './Sections.module.css';
 
@@ -52,39 +54,43 @@ export async function BlogPosts({ section, ctx }: SectionProps) {
   const showExcerpt = bool(settings, 'showExcerpt', true);
   const showDate = bool(settings, 'showDate', true);
 
+  const look = cardLook(ctx.theme, settings, { open: true });
+
   return (
-    <StoreBand tone="surface">
-      <StoreContainer>
-        <SectionHeading heading={str(settings, 'heading', 'From the journal')} />
-        <div className={styles.posts}>
-          {posts.map((post) => (
-            <Link
-              key={post.id}
-              href={`/blog/${store.storeSlug}/${post.slug}`}
-              className={styles.post}
-            >
-              {post.featuredImageUrl ? (
-                <span className={styles.postMedia}>
-                  <Image
-                    src={post.featuredImageUrl}
-                    alt=""
-                    fill
-                    sizes="(max-width: 700px) 100vw, 33vw"
-                    aria-hidden="true"
-                  />
-                </span>
-              ) : null}
-              {showDate && post.publishedAt ? (
-                <span className={styles.postMeta}>{formatDate(post.publishedAt)}</span>
-              ) : null}
-              <span className={styles.postTitle}>{post.title}</span>
-              {showExcerpt && post.excerpt ? (
-                <span className={styles.postExcerpt}>{post.excerpt}</span>
-              ) : null}
-            </Link>
-          ))}
-        </div>
-      </StoreContainer>
-    </StoreBand>
+    <SectionBand
+      section={section}
+      ctx={ctx}
+      title={{ heading: str(settings, 'heading', 'From the journal') }}
+    >
+      <div className={styles.posts}>
+        {posts.map((post) => (
+          <Link
+            key={post.id}
+            href={`/blog/${store.storeSlug}/${post.slug}`}
+            {...look}
+              className={cx(styles.post, look.className)}
+          >
+            {post.featuredImageUrl ? (
+              <span className={styles.postMedia}>
+                <Image
+                  src={post.featuredImageUrl}
+                  alt=""
+                  fill
+                  sizes="(max-width: 700px) 100vw, 33vw"
+                  aria-hidden="true"
+                />
+              </span>
+            ) : null}
+            {showDate && post.publishedAt ? (
+              <span className={styles.postMeta}>{formatDate(post.publishedAt)}</span>
+            ) : null}
+            <span className={styles.postTitle}>{post.title}</span>
+            {showExcerpt && post.excerpt ? (
+              <span className={styles.postExcerpt}>{post.excerpt}</span>
+            ) : null}
+          </Link>
+        ))}
+      </div>
+    </SectionBand>
   );
 }
