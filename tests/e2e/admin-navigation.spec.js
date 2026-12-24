@@ -83,6 +83,13 @@ adminAuthFixture.describe('Admin Navigation', () => {
     console.log('✓ Individual page navigation works correctly');
   });
 
+  adminAuthFixture('the retired ShipStation settings address opens Integrations', async ({ adminPage }) => {
+    await adminPage.goto('/admin/integrations/shipstation');
+
+    await expect(adminPage).toHaveURL(/\/admin\/integrations$/);
+    await expect(adminPage.locator('h1')).toContainText('Integrations');
+  });
+
   adminAuthFixture('should logout successfully', async ({ adminPage }) => {
     const navigation = new AdminNavigation(adminPage);
     

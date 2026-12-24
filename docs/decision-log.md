@@ -2,6 +2,23 @@
 
 ## 2026-12-24
 
+### The homepage no longer tracks visits (3.25.1)
+
+**Problem**: every homepage visit sent a request to `/api/analytics/landing`, which was never written. Nothing
+was saved, the error was swallowed, and visitors were given lasting IDs even with Do Not Track on.
+
+- [x] Tracker removed, with `ENABLE_ANALYTICS`, which only it read
+- [x] Stores sent nothing under Do Not Track but still saved the IDs. Now they save none
+- [x] `/privacy` and `docs/privacy-data-map.md` match
+- [x] A test fails when `src` names an `/api` address with no route
+- [x] Deleted the two leftovers it found: the Custom Store settings page, whose address now opens Integrations,
+      and `useSlugGeneration`, which nothing used
+- [ ] `GET` and `POST /api/admin/integrations/shipstation` lost their only screen. The card saves through
+      `/api/admin/integrations`. Retire them, and move the sign-in test that posts there
+
+**Removed, not built.** No screen reads homepage visits, and `page_analytics` needs a `store_id` they do not have.
+Counting them means a new table, a retention period to publish, and a screen: start from the question it should answer.
+
 ### Plan: one account, many stores
 
 Written, not built: `docs/plans/multi-store.md`. The MCP plan is amended to match, since both assumed one
@@ -2490,7 +2507,7 @@ Open:
 - [ ] The two ShipStation cards are rendered by different components (`CustomStoreCard` and the
       generic `IntegrationSettings`), so their internal layouts differ slightly — icon placement
       and header alignment. Cosmetic, but they sit adjacent and read as two design languages
-- [ ] `/admin/integrations/shipstation` (695 lines) is still reachable by URL, linked from nowhere,
+- [x] `/admin/integrations/shipstation` (695 lines) is still reachable by URL, linked from nowhere,
       and still generates credentials **client-side** before POSTing them. It is a second, divergent
       credential path that can overwrite the real one. PR #5 planned to delete it and did not
 - [ ] Onboarding never verifies the Custom Store connection actually works — it cannot, since
@@ -2754,7 +2771,7 @@ Open, in rough order of how much they matter:
 - [ ] The ShipStation webhook is never registered upstream, so it only ever fires if a merchant
       wires it by hand
 - [ ] Onboarding's import path base64-decodes what is actually an AES ciphertext
-- [ ] The retired `/admin/integrations/shipstation` page is still routable
+- [x] The retired `/admin/integrations/shipstation` page is still routable. Redirects since 3.25.1
 
 ### Product images now have somewhere to live
 
@@ -4691,7 +4708,7 @@ to the old account.
 ### TODO
 
 - [ ] Replacing a key with another account's leaves the old account's webhooks behind. Harmless extra syncs.
-- [ ] `/admin/integrations/shipstation` is linked from nowhere and describes the removed Custom Store.
+- [x] `/admin/integrations/shipstation` is linked from nowhere and describes the removed Custom Store.
 - [ ] Square and PayPal still show Connect and a key form, and the server refuses both.
 
 ---

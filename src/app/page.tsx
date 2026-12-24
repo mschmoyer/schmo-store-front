@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 import { SiteHeader } from '@/components/marketing/chrome/SiteHeader';
 import { SiteFooter } from '@/components/marketing/chrome/SiteFooter';
-import { AnalyticsBoot } from '@/components/marketing/parts/AnalyticsBoot';
 import { Hero } from '@/components/marketing/home/Hero';
 import { AlreadyHaveIt } from '@/components/marketing/home/AlreadyHaveIt';
 import { HowItWorksSteps } from '@/components/marketing/home/HowItWorksSteps';
@@ -76,7 +75,6 @@ export default async function HomePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(landingPageStructuredData) }}
       />
-      <AnalyticsBoot />
       <SiteHeader />
 
       <main id="main">
