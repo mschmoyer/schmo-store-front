@@ -34,7 +34,8 @@ assistant they already use. Nothing is built; the plan is `docs/plans/mcp-server
 - [x] Upgrade zod to 4 and `openai` to 6 or later; the MCP library will not install without it
 - [ ] Phase 1: move orders, products and reports logic out of route handlers into shared services
 - [ ] Phase 2: sign-in for apps, consent page, and Connected apps on `/admin/security`
-- [ ] Phase 3: read-only tools and the `/docs` pages. First release
+- [ ] Phase 3: read-only tools, the `/docs` pages, and the ways into them from the admin: a section on
+      Integrations, **Documentation** in the left navigation, and links from Security. First release
 - [ ] Phase 4: sync, draft products, and manual orders with **Add order** and **Cancel** in the admin
 - [ ] Phase 5: plugin and skills
 - [ ] Phase 6: directory listings, blocked on published privacy and terms pages

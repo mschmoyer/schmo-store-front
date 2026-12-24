@@ -324,6 +324,19 @@ contains a secret, because sign-in happens in the browser.
 
 All snippets come from one file with a test. Each page also has a `.md` version, listed in `/llms.txt`.
 
+### Getting there from the admin
+
+A merchant should never need to know `/docs` exists.
+
+| Where | What they see |
+|---|---|
+| `/admin/integrations` | **The main way in.** A "Claude and ChatGPT" section, first on the page: the same app picker and copy buttons as `/docs/connect`, which apps are connected, and a link to the full guide |
+| Left navigation | **Documentation**, above **View store**, opening `/docs/connect` in a new tab |
+| `/admin/security` | **Connected apps** links to `/docs/security`. With nothing connected, it links to the Integrations section |
+
+The picker is one component used in both places, so the admin and the docs cannot disagree. All three are
+hidden while `MCP_ENABLED` is off.
+
 ---
 
 ## 7. Build order
@@ -335,7 +348,7 @@ Each phase ships on its own, behind `MCP_ENABLED` until phase 3.
 | 0 | **Spike**, thrown away | Real Claude and real ChatGPT connect, refresh, and ask for a further permission. See below |
 | 1 | **Shared services** | Orders, products and reports logic moved out of route handlers. No behaviour change |
 | 2 | **Sign-in and Connected apps** | A test client can connect, refresh and be cut off. Security review done |
-| 3 | **Read tools and docs** | A merchant can connect from `/docs/connect` and ask about orders and sales. First release |
+| 3 | **Read tools and docs** | A merchant can connect from **Integrations** or `/docs/connect` and ask about orders and sales. First release |
 | 4 | **Sync, draft products, manual orders** | The admin has **Add order** and **Cancel**; the tools use the same service |
 | 5 | **Plugin and skills** | Installs in Claude, Claude Code, ChatGPT and Codex |
 | 6 | **Directory listings** | Submitted to both. Blocked on §9 |
