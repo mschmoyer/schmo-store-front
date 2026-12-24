@@ -20,6 +20,8 @@ interface RichTextEditorProps {
   description?: string;
   error?: string;
   showStats?: boolean;
+  /** On a phone, offer only bold, italic, link and the two lists, and leave out the statistics. */
+  compactOnPhones?: boolean;
 }
 
 /**
@@ -39,7 +41,8 @@ export default function RichTextEditor({
   label,
   description,
   error,
-  showStats = false
+  showStats = false,
+  compactOnPhones = false
 }: RichTextEditorProps) {
   const [content, setContent] = useState(initialContent);
   const [isLoading] = useState(false);
@@ -61,7 +64,7 @@ export default function RichTextEditor({
   };
 
   return (
-    <Box style={{ position: 'relative' }}>
+    <Box pos="relative" className={compactOnPhones ? 'rte-compact' : undefined}>
       <LoadingOverlay visible={isLoading} />
       
       <Stack gap="sm">
@@ -86,6 +89,7 @@ export default function RichTextEditor({
             hideToolbar={readOnly}
             visibleDragbar={false}
             height={height}
+            textareaProps={{ 'aria-label': label }}
             data-color-mode="light"
             style={{
               backgroundColor: 'var(--mantine-color-body)',
@@ -104,7 +108,7 @@ export default function RichTextEditor({
 
         {/* Editor Statistics */}
         {showStats && (
-          <Stack gap="xs">
+          <Stack gap="xs" className="rte-stats">
             <Text size="xs" c="dimmed">
               {content.replace(/[#*`_~\[\]()]/g, '').length} characters
             </Text>
@@ -214,6 +218,40 @@ export default function RichTextEditor({
           font-weight: 600 !important;
         }
         
+        @media (max-width: 47.99em) {
+          .rte-compact .rte-stats {
+            display: none;
+          }
+
+          .rte-compact .w-md-editor-toolbar > ul:nth-child(2),
+          .rte-compact
+            .w-md-editor-toolbar
+            > ul:first-child
+            > li:not(:has(> button:is([data-name='bold'], [data-name='italic'], [data-name='link'],
+              [data-name='unordered-list'], [data-name='ordered-list']))) {
+            display: none !important;
+          }
+
+          .rte-compact .w-md-editor-toolbar button {
+            width: 44px;
+            height: 44px;
+            padding: 0;
+          }
+
+          .rte-compact .w-md-editor-toolbar button svg {
+            width: 16px;
+            height: 16px;
+          }
+
+          /* The typed text and the highlighted copy under it have to stay the same size. */
+          .rte-compact .w-md-editor-text-textarea,
+          .rte-compact .w-md-editor-text,
+          .rte-compact .w-md-editor-text-pre,
+          .rte-compact .w-md-editor-text-pre > code {
+            font-size: 16px !important;
+          }
+        }
+
         /* Dark mode styles */
         [data-mantine-color-scheme="dark"] .w-md-editor {
           background-color: var(--surface-raised) !important;

@@ -233,6 +233,7 @@ test.describe('Admin catalogue', () => {
     await page.click('table tbody tr:first-child a');
     await page.waitForURL(/\/admin\/products\/[0-9a-f-]{36}/, { timeout: 20000 });
 
+    await page.getByRole('tab', { name: 'Images' }).click();
     await page.getByRole('button', { name: 'Upload Images' }).click();
     await page
       .locator('input[type="file"]')

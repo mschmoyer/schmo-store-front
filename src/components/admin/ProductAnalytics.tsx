@@ -114,7 +114,7 @@ export function ProductAnalytics({
 
   return (
     <Stack gap="lg">
-      <StatGrid>
+      <StatGrid min={150}>
         <StatCard
           label="Units sold"
           value={salesData.total_sales}

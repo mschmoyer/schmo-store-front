@@ -138,8 +138,12 @@ describe('Products', () => {
 it('Inventory remembers its view, filters and page size', () => {
   const { result } = open(useInventoryParams);
   expect(result.current.params.view).toBe('all');
-  change(() => result.current.update({ view: 'low', supplier_id: 'sup', limit: 100 }));
-  expect(open(useInventoryParams).result.current.params).toMatchObject({ supplierId: 'sup', limit: 100 });
+  change(() => result.current.update({ view: 'low', supplier_id: 'sup', is_active: 'true', limit: 100 }));
+  const again = open(useInventoryParams).result;
+  expect(again.current.params).toMatchObject({ supplierId: 'sup', isActive: 'true', limit: 100 });
+  expect(new URLSearchParams(again.current.apiQuery).get('is_active')).toBe('true');
+  change(() => again.current.clearFilters());
+  expect(again.current.params.isActive).toBe('');
 });
 
 it('the merchant list remembers its filter and sort, not whom was searched for', () => {

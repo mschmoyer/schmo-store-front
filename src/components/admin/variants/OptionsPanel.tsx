@@ -20,6 +20,7 @@ import {
 import { MAX_OPTIONS } from '@/lib/catalog/variants';
 
 import { parseValues, type DraftOption, type EditorAction } from './editorState';
+import { useIsPhone } from './useIsPhone';
 import styles from './variants.module.css';
 
 /** Values shown per option before asking to show the rest. */
@@ -51,6 +52,8 @@ function OptionCard({
   const [adding, setAdding] = useState('');
   const [all, setAll] = useState(false);
   const label = option.name || `Option ${at + 1}`;
+  // The eyedropper crowds the name out of the box on a phone, where few browsers have one anyway.
+  const phone = useIsPhone();
   const values = all ? option.values : option.values.slice(0, SHOWN_VALUES);
 
   // Cleared once the values are in, so that refused text stays to be corrected.
@@ -66,10 +69,11 @@ function OptionCard({
   };
 
   return (
-    <Paper withBorder p="sm" role="group" aria-label={label}>
+    <Paper withBorder p="sm" role="group" aria-label={label} className={styles.option}>
       <Stack gap="xs">
         <Group align="flex-end" gap="xs">
           <TextInput
+            className={styles.optionName}
             label={`Option ${at + 1} name`}
             value={option.name}
             maxLength={60}
@@ -110,6 +114,7 @@ function OptionCard({
             <li key={value.key} className={styles.value}>
               <TextInput
                 size="xs"
+                className={styles.valueName}
                 aria-label={`${label} value ${index + 1}`}
                 value={value.value}
                 maxLength={120}
@@ -127,6 +132,7 @@ function OptionCard({
                 className={styles.swatch}
                 aria-label={`Swatch color for ${value.value}`}
                 placeholder="No swatch"
+                withEyeDropper={!phone}
                 format="hex"
                 value={value.swatch ?? ''}
                 onChange={(swatch) =>
@@ -184,6 +190,7 @@ function OptionCard({
         <Group align="flex-end" gap="xs">
           <TextInput
             size="xs"
+            className={styles.addName}
             label={`Add ${label} values`}
             placeholder="Separate several with commas"
             value={adding}
@@ -224,7 +231,7 @@ export function OptionsPanel({ options, dispatch }: OptionsPanelProps): React.Re
   const add = (): void => dispatch({ type: 'addOption', name, values: parseValues(values) });
 
   return (
-    <Stack gap="sm">
+    <Stack gap="sm" className={styles.options}>
       {options.map((option, at) => (
         <OptionCard
           key={option.key}
@@ -235,7 +242,7 @@ export function OptionsPanel({ options, dispatch }: OptionsPanelProps): React.Re
         />
       ))}
       {options.length < MAX_OPTIONS ? (
-        <Group align="flex-end" gap="xs">
+        <Group align="flex-end" gap="xs" className={styles.newOption}>
           <TextInput
             label="New option name"
             placeholder="Size"

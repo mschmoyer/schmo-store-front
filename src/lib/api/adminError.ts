@@ -73,7 +73,13 @@ export function adminErrorResponse(error: unknown, context: string): NextRespons
   console.error(`[api:${context}]`, error);
 
   if (known) {
-    return NextResponse.json({ success: false, error: known.message }, { status: known.status });
+    /* A SKU clash names its field, so a form can take the merchant to it. */
+    const constraint = 'constraint' in (error as object) ? (error as { constraint: unknown }).constraint : null;
+    const isSku = constraint === 'products_store_id_sku_key' || constraint === 'product_variants_store_sku_key';
+    return NextResponse.json(
+      { success: false, error: known.message, ...(isSku ? { field: 'sku' } : {}) },
+      { status: known.status }
+    );
   }
 
   /*

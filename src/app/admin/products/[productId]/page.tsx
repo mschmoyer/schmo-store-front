@@ -2,17 +2,12 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Box,
   Container,
-  Title,
   Text,
-  Tabs,
   Breadcrumbs,
   Anchor,
   Group,
-  Badge,
   Button,
-  ActionIcon,
   Skeleton,
   Alert,
   Modal,
@@ -21,28 +16,33 @@ import {
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import {
-  IconArrowLeft,
-  IconEdit,
-  IconEye,
-  IconTrash,
-  IconAlertTriangle,
-  IconSettings,
-  IconChartBar,
-  IconInfoCircle
-} from '@tabler/icons-react';
-import { useRouter } from 'next/navigation';
-import { attentionLabel } from '@/lib/catalog/attention';
+import { IconAlertTriangle, IconInfoCircle } from '@tabler/icons-react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import ProductEditForm from '@/components/admin/ProductEditForm';
+import {
+  attentionTab,
+  focusField,
+  parseProductTab,
+  revealSection,
+  type ProductTab
+} from '@/components/admin/productTabs';
+import { sectionStatuses } from '@/components/admin/productSummary';
+import { ProductHeader } from '@/components/admin/ProductHeader';
+import { AttentionList } from '@/components/admin/AttentionList';
 import { VariantEditor, uploadedImages } from '@/components/admin/variants';
-import { PurchaseMoreButton } from '@/components/admin/PurchaseMore';
 import ProductAnalytics from '@/components/admin/ProductAnalytics';
+import styles from './page.module.css';
 import { Product } from '@/types/database';
 
 interface EnhancedProduct extends Product {
   stock_status: 'in_stock' | 'low_stock' | 'out_of_stock' | 'not_tracked';
   needs_attention: string[];
-  /** The price a shopper pays — sale price where one is set. */
+  store_slug: string;
+  variant_count: number;
+  /** The dearest variant's price; above `effective_price` when the variants differ. */
+  price_max: number;
+  /** The price a shopper pays: the override where one is set, else the sale price. */
   effective_price: number;
   margin_percent: number | null;
   /** Stock split by the ledger, rather than one number three writers disagreed about. */
@@ -106,13 +106,10 @@ interface ProductEditPageProps {
 /**
  * Product Edit Page Component
  * 
- * Comprehensive product editing interface with tabbed sections for:
- * - Product details editing
- * - Analytics and performance metrics
- * - Advanced settings and configurations
- * 
+ * Loads the product and holds what its tabs share. The tabs themselves are in `ProductEditForm`.
+ *
  * @param props - ProductEditPageProps
- * @returns JSX.Element
+ * @returns The page.
  */
 export default function ProductEditPage({ params }: ProductEditPageProps) {
   const router = useRouter();
@@ -124,12 +121,25 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<string>('details');
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState<ProductTab>(() => parseProductTab(searchParams.get('tab')));
+  const [variantsUnsaved, setVariantsUnsaved] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [productId, setProductId] = useState<string | null>(null);
   
   // Modal states
   const [deleteModalOpened, { open: openDeleteModal, close: closeDeleteModal }] = useDisclosure(false);
+
+  /**
+   * Open a tab and name it in the address, so that a reload or a shared link comes back to it. The
+   * entry is replaced: Back should leave the product, not walk through its tabs.
+   */
+  const openTab = useCallback((next: ProductTab) => {
+    setTab(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', next);
+    window.history.replaceState(null, '', url);
+  }, []);
 
   /**
    * Fetch product data with analytics and related information
@@ -258,6 +268,9 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
         });
       }
       
+      /* The problem list and the header are worked out by the server, so read them again. */
+      void refreshProduct();
+
       notifications.show({
         title: 'Success',
         message: 'Product updated successfully',
@@ -314,42 +327,6 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
     closeDeleteModal();
   };
 
-  /**
-   * Navigate back to products list
-   */
-  const handleBack = () => {
-    router.push('/admin/products');
-  };
-
-  /**
-   * Open product preview in new tab
-   */
-  const handlePreview = async () => {
-    if (product) {
-      try {
-        // First, get the store slug from the store API
-        const storeResponse = await fetch(`/api/stores/public?id=${product.store_id}`);
-        if (storeResponse.ok) {
-          const storeData = await storeResponse.json();
-          if (storeData.success && storeData.data) {
-            const storeSlug = storeData.data.store_slug;
-            window.open(`/store/${storeSlug}/product/${product.id}`, '_blank');
-          } else {
-            console.warn('Store data not found, fallback to store ID');
-            window.open(`/store/${product.store_id}/product/${product.id}`, '_blank');
-          }
-        } else {
-          console.warn('Store API failed, fallback to store ID');
-          window.open(`/store/${product.store_id}/product/${product.id}`, '_blank');
-        }
-      } catch (error) {
-        console.error('Error fetching store slug:', error);
-        // Fallback: try to open with store ID
-        window.open(`/store/${product.store_id}/product/${product.id}`, '_blank');
-      }
-    }
-  };
-
   // Load data on component mount
   useEffect(() => {
     const loadData = async () => {
@@ -401,163 +378,65 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
     );
   }
 
-  const stockStatusColors = {
-    in_stock: 'green',
-    low_stock: 'yellow',
-    out_of_stock: 'red',
-    not_tracked: 'gray'
-  } as const;
-
-  const stockStatusLabels = {
-    in_stock: 'In Stock',
-    low_stock: 'Low Stock',
-    out_of_stock: 'Out of Stock',
-    not_tracked: 'Not Tracked'
-  } as const;
+  const supplierName = suppliers.find((supplier) => supplier.id === product.supplier_id)?.name ?? null;
 
   return (
-    <Container size="xl" py="md">
+    <Container size="xl" py={{ base: 0, sm: 'md' }} className={styles.page}>
       <LoadingOverlay visible={saving} />
-      
-      {/* Breadcrumbs */}
-      <Breadcrumbs mb="md">
-        <Anchor onClick={handleBack} style={{ cursor: 'pointer' }}>
+
+      <Breadcrumbs mb="md" className={styles.crumbs}>
+        <Anchor component={Link} href="/admin/products">
           Products
         </Anchor>
         <Text>Edit Product</Text>
       </Breadcrumbs>
 
-      {/* Header */}
-      <Group justify="space-between" align="flex-start" mb="xl">
-        <Box>
-          <Group gap="sm" align="center" mb="xs">
-            {/* Icon-only, so it needs a name. Without one it announced as
-                "button" and was unreachable by role. */}
-            <ActionIcon
-              variant="light"
-              size="lg"
-              aria-label="Back to products"
-              onClick={handleBack}
-            >
-              <IconArrowLeft size={20} />
-            </ActionIcon>
-            <Title order={1}>{product.override_name || product.name}</Title>
-            <Badge
-              color={stockStatusColors[product.stock_status]}
-              variant="light"
-            >
-              {stockStatusLabels[product.stock_status]}
-            </Badge>
-            {!product.is_active && (
-              <Badge color="gray" variant="light">
-                Unlisted
-              </Badge>
-            )}
-          </Group>
-          <Text c="dimmed" size="sm">
-            SKU: {product.sku} • Last updated: {new Date(product.updated_at).toLocaleDateString()}
-          </Text>
-          {product.category_info && (
-            <Text c="dimmed" size="sm">
-              Category: {product.category_info.name}
-            </Text>
-          )}
-        </Box>
+      <ProductHeader
+        product={product}
+        sourcing={{
+          url: product.sourcing_url ?? null,
+          variants: product.variant_sourcing ?? [],
+          supplierName,
+          onAdd: () => {
+            openTab('sourcing');
+            /* After the panel has rendered and a closing menu has given focus back. */
+            setTimeout(() => focusField('sourcing_url'), 50);
+          }
+        }}
+        onDelete={openDeleteModal}
+      />
 
-        <Group>
-          <PurchaseMoreButton
-            url={product.sourcing_url ?? null}
-            variants={product.variant_sourcing ?? []}
-            supplierName={
-              suppliers.find((supplier) => supplier.id === product.supplier_id)?.name ?? null
-            }
-            onAdd={() => {
-              setActiveTab('details');
-              /* After the tab has rendered its panel. */
-              setTimeout(() => document.getElementById('sourcing')?.focus(), 0);
-            }}
+      <AttentionList
+        issues={product.needs_attention}
+        onSelect={(issue) => {
+          const next = attentionTab(issue, product.has_options);
+          openTab(next);
+          requestAnimationFrame(() => revealSection(next, 'away'));
+        }}
+      />
+
+      <ProductEditForm
+        product={product}
+        categories={categories}
+        suppliers={suppliers}
+        onSave={handleSave}
+        onDiscard={() => setFormErrors({})}
+        statuses={sectionStatuses(product, supplierName)}
+        loading={saving}
+        errors={formErrors}
+        tab={tab}
+        onTabChange={openTab}
+        variantsUnsaved={variantsUnsaved}
+        variants={
+          <VariantEditor
+            productId={product.id}
+            images={uploadedImages([product.featured_image_url, ...(product.gallery_images ?? [])])}
+            revision={String(product.updated_at)}
+            onSaved={refreshProduct}
+            onDirtyChange={setVariantsUnsaved}
           />
-          <Button
-            variant="light"
-            leftSection={<IconEye size={16} />}
-            onClick={handlePreview}
-            /* Enabled for a draft too. Preview is *most* useful before publishing — it is how a
-             * merchant checks a product looks right — and disabling it exactly then, with no
-             * tooltip and no aria-label to say why, made it look broken. The storefront route
-             * already 404s a draft, so the honest thing is to say that in the label. */
-            title={
-              product.is_active
-                ? 'Open this product on your storefront'
-                : 'Drafts are not on the storefront yet — publish to see this live'
-            }
-            disabled={!product.is_active}
-          >
-            Preview
-          </Button>
-          <Button
-            variant="light"
-            color="red"
-            leftSection={<IconTrash size={16} />}
-            onClick={openDeleteModal}
-          >
-            Delete
-          </Button>
-        </Group>
-      </Group>
-
-      {/* Attention Alerts */}
-      {product.needs_attention.length > 0 && (
-        <Alert
-          icon={<IconAlertTriangle size={16} />}
-          title="This product needs attention"
-          color="orange"
-          variant="light"
-          mb="md"
-        >
-          <Stack gap="xs">
-            {product.needs_attention.map((issue, index) => (
-              <Text key={index} size="sm">
-                • {attentionLabel(issue)}
-              </Text>
-            ))}
-          </Stack>
-        </Alert>
-      )}
-
-      {/* Main Content Tabs */}
-      <Tabs value={activeTab} onChange={(value) => value && setActiveTab(value)}>
-        <Tabs.List>
-          <Tabs.Tab value="details" leftSection={<IconEdit size={16} />}>
-            Product Details
-          </Tabs.Tab>
-          <Tabs.Tab value="analytics" leftSection={<IconChartBar size={16} />}>
-            Analytics
-          </Tabs.Tab>
-        </Tabs.List>
-
-        {/* Product Details Tab */}
-        <Tabs.Panel value="details" pt="md">
-          <ProductEditForm
-            product={product}
-            categories={categories}
-            suppliers={suppliers}
-            onSave={handleSave}
-            onCancel={handleBack}
-            loading={saving}
-            errors={formErrors}
-          />
-          <Box mt="md">
-            <VariantEditor
-              productId={product.id}
-              images={uploadedImages([product.featured_image_url, ...(product.gallery_images ?? [])])}
-              revision={String(product.updated_at)}
-              onSaved={refreshProduct}
-            />
-          </Box>
-        </Tabs.Panel>
-
-        {/* Analytics Tab */}
-        <Tabs.Panel value="analytics" pt="md">
+        }
+        analytics={
           <ProductAnalytics
             salesData={product.sales_data}
             movements={product.movements ?? []}
@@ -565,9 +444,8 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
             costPrice={product.cost_price === null ? null : Number(product.cost_price)}
             available={Number(product.available) || 0}
           />
-        </Tabs.Panel>
-
-      </Tabs>
+        }
+      />
 
       {/* Delete Confirmation Modal */}
       <Modal

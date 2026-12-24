@@ -299,13 +299,16 @@ node scripts/grant-admin.js you@example.com --revoke
 - **Held Orders**: A paid order that came up short is kept, flagged and not sent to ShipStation until
   released
 - **Inventory**: On hand, committed, available, on order and days of cover shown apart from one
-  another, backed by an append-only stock ledger with reasons
+  another, backed by an append-only stock ledger with reasons. Filter to active products, or to the rest
 - **Multiple locations**: Stock counted per location, with transfers recorded as a paired movement
 - **Restocking**: Select what needs ordering and turn it straight into a purchase order
 - **Quarantine**: Units held back from sale without leaving the shelf
 - **Purchase Orders**: Create, manage, and receive inventory against that ledger
 - **Sourcing links**: Keep the supplier page each product or variant is ordered or made on, and open it
   from the product with "Purchase more". Product names on an order link there. Nothing is ordered
+- **Product editor**: One product in tabs - details, images, pricing, stock and shipping, variants, sourcing,
+  SEO and analytics - with one save for the product and a separate one for its variants. On a phone it has
+  a section menu that says what is missing where, and each variant opens on a screen of its own
 - **Remembered views**: Admin lists reopen with the last filters, sort and page size used, per person and
   store, in that browser. Products starts on active products
 - **Analytics**: Store performance and visitor tracking

@@ -59,7 +59,7 @@ export function ImagePickerModal({
   onClose,
 }: ImagePickerModalProps): React.ReactElement {
   return (
-    <Modal opened={opened} onClose={onClose} title="Choose a variant image" size="lg">
+    <Modal opened={opened} onClose={onClose} title="Choose a variant image" size="lg" zIndex={300}>
       <Stack>
         {images.length === 0 && (
           <Text size="sm">

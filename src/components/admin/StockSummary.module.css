@@ -1,0 +1,7 @@
+@media (max-width: 47.99em) {
+  .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}

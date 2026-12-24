@@ -23,7 +23,9 @@ import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse, AdminApiError } from '@/lib/api/adminError';
 import { requireSourcingUrl } from '@/lib/catalog/sourcing';
+import { shopperPrice, shopperPriceSql } from '@/lib/catalog/shopperPrice';
 import { recordSlugChange, uniqueProductSlug } from '@/lib/catalog/slug';
+import { PRODUCT_STOCK_STATUS_SQL } from '../_lib/query';
 
 /**
  * A product id is a uuid. Anything else is a bad route, not a database error.
@@ -275,6 +277,9 @@ export async function GET(
                      FROM product_variants v
                     WHERE v.product_id = p.id AND v.store_id = p.store_id
                       AND v.sourcing_url IS NOT NULL), '[]'::json) AS variant_sourcing,
+         ${PRODUCT_STOCK_STATUS_SQL}   AS stock_status,
+         st.store_slug,
+         vr.variant_count, vr.price_max,
          COALESCE(lv.on_hand, 0)     AS on_hand,
          COALESCE(lv.committed, 0)   AS committed,
          COALESCE(lv.available, 0)   AS available,
@@ -288,6 +293,12 @@ export async function GET(
           * against today's cost price would restate history every time a price changed. */
          COALESCE(s.gross_profit, 0) AS gross_profit
        FROM products p
+       JOIN stores st ON st.id = p.store_id
+       CROSS JOIN LATERAL (
+         SELECT COUNT(*)::int AS variant_count,
+                MAX(${shopperPriceSql('p', 'v')}) FILTER (WHERE v.is_active) AS price_max
+           FROM product_variants v WHERE v.product_id = p.id AND v.store_id = p.store_id
+       ) vr
        LEFT JOIN categories c ON c.id = p.category_id AND c.store_id = p.store_id
        LEFT JOIN suppliers sup ON sup.id = p.supplier_id AND sup.store_id = p.store_id
        LEFT JOIN LATERAL (
@@ -357,15 +368,9 @@ export async function GET(
     if (product.cost_price === null) needsAttention.push('no_cost');
     if (!product.meta_title && !product.meta_description) needsAttention.push('no_seo');
     if (product.track_inventory && Number(product.available) <= 0) needsAttention.push('out_of_stock');
-    if (
-      product.cost_price !== null &&
-      Number(product.sale_price ?? product.base_price) <= Number(product.cost_price)
-    ) {
-      needsAttention.push('negative_margin');
-    }
-
-    const effectivePrice = Number(product.sale_price ?? product.base_price) || 0;
+    const price = shopperPrice(product);
     const cost = product.cost_price === null ? null : Number(product.cost_price);
+    if (cost !== null && price.effective_price <= cost) needsAttention.push('negative_margin');
 
     return NextResponse.json({
       success: true,
@@ -376,11 +381,8 @@ export async function GET(
           base_price: Number(product.base_price) || 0,
           sale_price: product.sale_price === null ? null : Number(product.sale_price),
           cost_price: cost,
-          effective_price: effectivePrice,
-          margin_percent:
-            cost !== null && effectivePrice > 0
-              ? Math.round(((effectivePrice - cost) / effectivePrice) * 1000) / 10
-              : null,
+          ...price,
+          price_max: Number(product.price_max ?? price.effective_price),
           needs_attention: needsAttention,
           /* Which fields the merchant owns, so the form can show it rather than leaving them to
            * discover it when the next sync reverts something. */
@@ -611,7 +613,8 @@ async function applyUpdate(request: NextRequest, productId: string): Promise<Nex
   return NextResponse.json({
     success: true,
     data: {
-      product: updated,
+      /* With the margin, or the list would go on showing the one from before the edit. */
+      product: { ...updated, ...shopperPrice(updated) },
       /* Both lists are returned so a client can verify what happened rather than trusting a
        * blanket success message over a silent drop. */
       applied,

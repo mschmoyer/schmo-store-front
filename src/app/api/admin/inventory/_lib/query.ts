@@ -131,6 +131,28 @@ export interface InventoryFilters {
   supplierId?: string;
   locationId?: string;
   vendor?: string;
+  /** Whether the product is active, as the Products list judges it: its variants follow it. */
+  isActive?: boolean;
+}
+
+/**
+ * Read the filters from a query string. The grid and its CSV both use this, so that the file holds
+ * the rows that were on the screen.
+ *
+ * @param query - The request's parameters.
+ * @returns The filters, with anything unrecognised left out.
+ */
+export function readInventoryFilters(query: URLSearchParams): InventoryFilters {
+  const active = query.get('is_active');
+  return {
+    search: query.get('search')?.trim() || undefined,
+    state: resolveInventoryState(query.get('state')),
+    categoryId: query.get('category_id') || undefined,
+    supplierId: query.get('supplier_id') || undefined,
+    locationId: query.get('location_id') || undefined,
+    vendor: query.get('vendor') || undefined,
+    isActive: active === 'true' ? true : active === 'false' ? false : undefined
+  };
 }
 
 /**
@@ -237,6 +259,11 @@ export function buildInventoryWhere(storeId: string, filters: InventoryFilters):
   if (filters.vendor) {
     conditions.push(`p.vendor = ${next()}`);
     params.push(filters.vendor);
+  }
+
+  if (filters.isActive !== undefined) {
+    conditions.push(`p.is_active = ${next()}`);
+    params.push(filters.isActive);
   }
 
   if (filters.state) {

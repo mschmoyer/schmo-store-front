@@ -26,6 +26,21 @@ export interface PurchaseMoreButtonProps {
   onAdd: () => void;
 }
 
+/** Every link there is to order from: the product's own, then each variant's. */
+function sourcingChoices(url: string | null, variants: PurchaseMoreButtonProps['variants']) {
+  const product = openableSourcing(url);
+  return {
+    product,
+    choices: [
+      ...(product ? [{ key: 'product', label: variants.length > 0 ? 'Any other variant' : 'Product', ...product }] : []),
+      ...variants.flatMap(({ id, title, sourcing_url }) => {
+        const target = openableSourcing(sourcing_url);
+        return target ? [{ key: id, label: title, ...target }] : [];
+      }),
+    ],
+  };
+}
+
 /**
  * The product page's "Purchase more" action.
  *
@@ -35,20 +50,9 @@ export interface PurchaseMoreButtonProps {
  * @param props - {@link PurchaseMoreButtonProps}
  * @returns A link, a menu of links, or a button leading to the empty field.
  */
-export function PurchaseMoreButton({
-  url,
-  variants,
-  supplierName,
-  onAdd,
-}: PurchaseMoreButtonProps): React.ReactElement {
-  const product = openableSourcing(url);
-  const choices = [
-    ...(product ? [{ key: 'product', label: variants.length > 0 ? 'Any other variant' : 'Product', ...product }] : []),
-    ...variants.flatMap(({ id, title, sourcing_url }) => {
-      const target = openableSourcing(sourcing_url);
-      return target ? [{ key: id, label: title, ...target }] : [];
-    }),
-  ];
+export function PurchaseMoreButton(props: PurchaseMoreButtonProps): React.ReactElement {
+  const { url, variants, onAdd } = props;
+  const { product, choices } = sourcingChoices(url, variants);
 
   if (choices.length === 0) {
     return (
@@ -82,22 +86,55 @@ export function PurchaseMoreButton({
         </Button>
       </Menu.Target>
       <Menu.Dropdown mah={360} className="overflow-y-auto">
-        <Menu.Label>{supplierName ? `Opens ${supplierName} in a new tab` : 'Opens in a new tab'}</Menu.Label>
-        {choices.map((choice) => (
-          <Menu.Item
-            key={choice.key}
-            component="a"
-            href={choice.href}
-            {...EXTERNAL}
-            rightSection={<IconExternalLink size={14} aria-hidden="true" />}
-          >
-            {choice.label}
-            <Text size="xs" c="dimmed">
-              {choice.host}
-            </Text>
-          </Menu.Item>
-        ))}
+        <PurchaseMoreMenuItems {...props} />
       </Menu.Dropdown>
     </Menu>
+  );
+}
+
+/**
+ * The same action as items of a menu the caller owns.
+ *
+ * @param props - {@link PurchaseMoreButtonProps}
+ * @returns One item per link, or one leading to the empty field.
+ */
+export function PurchaseMoreMenuItems({
+  url,
+  variants,
+  supplierName,
+  onAdd,
+}: PurchaseMoreButtonProps): React.ReactElement {
+  const { product, choices } = sourcingChoices(url, variants);
+
+  if (choices.length === 0) {
+    return (
+      <Menu.Item leftSection={<IconLink size={16} />} onClick={onAdd}>
+        Add sourcing link
+      </Menu.Item>
+    );
+  }
+
+  const single = choices.length === 1 && Boolean(product);
+  return (
+    <>
+      {!single && (
+        <Menu.Label>{supplierName ? `Opens ${supplierName} in a new tab` : 'Opens in a new tab'}</Menu.Label>
+      )}
+      {choices.map((choice) => (
+        <Menu.Item
+          key={choice.key}
+          component="a"
+          href={choice.href}
+          {...EXTERNAL}
+          aria-label={single ? `Purchase more on ${choice.host} (opens in a new tab)` : undefined}
+          rightSection={<IconExternalLink size={14} aria-hidden="true" />}
+        >
+          {single ? 'Purchase more' : choice.label}
+          <Text size="xs" c="dimmed">
+            {choice.host}
+          </Text>
+        </Menu.Item>
+      ))}
+    </>
   );
 }

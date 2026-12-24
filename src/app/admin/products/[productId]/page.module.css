@@ -1,0 +1,11 @@
+@media (max-width: 47.99em) {
+  /* The admin frame already pads 16px, and the fields need the rest of the width. */
+  /* Doubled to outrank Mantine's own Container padding. */
+  .page.page {
+    padding: 0;
+  }
+
+  .crumbs {
+    display: none;
+  }
+}
