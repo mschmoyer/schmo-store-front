@@ -69,8 +69,12 @@ function Row({
 
   return (
     <>
-      <Table.Tr className={issues ? styles.invalidRow : undefined} data-invalid={!!issues}>
-        <Table.Td>
+      <Table.Tr
+        className={issues ? styles.invalidRow : undefined}
+        data-invalid={!!issues}
+        data-row={row.key}
+      >
+        <Table.Td className={styles.selectCell}>
           <Checkbox
             aria-label={`Select ${title}`}
             checked={selected}
@@ -210,9 +214,11 @@ function Row({
       </Table.Tr>
       {issues && (
         <Table.Tr className={styles.invalidRow}>
-          <Table.Td />
+          <Table.Td className={styles.selectCell} />
           <Table.Td colSpan={15} className={styles.issueText}>
-            {title}: {issues.map((issue) => issue.message).join('. ')}
+            <div className={styles.issueSticky}>
+              {title}: {issues.map((issue) => issue.message).join('. ')}
+            </div>
           </Table.Td>
         </Table.Tr>
       )}

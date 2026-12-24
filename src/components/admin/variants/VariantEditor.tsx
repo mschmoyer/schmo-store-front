@@ -27,6 +27,8 @@ import {
 import type { ProductImage } from './ImagePickerModal';
 import { sortIssues, takenSkuIssues, type RowIssue, type SaveIssue } from './issues';
 import { OptionsPanel } from './OptionsPanel';
+import { PhoneOptions } from './PhoneOptions';
+import { useIsPhone } from './useIsPhone';
 import { useUnsavedChangesWarning } from './useUnsavedChangesWarning';
 import { VariantGrid } from './VariantGrid';
 import styles from './variants.module.css';
@@ -84,6 +86,10 @@ export default function VariantEditor({
   const [general, setGeneral] = useState<string[]>([]);
   const [rowIssues, setRowIssues] = useState<ReadonlyMap<string, RowIssue[]>>(NO_ISSUES);
   const [stale, setStale] = useState(false);
+  /** The last save was turned away for what was in it. */
+  const [refused, setRefused] = useState(false);
+  const [reveal, setReveal] = useState<{ key: string } | null>(null);
+  const phone = useIsPhone();
   const [removal, setRemoval] = useState<{ body: SaveVariantsBody; removed: RemovedVariant[] } | null>(
     null
   );
@@ -95,6 +101,13 @@ export default function VariantEditor({
   const dirty = useMemo(
     () => !!saved && JSON.stringify(toPayload(state)) !== baseline,
     [saved, state, baseline]
+  );
+  const originals = useMemo(
+    () =>
+      new Map(
+        saved ? fromServer(saved).rows.map((row) => [row.id as string, JSON.stringify(row)]) : []
+      ),
+    [saved]
   );
   useUnsavedChangesWarning(dirty, 'You have unsaved variant changes. Leave without saving?');
 
@@ -112,7 +125,20 @@ export default function VariantEditor({
     setGeneral([]);
     setRowIssues(NO_ISSUES);
     setStale(false);
+    setRefused(false);
+    setReveal(null);
   }, []);
+
+  const refuseSave = useCallback(
+    (rows: ReadonlyMap<string, RowIssue[]>, messages: string[]) => {
+      setRefused(true);
+      setRowIssues(rows);
+      setGeneral(messages);
+      const first = state.rows.find((row) => rows.has(row.key));
+      if (first) setReveal({ key: first.key });
+    },
+    [state.rows]
+  );
 
   const accept = useCallback(
     (data: ProductVariants) => {
@@ -176,21 +202,27 @@ export default function VariantEditor({
           setRemoval({ body, removed: result.removed ?? [] });
           return;
         }
-        setError(message);
-        if (result.code === 'STALE') setStale(true);
-        if (result.code === 'SKU_TAKEN') setRowIssues(takenSkuIssues(message, state.rows));
         if (result.issues) {
           const sorted = sortIssues(result.issues, state.rows, state.options);
-          setRowIssues(sorted.rows);
-          setGeneral(sorted.general);
+          refuseSave(sorted.rows, sorted.general);
+          return;
         }
+        if (result.code === 'SKU_TAKEN') {
+          const taken = takenSkuIssues(message, state.rows);
+          if (taken.size > 0) {
+            refuseSave(taken, [message]);
+            return;
+          }
+        }
+        setError(message);
+        if (result.code === 'STALE') setStale(true);
       } catch {
         setError('Could not reach the server. Your changes are still here; try saving again.');
       } finally {
         setSaving(false);
       }
     },
-    [productId, state, accept, clearMessages, onSaved]
+    [productId, state, accept, clearMessages, refuseSave, onSaved]
   );
 
   const save = (): void => {
@@ -206,9 +238,7 @@ export default function VariantEditor({
       state.rows,
       state.options
     );
-    setError('Nothing was saved. Fix the problems below and save again.');
-    setRowIssues(sorted.rows);
-    setGeneral(sorted.general);
+    refuseSave(sorted.rows, sorted.general);
   };
 
   const edited = useCallback((keys: readonly string[]) => {
@@ -247,8 +277,29 @@ export default function VariantEditor({
   const missing = missingCount(state);
   const original = state.rows.find((row) => row.id === saved.variants[0]?.id);
 
+  // With no options there is no list to mark, so a row's problems are said with the rest.
+  const listed = state.options.length > 0;
+  const marked = listed ? state.rows.filter((row) => rowIssues.has(row.key)).length : 0;
+  const messages = listed
+    ? general
+    : [...general, ...[...rowIssues.values()].flat().map((issue) => issue.message)];
+  const headline = !refused
+    ? error
+    : marked > 0
+      ? `Nothing was saved. ${marked.toLocaleString('en-US')} variant${marked === 1 ? ' needs' : 's need'} fixing, marked above.`
+      : messages.length > 0
+        ? 'Nothing was saved.'
+        : 'Nothing was saved. Save again to try your changes.';
+  const panel = <OptionsPanel options={state.options} dispatch={dispatch} />;
+
   return (
-    <Card withBorder p="md" component="section" aria-label="Options and variants">
+    <Card
+      withBorder
+      p="md"
+      component="section"
+      aria-label="Options and variants"
+      className={styles.card}
+    >
       <Stack gap="md">
         <Group justify="space-between">
           <Title order={2} size="h4">
@@ -266,7 +317,13 @@ export default function VariantEditor({
               </Text>
             )}
 
-            <OptionsPanel options={state.options} dispatch={dispatch} />
+            {phone ? (
+              <PhoneOptions options={state.options} problems={general}>
+                {panel}
+              </PhoneOptions>
+            ) : (
+              panel
+            )}
 
             {state.problem && (
               <Alert color="yellow" icon={<IconAlertTriangle size={16} />} role="alert">
@@ -318,6 +375,8 @@ export default function VariantEditor({
                 rows={state.rows}
                 images={images}
                 issues={rowIssues}
+                originals={originals}
+                reveal={reveal}
                 dispatch={dispatch}
                 onEdited={edited}
               />
@@ -325,11 +384,11 @@ export default function VariantEditor({
           </Stack>
         </fieldset>
 
-        {error && (
+        {headline && (
           <Alert color="red" icon={<IconAlertTriangle size={16} />} role="alert">
             <Stack gap="xs">
-              <Text size="sm">{error}</Text>
-              {general.map((message) => (
+              <Text size="sm">{headline}</Text>
+              {messages.map((message) => (
                 <Text size="sm" key={message}>
                   {message}
                 </Text>
@@ -348,9 +407,15 @@ export default function VariantEditor({
           </Alert>
         )}
 
-        <Group justify="flex-end">
+        <Group
+          justify="flex-end"
+          gap="xs"
+          className={styles.saveBar}
+          data-unsaved-variants={dirty || undefined}
+        >
           <Button
             variant="default"
+            className={styles.saveButton}
             disabled={!dirty || saving}
             onClick={() => {
               if (window.confirm('Discard your unsaved variant changes?')) accept(saved);
@@ -359,7 +424,8 @@ export default function VariantEditor({
             Discard changes
           </Button>
           <Button
-            leftSection={<IconDeviceFloppy size={16} />}
+            className={styles.saveButton}
+            leftSection={phone ? undefined : <IconDeviceFloppy size={16} />}
             disabled={!dirty}
             loading={saving}
             onClick={save}
