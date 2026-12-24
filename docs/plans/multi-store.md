@@ -1,10 +1,10 @@
 # Plan: one account, many stores
 
-**Status:** proposed 2026-12-24. Nothing is built.
+**Status:** proposed 2026-12-24, prices set by the owner the same day (§4). Nothing is built.
 
 **Goal:** a merchant runs several stores from one sign-in, switches between them in one click, and can
-reuse a ShipStation or Stripe connection they already have. They hold one plan, which decides features,
-and pay for each store.
+reuse a ShipStation or Stripe connection they already have. They hold one plan, which decides features
+and includes one store, and pay $20 a month for each store after it.
 
 ---
 
@@ -14,7 +14,7 @@ and pay for each store.
 |---|---|
 | Account | The user. No organizations or teammates yet |
 | Current store | Chosen per browser tab, checked against ownership on every request |
-| Bill | One Stripe subscription per account. Quantity = number of open stores |
+| Bill | One Stripe subscription per account: the plan, plus one "additional store" line |
 | Plan | On the subscription, so it covers every store. Basic or Pro |
 | Integrations | Each store keeps its own row. "Use the connection from …" fills it from another store |
 | Assistants (MCP) | A connection lists the stores it may touch. It never follows the web switcher |
@@ -28,7 +28,7 @@ belong to the owner, and an unpaid account already takes all of its stores offli
 | `admin/integrations/shipstation/route.ts` and `/test` | Look up the oldest store themselves. After a switch they would save store B's key onto store A |
 | `onboarding_sessions` | One setup run per user, by unique index |
 | `payment_accounts` | A Stripe account belongs to one store, by unique constraint |
-| `billing/checkout` | `quantity: 1`, always |
+| `billing/checkout` | One line, the $19.99 plan, always |
 | `subscriptions.ts` | `plan_key` is written once and never updated, so a plan change would not register |
 | `platform/customers.ts` | Joins subscriptions on `store_id`, so a second store would look unsubscribed |
 
@@ -69,7 +69,7 @@ money. It then opens the existing setup wizard at the ShipStation step.
 
 - Setup runs are kept per store, so an unfinished second store never disturbs the first.
 - Needs an active subscription. Without one, the button leads to Billing.
-- At most 10 stores per account, a constant. It bounds the cost of a mistake or a free-year coupon.
+- At most 10 stores per account, a constant. It bounds a mistake or abuse.
 
 **Close store** is the way to stop paying for one. It sets `stores.closed_at`, takes the storefront offline
 and stops its syncs. Nothing is deleted, the address stays reserved, and it can be reopened. The last open
@@ -79,20 +79,45 @@ store cannot be closed; cancelling the subscription does that job.
 
 ## 4. Billing
 
-One subscription, one line: **plan price × open stores**. "Usage" is the number of stores.
+| | First 3 months | After that |
+|---|---|---|
+| **Basic**, first store included | $1 in total | $9.99 a month |
+| **Pro**, first store included | $1 in total | $39.99 a month |
+| Each store after the first, either plan | $20 a month | $20 a month |
 
-**Not orders or sales.** The site promises "not a per-order fee, not a growth tier that introduces one
-later". Metering orders would break that in public.
+So three stores cost $49.99 a month on Basic and $79.99 on Pro.
 
-- The quantity sent to Stripe is always the *count* of open stores, never plus or minus one. Running it
-  twice is harmless, and the daily cron corrects any drift.
+**Orders are not metered.** The site promises "not a per-order fee, not a growth tier that introduces one
+later". Usage is the number of stores.
+
+### In Stripe
+
+One subscription with two lines: the plan (quantity 1) and **Additional store** (open stores minus one,
+absent at zero).
+
+- **The offer is a one-time $1 line plus 100% off the plan for three months.** The coupon applies to the
+  plan products only, so one coupon serves both plans and never discounts an extra store. It stays limited to
+  an account's first subscription, or cancelling every three months would buy $1 pricing for good.
+- The number of stores is always set from a *count*, never plus or minus one. Running it twice is harmless,
+  and the daily cron corrects any drift.
 - Adding creates the store and updates Stripe in one transaction. If Stripe refuses, there is no store.
-- Stripe prorates both ways: a merchant pays for the days each store was open, on the next invoice. The
+- Stripe prorates both ways: a merchant pays for the days each extra store was open, on the next invoice. The
   confirmation says so before they agree.
-- `$1 for 3 months` takes $18.99 off the *invoice*, not each store. A second store during the offer is full
-  price, so the offer cannot be multiplied: $1.00 + $19.99 = $20.99.
-- **A percentage coupon covers every store.** A friend with a free year gets up to 10 free stores.
+- Lines are found by their price, never by position. `subscriptions.ts` reads the first line today.
+- The next charge comes from Stripe's invoice preview, not our own arithmetic, which knows one line only.
+- **Signup coupons cover the plan, not extra stores.** That restriction can only be set when a Stripe coupon
+  is created, so codes already used at checkout would still discount everything. A merchant on a no-card
+  coupon must add a card before adding a store.
 - Resubscribing charges for every open store, so the button states the total.
+
+### Today's offer charges $3, not $1
+
+**A live fault, older than this plan.** The pricing page says "Your first three months cost $1 total" and the
+Terms say the same. Checkout attaches $18.99 off each of three invoices, so the card is charged $1 three
+times. The new offer fixes it for good. Until then:
+
+- [ ] Charge new subscribers $1 in total now, or correct the pricing page and Terms until phase 2
+- [ ] Look in Stripe for anyone charged a second or third dollar, and credit them
 
 ### Plans
 
@@ -107,14 +132,20 @@ later". Metering orders would break that in public.
   tool could not say why.
 - `src/lib/billing/plans.ts` maps plan to features, and `requireFeature(session, 'ai')` guards the five
   routes. The plan is read from the Stripe price, not from metadata written at checkout.
-- **Current subscribers keep AI at $19.99 a store.** The pricing page promises existing accounts keep their
-  price, so `rebelshops_standard` stays as a plan nobody new can buy.
-- The intro coupon is a fixed $18.99 off. Pro needs its own, or its first months would not be $1.
+- **Current subscribers keep $19.99 with AI.** The pricing page promises existing accounts keep their price,
+  so `rebelshops_standard` stays as a plan nobody new can buy. They may move to Basic, and lose AI, if they
+  choose. Their extra stores cost $20 like anyone's.
+- Pro's AI needs a monthly cap per account. Three months for $1 would otherwise buy unlimited use of a model
+  we pay for; the only limit now is per minute.
 
-**Do not sell Pro yet.** Most of its features sit on a page that nothing links to, beside four "Coming
-Soon" cards. Build the gate, leave everyone on the current plan, and launch Pro when that page is worth
-paying for. "One plan", "no tiers" and "$19.99 is the entire amount" then change in the same release:
-pricing page, its FAQ, the home page FAQ and `docs/marketing-copy.md`.
+**Before Pro is sold**, its tools need a way in. They sit on a page nothing links to, beside four "Coming
+Soon" cards. Those cards go, and the tools join the navigation.
+
+**The site changes in the same release:** "One plan", "no tiers", "$19.99 is the entire amount", the
+comparison table, the Terms and `docs/marketing-copy.md`. Two things for the copy:
+
+- Call it "$1 for three months", not a free trial. It takes a card and a dollar.
+- Basic at $9.99 makes the comparison with Shopify's $39 plan stronger. Pro costs slightly more than it.
 
 ---
 
@@ -192,7 +223,7 @@ Migrations are expand-only. 048 and 049 are taken by open pull requests, so thes
 | `users.last_store_id` → `stores`, `ON DELETE SET NULL` | §2 |
 | `stores.closed_at` | §3. `publicStoreSql`, sync, crons and the session all exclude closed stores |
 | `onboarding_sessions`: unique per store, and per user only while there is no store | §3 |
-| `subscriptions.quantity`, default 1 | §4 |
+| `subscriptions.extra_stores`, default 0. `plan_key` follows the Stripe price | §4 |
 | `payment_accounts`: same-owner trigger replaces the unique constraint | §5 |
 
 `subscriptions.store_id` stops being read. The operator console joins on the owner and shows plan and number
@@ -205,9 +236,11 @@ of stores.
 | # | Phase | Done when |
 |---|---|---|
 | 1 | **Switching** | An account given a second store by hand can work on both, in two tabs, without a crossed write |
-| 2 | **Add, pay, close** | A merchant adds a store, sees it on the next invoice, and closes it |
-| 3 | **Reuse buttons** | A second store takes an order using the first store's ShipStation and Stripe |
-| 4 | **Basic and Pro** | The gate ships unused. Selling Pro waits for §4 |
+| 2 | **New prices, Basic and Pro** | A new merchant pays $1 once, then $9.99 or $39.99. A current one notices nothing |
+| 3 | **Add, pay, close** | A merchant adds a store, sees $20 on the next invoice, and closes it |
+| 4 | **Reuse buttons** | A second store takes an order using the first store's ShipStation and Stripe |
+
+Prices come before adding stores so the billing code is written once, against the lines it will keep.
 
 **Phase 1 comes before MCP phase 2**, which builds the consent page and connection table. Everything else in
 the two plans can go in either order.
@@ -218,24 +251,23 @@ the two plans can go in either order.
   B's comes back; someone else's store id is a 409.
 - **Two tabs:** in Chromium, switch in one while the design editor autosaves in the other.
 - **No store named:** a write from a two-store account is refused.
-- **Billing:** a Stripe test clock through add, renew, close, reopen, lapse and resubscribe, inside and after
-  the intro offer. **How Stripe prorates while a coupon is active is unproven** and decides what the
-  confirmation may promise.
+- **Billing:** a Stripe test clock through subscribe, add, renew, close, reopen, change plan, lapse and
+  resubscribe, inside and after the offer. The first four invoices for one store must be $1, $0, $0 and the
+  plan price. **How Stripe prorates while a coupon is active is unproven** and decides what the confirmation
+  may promise.
 - **Reuse:** another merchant's store id is refused by the route, and by the trigger (`db:verify`).
 
 ---
 
-## 10. Decisions for the owner
+## 10. Decisions
 
-| # | Question | Recommendation |
+Settled on 2026-12-24: the prices in §4, and that usage means stores.
+
+| # | Still open | Recommendation, used above unless changed |
 |---|---|---|
-| 1 | Is "usage" the number of stores? | **Yes.** Metering orders breaks a published promise |
-| 2 | What do Basic and Pro cost, per store? | **Basic $19.99**, as now. **Pro $29.99**, still under the $39 Shopify plan the site compares against |
-| 3 | When does a new store start costing money? | **When it is added.** One moment, stated before they agree. Billing from publishing is kinder but needs rules for unpublishing |
-| 4 | Does a free-year coupon cover every store? | **Yes, up to the cap.** You hand these codes out yourself |
-
-A merchant who never subscribes still gets one free live store, as today. This plan closes that for a second
-store and leaves the first alone.
+| 1 | May a merchant stay live without ever subscribing? Today they can, free, for good | **No.** Publishing should need the $1 plan. Stores already live get notice first |
+| 2 | When does an extra store start costing money? | **When it is added.** One moment, stated before they agree. Billing from publishing is kinder but needs rules for unpublishing |
+| 3 | Do signup coupons cover extra stores? | **No.** They cover the plan |
 
 ## 11. Not in this plan
 

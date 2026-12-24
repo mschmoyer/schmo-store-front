@@ -7,9 +7,14 @@
 Written, not built: `docs/plans/multi-store.md`. The MCP plan is amended to match, since both assumed one
 store per user and neither exists yet.
 
-- [ ] Owner: answer the four questions in §10 (what counts as usage, prices, when billing starts, coupons)
+**Prices, set by the owner:** $1 in total for three months, then Basic $9.99 or Pro $39.99. Each store after
+the first is $20.
+
+- [ ] **Live fault:** the pricing page and Terms say three months cost $1 in total. Stripe charges $1 a month,
+      $3 in all. See §4
+- [ ] Owner: answer the three questions left in §10
 - [ ] Phase 1, switching, before MCP phase 2
-- [ ] Phase 2, add, pay and close. Phase 3, reuse an integration. Phase 4, Basic and Pro
+- [ ] Phase 2, new prices. Phase 3, add, pay and close. Phase 4, reuse an integration
 
 ### ShipStation SKU warnings that were not true
 
