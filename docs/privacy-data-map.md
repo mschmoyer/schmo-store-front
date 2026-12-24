@@ -7,7 +7,7 @@ Owner decisions live in `src/components/marketing/data/legal.ts`.
 |---|---|
 | Account details, password hash | `api/onboarding/account`, `users` |
 | Google profile, no tokens kept; sign-in and security records | **PR 18 only**: `lib/auth/auth.ts`, `lib/auth/events.ts`, migration 044 |
-| ShipStation key; deleted on disconnect | `lib/shipstation/credentials.ts` (`deleteIntegration`) |
+| ShipStation key or sign-in tokens; deleted on disconnect. No password reaches us | `lib/shipstation/credentials.ts` (`deleteIntegration`) |
 | Shopper details saved before payment | `api/checkout/session` → `checkout_sessions` |
 | Full card number never reaches us | Stripe-hosted Checkout, `api/checkout/session`, `api/billing/checkout` |
 | Stripe's payment records are kept whole | `lib/billing/webhook-events.ts` (`webhook_events.payload`) |

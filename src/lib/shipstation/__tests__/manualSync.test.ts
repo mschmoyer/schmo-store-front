@@ -65,7 +65,7 @@ beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation(() => {});
   jest.spyOn(console, 'log').mockImplementation(() => {});
 
-  mockGetIntegration.mockResolvedValue({ apiKey: 'key' } as Awaited<ReturnType<typeof getIntegration>>);
+  mockGetIntegration.mockResolvedValue({ credential: 'key' } as Awaited<ReturnType<typeof getIntegration>>);
   mockRecordSyncStatus.mockResolvedValue(undefined);
   mockWriteSyncLog.mockResolvedValue(undefined);
   mockRunSyncPage.mockResolvedValue(page());

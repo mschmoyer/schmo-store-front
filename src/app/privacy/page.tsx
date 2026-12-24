@@ -59,8 +59,9 @@ export default function PrivacyPage() {
             authenticator app or backup codes, we store what we need to check them.
           </li>
           <li>
-            <strong>ShipStation data.</strong> Your API key, and the products, stock levels,
-            warehouse details and shipment updates we read with it.
+            <strong>ShipStation data.</strong> Your API key or, if you sign in to ShipStation instead,
+            the access it gives us. Also the products, stock levels, warehouse details and shipment
+            updates we read with it. We never see your ShipStation password.
           </li>
           <li>
             <strong>Store content.</strong> What you add to your store, including pages, posts,
@@ -188,8 +189,8 @@ export default function PrivacyPage() {
             <strong>Sign-in and security records:</strong> <Decision name="securityRetention" />
           </li>
           <li>
-            <strong>ShipStation API key:</strong> deleted from our live database when the merchant
-            disconnects ShipStation.
+            <strong>ShipStation API key or sign-in:</strong> deleted from our live database when the
+            merchant disconnects ShipStation.
           </li>
         </ul>
       </LegalSection>

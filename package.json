@@ -1,6 +1,6 @@
 {
   "name": "rebel-shops",
-  "version": "3.23.0",
+  "version": "3.24.0",
   "private": true,
   "scripts": {
     "build": "next build",
@@ -41,6 +41,7 @@
     "@mantine/form": "^8.1.2",
     "@mantine/hooks": "^8.1.2",
     "@mantine/notifications": "^8.1.2",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@neondatabase/serverless": "^1.1.0",
     "@react-pdf/renderer": "^4.3.0",
     "@simplewebauthn/browser": "^14.2.0",

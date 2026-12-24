@@ -1,4 +1,8 @@
 /**
+ * @jest-environment node
+ */
+
+/**
  * Tests for the catalog import's slicing, resume and failure classification.
  *
  * The database write is injected (`writeProduct`), so the slicing, cursor,
@@ -291,7 +295,7 @@ describe('runImportSlice', () => {
     const { fetchImpl, pagesServed } = catalogOf(12);
     const result = await runImportSlice({
       storeId: 'store-1',
-      apiKey: 'key',
+      credential: 'key',
       progress: startedProgress(),
       writeProduct: recordingWriter().writeProduct,
       fetchImpl,
@@ -307,7 +311,7 @@ describe('runImportSlice', () => {
     const { fetchImpl, pagesServed } = catalogOf(PAGE_SIZE * (MAX_PAGES_PER_SLICE + 2));
     const result = await runImportSlice({
       storeId: 'store-1',
-      apiKey: 'key',
+      credential: 'key',
       progress: startedProgress(),
       writeProduct: recordingWriter().writeProduct,
       fetchImpl,
@@ -327,7 +331,7 @@ describe('runImportSlice', () => {
     while (progress.hasMore && slices < 10) {
       progress = await runImportSlice({
         storeId: 'store-1',
-        apiKey: 'key',
+        credential: 'key',
         progress,
         writeProduct: recordingWriter().writeProduct,
         fetchImpl,
@@ -346,7 +350,7 @@ describe('runImportSlice', () => {
     let clock = 0;
     const result = await runImportSlice({
       storeId: 'store-1',
-      apiKey: 'key',
+      credential: 'key',
       progress: startedProgress(),
       writeProduct: recordingWriter().writeProduct,
       fetchImpl,
@@ -368,7 +372,7 @@ describe('runImportSlice', () => {
     };
     const result = await runImportSlice({
       storeId: 'store-1',
-      apiKey: 'key',
+      credential: 'key',
       progress: startedProgress(),
       writeProduct: recordingWriter().writeProduct,
       fetchImpl,
@@ -383,7 +387,7 @@ describe('runImportSlice', () => {
     };
     const result = await runImportSlice({
       storeId: 'store-1',
-      apiKey: 'key',
+      credential: 'key',
       progress: startedProgress(),
       writeProduct: recordingWriter().writeProduct,
       fetchImpl,
@@ -403,7 +407,7 @@ describe('runImportSlice', () => {
     };
     const result = await runImportSlice({
       storeId: 'store-1',
-      apiKey: 'key',
+      credential: 'key',
       progress: startedProgress(),
       writeProduct: recordingWriter().writeProduct,
       fetchImpl,
@@ -416,7 +420,7 @@ describe('runImportSlice', () => {
     const shipstation = shipStationOf({ products: 250 });
     const result = await runImportSlice({
       storeId: 'store-1',
-      apiKey: 'key',
+      credential: 'key',
       progress: startedProgress(),
       writeProduct: recordingWriter().writeProduct,
       fetchImpl: shipstation.fetchImpl,
@@ -437,7 +441,7 @@ describe('runImportSlice', () => {
     };
     const result = await runImportSlice({
       storeId: 'store-1',
-      apiKey: 'key',
+      credential: 'key',
       progress: startedProgress(),
       writeProduct: recordingWriter().writeProduct,
       fetchImpl,
@@ -520,7 +524,7 @@ describe('rate limits during an import', () => {
     const waits: number[] = [];
     const result = await runImportSlice({
       storeId: 'store-1',
-      apiKey: 'key',
+      credential: 'key',
       progress: startedProgress(),
       writeProduct: recordingWriter().writeProduct,
       fetchImpl: shipstation.fetchImpl,
@@ -541,7 +545,7 @@ describe('rate limits during an import', () => {
     });
     const result = await runImportSlice({
       storeId: 'store-1',
-      apiKey: 'key',
+      credential: 'key',
       progress: startedProgress(),
       writeProduct: recordingWriter().writeProduct,
       fetchImpl: shipstation.fetchImpl,
@@ -604,7 +608,7 @@ describe('a five-thousand SKU catalog', () => {
     while (progress.hasMore && slices < 500) {
       progress = await runImportSlice({
         storeId: 'store-1',
-        apiKey: 'key',
+        credential: 'key',
         progress,
         writeProduct,
         fetchImpl,
@@ -650,7 +654,7 @@ describe('a five-thousand SKU catalog', () => {
     while (progress.hasMore) {
       progress = await runImportSlice({
         storeId: 'store-1',
-        apiKey: 'key',
+        credential: 'key',
         progress,
         writeProduct: writer.writeProduct,
         fetchImpl: shipstation.fetchImpl,
@@ -676,7 +680,7 @@ describe('a five-thousand SKU catalog', () => {
     const shipstation = shipStationOf({ products: 250, withoutTotals: true });
     const result = await runImportSlice({
       storeId: 'store-1',
-      apiKey: 'key',
+      credential: 'key',
       progress: startedProgress(),
       writeProduct: recordingWriter().writeProduct,
       fetchImpl: shipstation.fetchImpl,

@@ -764,7 +764,7 @@ exclamation mark.
 |---|---|---|---|
 | 1 | Create your account | Email and a password. Two minutes, and nothing syncs yet. | `Continue` |
 | 2 | Name your store | Your store name and address. Both can change later. | `Continue` |
-| 3 | Connect ShipStation | Paste your API key and secret. We test the connection before saving anything. | `Test connection` |
+| 3 | Connect ShipStation | We test the connection before saving anything. | `Connect with ShipStation` |
 | 4 | Pull in your catalog | We'll read your products, SKUs, prices, images and stock levels. A few hundred SKUs takes a few minutes — you can close this tab. | `Start sync` |
 | 5 | Style it and publish | Pick a theme and write your hero copy. Publish when it looks right. | `Publish my store` |
 

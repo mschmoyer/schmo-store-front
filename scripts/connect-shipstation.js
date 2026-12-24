@@ -242,6 +242,12 @@ async function main() {
       await client.query(
         `UPDATE store_integrations
             SET api_key_encrypted = $1,
+                oauth_access_token_encrypted = NULL,
+                oauth_refresh_token_encrypted = NULL,
+                oauth_expires_at = NULL,
+                oauth_client_id = NULL,
+                oauth_connected_at = NULL,
+                oauth_rejected_at = NULL,
                 configuration = COALESCE(configuration, '{}'::jsonb) || $2::jsonb,
                 is_active = $3,
                 credentials_encryption_version = 1,
