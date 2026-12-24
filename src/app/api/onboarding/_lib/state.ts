@@ -7,6 +7,8 @@
  * machine has exactly one implementation.
  */
 
+import type { NextResponse } from 'next/server';
+import { requireStepUp } from '@/lib/auth/mfa/policy';
 import { db } from '@/lib/database/connection';
 import { getSessionFromRequest, type UserSession } from '@/lib/auth/session';
 import {
@@ -309,6 +311,32 @@ export async function requireOnboarding(request: Request): Promise<OnboardingCon
 }
 
 /**
+ * Guard connecting ShipStation from the wizard.
+ *
+ * The first connection, during signup, needs no second step. Anything later is the same act as doing it
+ * from the admin, and must not be a way around the check there: orders go to whoever's account this is.
+ *
+ * @param context - Resolved onboarding context
+ * @returns A response to return immediately, or null to proceed
+ */
+export async function requireStepUpToConnect(context: OnboardingContext): Promise<NextResponse | null> {
+  const { session, row } = context;
+  if (row.status !== 'completed') {
+    const result = await db.query<{ established: boolean }>(
+      `SELECT is_public
+              OR EXISTS (SELECT 1 FROM orders WHERE store_id = stores.id)
+              OR EXISTS (SELECT 1 FROM store_integrations i
+                          WHERE i.store_id = stores.id AND i.integration_type = 'shipstation'
+                            AND i.has_credentials) AS established
+         FROM stores WHERE id = $1`,
+      [row.store_id]
+    );
+    if (result.rows[0]?.established === false) return null;
+  }
+  return requireStepUp(session);
+}
+
+/**
  * Turn a row into the progress triple the state machine operates on.
  *
  * @param row - Onboarding row
@@ -391,7 +419,7 @@ interface StoreRow extends Record<string, unknown> {
 interface IntegrationRow extends Record<string, unknown> {
   configuration: Record<string, unknown> | null;
   is_active: boolean;
-  api_key_encrypted: string | null;
+  has_credentials: boolean;
 }
 
 /**
@@ -456,13 +484,13 @@ export async function buildState(
 
   if (row.store_id) {
     const integration = await db.query<IntegrationRow>(
-      `SELECT configuration, is_active, api_key_encrypted
+      `SELECT configuration, is_active, has_credentials
          FROM store_integrations
         WHERE store_id = $1 AND integration_type = 'shipstation'`,
       [row.store_id]
     );
     const found = integration.rows[0];
-    if (found?.is_active && found.api_key_encrypted) {
+    if (found?.is_active && found.has_credentials) {
       shipstation = { ...shipstation, connected: true, skipped: false };
     }
   }

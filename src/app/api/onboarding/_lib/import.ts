@@ -19,6 +19,8 @@
  */
 
 import { shipStationBaseUrl } from '@/lib/shipstation/baseUrl';
+import { transportFor } from '@/lib/shipstation/client';
+import type { ShipStationCredential } from '@/lib/shipstation/credential';
 import type { ImportProgress } from '@/components/onboarding/lib/types';
 import type { FetchLike } from './shipstation';
 
@@ -84,7 +86,7 @@ export type ProductWriter = (
 
 export interface ImportSliceOptions {
   storeId: string;
-  apiKey: string;
+  credential: ShipStationCredential;
   /** Progress carried over from the previous slice. */
   progress: ImportProgress;
   fetchImpl?: FetchLike;
@@ -207,7 +209,7 @@ export function retryAfterMs(response: Pick<Response, 'headers'>, attempt: numbe
  * {@link describeImportError}.
  *
  * @param url - Endpoint
- * @param apiKey - Merchant's key
+ * @param credential - The store's ShipStation credential
  * @param fetchImpl - Injected fetch
  * @param query - Query parameters, appended verbatim
  * @param sleep - Injected wait
@@ -216,7 +218,7 @@ export function retryAfterMs(response: Pick<Response, 'headers'>, attempt: numbe
  */
 async function getPage(
   url: string,
-  apiKey: string,
+  credential: ShipStationCredential,
   fetchImpl: FetchLike,
   query: Record<string, string | number | string[]>,
   sleep: (ms: number) => Promise<void> = realSleep
@@ -226,10 +228,11 @@ async function getPage(
     for (const item of Array.isArray(value) ? value : [value]) search.append(key, String(item));
   }
 
+  const transport = transportFor(credential, fetchImpl as typeof fetch);
   for (let attempt = 1; ; attempt += 1) {
-    const response = await fetchImpl(`${url}?${search.toString()}`, {
+    const response = await transport.fetchImpl(`${url}?${search.toString()}`, {
       method: 'GET',
-      headers: { 'api-key': apiKey, 'Content-Type': 'application/json' },
+      headers: { ...transport.headers, 'Content-Type': 'application/json' },
     });
 
     if (response.ok) return (await response.json()) as Record<string, unknown>;
@@ -316,14 +319,14 @@ export function hasNextPage(
  * in `wanted` and are dropped.
  *
  * @param skus - SKUs on the products page about to be written
- * @param apiKey - Merchant's key
+ * @param credential - The store's ShipStation credential
  * @param fetchImpl - Injected fetch
  * @param sleep - Injected wait
  * @returns SKU → available quantity
  */
 export async function fetchStockForSkus(
   skus: string[],
-  apiKey: string,
+  credential: ShipStationCredential,
   fetchImpl: FetchLike,
   sleep: (ms: number) => Promise<void> = realSleep
 ): Promise<Map<string, number>> {
@@ -340,7 +343,7 @@ export async function fetchStockForSkus(
     };
 
     for (let page = 1; page <= MAX_INVENTORY_PAGES; page += 1) {
-      const body = await getPage(INVENTORY_URL, apiKey, fetchImpl, query, sleep);
+      const body = await getPage(INVENTORY_URL, credential, fetchImpl, query, sleep);
       const rows = Array.isArray(body.inventory) ? body.inventory : [];
 
       for (const raw of rows) {
@@ -411,7 +414,7 @@ export function describeImportError(error: unknown): { message: string; action: 
 export async function runImportSlice(options: ImportSliceOptions): Promise<ImportProgress> {
   const {
     storeId,
-    apiKey,
+    credential,
     fetchImpl = globalThis.fetch as unknown as FetchLike,
     writeProduct,
     maxPages = MAX_PAGES_PER_SLICE,
@@ -428,7 +431,7 @@ export async function runImportSlice(options: ImportSliceOptions): Promise<Impor
     if (progress.page === 1 && progress.warehouses === 0) {
       const warehouses = await getPage(
         WAREHOUSES_URL,
-        apiKey,
+        credential,
         fetchImpl,
         { page: 1, page_size: PAGE_SIZE },
         sleep
@@ -441,7 +444,7 @@ export async function runImportSlice(options: ImportSliceOptions): Promise<Impor
     while (progress.hasMore && pagesThisSlice < maxPages && now() < deadline) {
       const body = await getPage(
         PRODUCTS_URL,
-        apiKey,
+        credential,
         fetchImpl,
         { page: progress.page, page_size: PAGE_SIZE },
         sleep
@@ -457,7 +460,7 @@ export async function runImportSlice(options: ImportSliceOptions): Promise<Impor
       try {
         stockBySku = await fetchStockForSkus(
           products.map((product) => product.sku).filter((sku): sku is string => Boolean(sku)),
-          apiKey,
+          credential,
           fetchImpl,
           sleep
         );

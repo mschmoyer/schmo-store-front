@@ -18,12 +18,9 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { requireStepUp } from '@/lib/auth/mfa/policy';
-import { db } from '@/lib/database/connection';
-import { getIntegration } from '@/lib/shipstation/credentials';
 import { ShipStationKeyError } from '@/lib/shipstation/crypto';
 import { saveConnection } from '@/lib/shipstation/saveConnection';
-import { buildState, originOf, persist, requireOnboarding } from '../_lib/state';
+import { buildState, originOf, persist, requireOnboarding, requireStepUpToConnect } from '../_lib/state';
 import { maskKey, validateShipStationKey, type FetchLike } from '../_lib/shipstation';
 
 interface ShipStationRequest {
@@ -37,22 +34,6 @@ interface ShipStationRequest {
  * hook exists for route-level integration tests.
  */
 export const __testHooks: { fetchImpl?: FetchLike } = {};
-
-/**
- * Whether a store is past signing up: it has a key, has gone live, or has taken an order.
- *
- * @param storeId - The caller's own store.
- * @returns True when connecting ShipStation should need a second step.
- */
-async function isEstablished(storeId: string): Promise<boolean> {
-  if ((await getIntegration(storeId))?.apiKey) return true;
-  const result = await db.query<{ live: boolean }>(
-    `SELECT is_public OR EXISTS (SELECT 1 FROM orders WHERE store_id = stores.id) AS live
-       FROM stores WHERE id = $1`,
-    [storeId]
-  );
-  return result.rows[0]?.live !== false;
-}
 
 /**
  * Validate and store the merchant's ShipStation key, or record a deliberate skip.
@@ -107,12 +88,8 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // The first key, during signup, needs no second step. Anything later is the same act as doing it
-    // from the admin, and must not be a way around the check there: orders go to whoever's key this is.
-    if (context.row.status === 'completed' || (await isEstablished(context.row.store_id))) {
-      const denied = await requireStepUp(context.session);
-      if (denied) return denied;
-    }
+    const denied = await requireStepUpToConnect(context);
+    if (denied) return denied;
 
     const apiKey = (body.apiKey ?? '').trim();
     const result = await validateShipStationKey(apiKey, { fetchImpl: __testHooks.fetchImpl });

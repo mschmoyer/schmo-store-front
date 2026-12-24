@@ -17,7 +17,7 @@ Read from the code, and tried in a browser where marked †.
 
 | Goal | Works today | Gap |
 |---|---|---|
-| **Page atmosphere** | Page colour. Since 3.24.0, an image behind every page: fill, top or repeat, with a contrast guarantee † | One image for the whole shop. No per-page image, gradient or built-in texture |
+| **Page atmosphere** | Page colour. Since 3.26.0, an image behind every page: fill, top or repeat, with a contrast guarantee † | One image for the whole shop. No per-page image, gradient or built-in texture |
 | **Hierarchy** | Hero headline up to Display size, 13 fonts, heading weight, case and tracking, 3 type scales | Every other section heading is one size. No eyebrow or intro outside the hero. No third font for accents |
 | **Sections** | 12 types, up to 40 a page: add, reorder, duplicate, hide, undo. Lists have an item editor | **Custom pages cannot be edited after they are created**: `PUT /api/admin/pages/[slug]` exists, no screen calls it. No video, gallery, comparison, map or free columns |
 | **Section colour** | Newsletter and countdown offer a background | The other ten are fixed: testimonials sunken, the rest page colour |

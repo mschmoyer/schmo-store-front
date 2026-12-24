@@ -22,6 +22,7 @@ import { sameSku } from '@/lib/catalog/variants';
 import { enqueueOrderEmail } from '@/lib/email/order-emails';
 import { isDeadImage } from '@/lib/media/references';
 import { shipStationFetch, type ShipStationFetchOptions } from './client';
+import type { ShipStationCredential } from './credential';
 import { describeConflicts, type CatalogueRecord, type SkuConflict } from './skuConflicts';
 import { toStoredWeight, type ShipStationWeight } from './weight';
 
@@ -179,20 +180,20 @@ interface ShipStationInventoryLocation {
  * `GET /v2/warehouses` is not paginated in the contract, so this is a single call and always
  * reports `hasMore: false`.
  *
- * @param apiKey - Decrypted ShipStation API key.
+ * @param credential - The store's ShipStation credential.
  * @param storeId - Store UUID that owns the rows.
  * @param network - Injected network primitives, for tests.
  * @returns Counts for this page.
  * @throws {Error} When ShipStation refuses the call after retries.
  */
 export async function syncWarehousesPage(
-  apiKey: string,
+  credential: ShipStationCredential,
   storeId: string,
   network: SyncNetworkOptions = {}
 ): Promise<PageSyncResult> {
   const response = await shipStationFetch<{ warehouses?: ShipStationWarehouse[] }>(
     '/v2/warehouses',
-    { apiKey, operation: 'list warehouses', ...network }
+    { credential, operation: 'list warehouses', ...network }
   );
 
   if (!response.ok) {
@@ -314,7 +315,7 @@ async function upsertWarehouse(
 /**
  * Sync one page of `GET /v2/inventory` into `inventory` and `products.stock_quantity`.
  *
- * @param apiKey - Decrypted ShipStation API key.
+ * @param credential - The store's ShipStation credential.
  * @param storeId - Store UUID.
  * @param page - 1-based page number.
  * @param network - Injected network primitives, for tests.
@@ -323,7 +324,7 @@ async function upsertWarehouse(
  * @throws {Error} When ShipStation refuses the call after retries.
  */
 export async function syncInventoryPage(
-  apiKey: string,
+  credential: ShipStationCredential,
   storeId: string,
   page: number,
   network: SyncNetworkOptions = {},
@@ -331,7 +332,7 @@ export async function syncInventoryPage(
 ): Promise<PageSyncResult> {
   const response = await shipStationFetch<ListLinks & { inventory?: ShipStationInventoryLevel[] }>(
     `/v2/inventory?${cursorQuery(cursor)}`,
-    { apiKey, operation: `list inventory page ${page}`, ...network }
+    { credential, operation: `list inventory page ${page}`, ...network }
   );
 
   if (!response.ok) {
@@ -500,7 +501,7 @@ export async function syncInventoryPage(
 /**
  * Sync one page of `GET /v2/inventory_warehouses`.
  *
- * @param apiKey - Decrypted ShipStation API key.
+ * @param credential - The store's ShipStation credential.
  * @param storeId - Store UUID.
  * @param page - 1-based page number.
  * @param network - Injected network primitives, for tests.
@@ -509,7 +510,7 @@ export async function syncInventoryPage(
  * @throws {Error} When ShipStation refuses the call after retries.
  */
 export async function syncInventoryWarehousesPage(
-  apiKey: string,
+  credential: ShipStationCredential,
   storeId: string,
   page: number,
   network: SyncNetworkOptions = {},
@@ -518,7 +519,7 @@ export async function syncInventoryWarehousesPage(
   const response = await shipStationFetch<ListLinks & {
     inventory_warehouses?: ShipStationInventoryWarehouse[];
   }>(`/v2/inventory_warehouses?${cursorQuery(cursor)}`, {
-    apiKey,
+    credential,
     operation: `list inventory warehouses page ${page}`,
     ...network
   });
@@ -566,7 +567,7 @@ export async function syncInventoryWarehousesPage(
 /**
  * Sync one page of `GET /v2/inventory_locations`.
  *
- * @param apiKey - Decrypted ShipStation API key.
+ * @param credential - The store's ShipStation credential.
  * @param storeId - Store UUID.
  * @param page - 1-based page number.
  * @param network - Injected network primitives, for tests.
@@ -575,7 +576,7 @@ export async function syncInventoryWarehousesPage(
  * @throws {Error} When ShipStation refuses the call after retries.
  */
 export async function syncInventoryLocationsPage(
-  apiKey: string,
+  credential: ShipStationCredential,
   storeId: string,
   page: number,
   network: SyncNetworkOptions = {},
@@ -584,7 +585,7 @@ export async function syncInventoryLocationsPage(
   const response = await shipStationFetch<ListLinks & {
     inventory_locations?: ShipStationInventoryLocation[];
   }>(`/v2/inventory_locations?${cursorQuery(cursor)}`, {
-    apiKey,
+    credential,
     operation: `list inventory locations page ${page}`,
     ...network
   });
@@ -808,7 +809,7 @@ export async function linkVariant(
 /**
  * Sync one page of the ShipStation product catalogue.
  *
- * @param apiKey - Decrypted ShipStation API key.
+ * @param credential - The store's ShipStation credential.
  * @param storeId - Store UUID.
  * @param page - 1-based page number.
  * @param network - Injected network primitives, for tests.
@@ -817,14 +818,14 @@ export async function linkVariant(
  *   {@link PRODUCTS_ENDPOINT_UNAVAILABLE} so the merchant sees an explanation, not a status code.
  */
 export async function syncProductsPage(
-  apiKey: string,
+  credential: ShipStationCredential,
   storeId: string,
   page: number,
   network: SyncNetworkOptions = {}
 ): Promise<PageSyncResult> {
   const response = await shipStationFetch<{ products?: ShipStationProduct[] }>(
     `/v2/products?page=${page}&page_size=${PAGE_SIZE}`,
-    { apiKey, operation: `list products page ${page}`, ...network }
+    { credential, operation: `list products page ${page}`, ...network }
   );
 
   if (!response.ok) {
@@ -1076,14 +1077,14 @@ interface Dispatch {
  * Re-reading the window is safe: a parcel already recorded updates nothing, so the count returned is
  * orders that really changed.
  *
- * @param apiKey - Merchant's V2 API key
+ * @param credential - The store's ShipStation credential.
  * @param storeId - Store UUID; every write below is scoped to it
  * @param page - 1-based page number
  * @param network - Injectable network seam for tests
  * @returns Page result for the orchestrator
  */
 export async function syncShipmentsPage(
-  apiKey: string,
+  credential: ShipStationCredential,
   storeId: string,
   page: number,
   network: SyncNetworkOptions = {}
@@ -1095,7 +1096,7 @@ export async function syncShipmentsPage(
 
   const labelPage = await shipStationFetch<{ labels?: ShipStationLabel[] }>(
     `/v2/labels?${paging}&created_at_start=${since}`,
-    { apiKey, operation: `list labels page ${page}`, ...network }
+    { credential, operation: `list labels page ${page}`, ...network }
   );
   if (!labelPage.ok) throw new Error(labelPage.error);
 
@@ -1121,7 +1122,7 @@ export async function syncShipmentsPage(
   // This collection spells its date filter differently, and silently ignores the other spelling.
   const fulfillmentPage = await shipStationFetch<{ fulfillments?: ShipStationFulfillment[] }>(
     `/v2/fulfillments?${paging}&create_date_start=${since}`,
-    { apiKey, operation: `list fulfillments page ${page}`, ...network }
+    { credential, operation: `list fulfillments page ${page}`, ...network }
   );
   if (!fulfillmentPage.ok) throw new Error(fulfillmentPage.error);
 
@@ -1247,7 +1248,7 @@ async function recordDispatches(storeId: string, dispatches: readonly Dispatch[]
  * Run one page of whichever operation was requested.
  *
  * @param operation - Sync operation.
- * @param apiKey - Decrypted ShipStation API key.
+ * @param credential - The store's ShipStation credential.
  * @param storeId - Store UUID.
  * @param page - 1-based page number.
  * @param network - Injected network primitives, for tests.
@@ -1257,7 +1258,7 @@ async function recordDispatches(storeId: string, dispatches: readonly Dispatch[]
  */
 export async function runSyncPage(
   operation: SyncOperation,
-  apiKey: string,
+  credential: ShipStationCredential,
   storeId: string,
   page: number,
   network: SyncNetworkOptions = {},
@@ -1265,17 +1266,17 @@ export async function runSyncPage(
 ): Promise<PageSyncResult> {
   switch (operation) {
     case 'warehouses':
-      return syncWarehousesPage(apiKey, storeId, network);
+      return syncWarehousesPage(credential, storeId, network);
     case 'products':
-      return syncProductsPage(apiKey, storeId, page, network);
+      return syncProductsPage(credential, storeId, page, network);
     case 'inventory':
-      return syncInventoryPage(apiKey, storeId, page, network, cursor);
+      return syncInventoryPage(credential, storeId, page, network, cursor);
     case 'inventory-warehouses':
-      return syncInventoryWarehousesPage(apiKey, storeId, page, network, cursor);
+      return syncInventoryWarehousesPage(credential, storeId, page, network, cursor);
     case 'inventory-locations':
-      return syncInventoryLocationsPage(apiKey, storeId, page, network, cursor);
+      return syncInventoryLocationsPage(credential, storeId, page, network, cursor);
     case 'shipments':
-      return syncShipmentsPage(apiKey, storeId, page, network);
+      return syncShipmentsPage(credential, storeId, page, network);
     default: {
       const exhaustive: never = operation;
       throw new Error(`Unknown sync operation: ${String(exhaustive)}`);

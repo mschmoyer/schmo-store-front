@@ -5,12 +5,15 @@
  * accepted, a missing weight becomes zero, tracking is never on the shipment, and the inventory
  * collections page by cursor. Product ids are integers, as ShipStation's reference has them.
  *
+ * Signing in and the MCP server are in `mock-shipstation-mcp.mjs`, and work on the same account.
+ *
  * Started by `npm run dev:mock`. Holds everything in memory and writes nothing. Reached only when
  * `SHIPSTATION_MOCK_URL` is set under `next dev` (`src/lib/shipstation/baseUrl.ts`).
  */
 
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
+import { mockShipStationMcp } from './mock-shipstation-mcp.mjs';
 
 /** The only key it accepts, so the rejected-key path can be exercised too. Not a credential. */
 export const MOCK_API_KEY = 'mock-shipstation-key-for-local-use';
@@ -80,6 +83,11 @@ export function startMockShipStation(port) {
   const labels = [];
   const fulfillments = [];
   let nextId = 1;
+  const origin = `http://127.0.0.1:${port}`;
+  const mcp = mockShipStationMcp({
+    origin,
+    api: (path, init) => fetch(`${origin}${path}`, { ...init, headers: { 'api-key': MOCK_API_KEY } }),
+  });
 
   const server = createServer(async (request, response) => {
     const send = (status, body) => {
@@ -87,6 +95,20 @@ export function startMockShipStation(port) {
       response.end(body === undefined ? '' : JSON.stringify(body));
     };
     const url = new URL(request.url, 'http://mock');
+
+    if (!url.pathname.startsWith('/v2/')) {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const answer = await mcp.handle(
+        new Request(new URL(request.url, origin), {
+          method: request.method,
+          headers: request.headers,
+          body: chunks.length ? Buffer.concat(chunks) : undefined,
+        })
+      ).catch((error) => new Response(error.message, { status: 400 }));
+      response.writeHead(answer.status, Object.fromEntries(answer.headers));
+      return response.end(Buffer.from(await answer.arrayBuffer()));
+    }
 
     if (request.headers['api-key'] !== MOCK_API_KEY) {
       return send(401, { errors: [{ error_code: 'unauthorized', message: 'The API key is invalid.' }] });

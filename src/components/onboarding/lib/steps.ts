@@ -61,7 +61,7 @@ export const STEPS: Record<StepId, StepDefinition> = {
     id: 'shipstation',
     number: 3,
     title: 'Connect ShipStation',
-    helper: 'Paste your API key. We test the connection before saving anything.',
+    helper: 'We test the connection before saving anything.',
     primaryLabel: 'Test connection',
     shortLabel: 'ShipStation',
     skippable: true,

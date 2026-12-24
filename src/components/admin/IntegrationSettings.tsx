@@ -25,6 +25,8 @@ import {
 import { useForm } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
 import { showSyncWarnings } from '@/components/admin/sync-warnings';
+import { ShipStationSignInPanel } from '@/components/shipstation/ShipStationSignInPanel';
+import type { SignInResult } from '@/components/shipstation/outcomes';
 import { 
   IconPlug, 
   IconCheck, 
@@ -42,6 +44,10 @@ export interface Integration {
   integrationType: 'shipstation' | 'stripe' | 'square' | 'paypal';
   isActive: boolean;
   hasApiKey: boolean;
+  /** Connected by signing in, so there is no key. ShipStation only. */
+  signedIn?: boolean;
+  /** Signed in once, but the provider has since ended it. */
+  needsReconnect?: boolean;
   hasApiSecret?: boolean;
   configuration: IntegrationConfiguration;
   autoSyncEnabled?: boolean;
@@ -70,9 +76,21 @@ interface IntegrationSettingsProps {
   /** Called after a successful disconnect so the page can refetch its list. */
   onDisconnected?: () => void;
   loading?: boolean;
+  /** How a sign-in the merchant has just come back from went. */
+  signInResult?: SignInResult | null;
 }
 
-export function IntegrationSettings({ integration, onUpdate, onDisconnected, loading = false }: IntegrationSettingsProps) {
+export function IntegrationSettings({
+  integration,
+  onUpdate,
+  onDisconnected,
+  loading = false,
+  signInResult = null,
+}: IntegrationSettingsProps) {
+  const signedIn = integration.signedIn === true;
+  const hasCredential = integration.hasApiKey || signedIn;
+  /** ShipStation is connected by signing in. Its key field is a fallback, shown to whoever uses one or asks. */
+  const [showKey, setShowKey] = useState(integration.integrationType !== 'shipstation' || integration.hasApiKey);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
   /** How the last save ended. Cleared by the next edit, so it never describes what is on screen now. */
@@ -80,10 +98,10 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
     { saved: true; trackingUnconfirmed: boolean } | { saved: false; title: string; text: string } | null
   >(null);
   const [syncing, setSyncing] = useState({ products: false, inventory: false });
-  const [showSyncModal, setShowSyncModal] = useState(false);
+  const [showSyncModal, setShowSyncModal] = useState(signInResult?.outcome === 'connected');
   const [testingStored, setTestingStored] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(integration.isActive); // Start expanded if active, collapsed if inactive
+  const [isExpanded, setIsExpanded] = useState(integration.isActive || signInResult !== null); // Start expanded if active, collapsed if inactive
   
   const form = useForm({
     initialValues: {
@@ -98,7 +116,7 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
       autoSyncInterval: integration.autoSyncInterval || '1hour',
     },
     validate: {
-      apiKey: (value) => (!value.trim() && !integration.hasApiKey ? 'API key is required' : null),
+      apiKey: (value) => (!value.trim() && !hasCredential ? 'API key is required' : null),
       apiSecret: () => {
         return null;
       },
@@ -245,7 +263,11 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
         setTestResult({
           success: true,
           message: `This key works, but it isn’t saved yet. Choose Save Integration to start using it.${
-            integration.hasApiKey ? ' Until then your store keeps using the key you saved before.' : ''
+            integration.hasApiKey
+              ? ' Until then your store keeps using the key you saved before.'
+              : signedIn
+                ? ' Until then your store stays connected by your ShipStation sign-in.'
+                : ''
           }`
         });
         announce({
@@ -289,7 +311,7 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
    * test would report a failure the merchant cannot act on.
    */
   const endpoints = config as { connectedTest?: string; disconnect?: string };
-  const isConnected = integration.isActive && integration.hasApiKey;
+  const isConnected = integration.isActive && hasCredential;
 
   /**
    * Verify the credential that is actually stored.
@@ -376,7 +398,7 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
   };
 
   const handleSync = async (type: 'products' | 'inventory' | 'all') => {
-    if (!integration.isActive || !integration.hasApiKey) {
+    if (!isConnected) {
       notifications.show({
         title: 'Error',
         message: 'Integration must be active and configured before syncing',
@@ -486,7 +508,7 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
       // Check if integration is being enabled for the first time
       const wasInactive = !integration.isActive;
       const willBeActive = values.isActive;
-      const hasApiKey = apiKey || integration.hasApiKey;
+      const willHaveCredential = apiKey || hasCredential;
       const supportsSync = config.supportsSyncing;
       
       const { trackingUnconfirmed } = await onUpdate(integration.integrationType, {
@@ -517,7 +539,7 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
       });
       
       // If integration was just enabled and supports syncing, ask about initial sync
-      if (wasInactive && willBeActive && hasApiKey && supportsSync) {
+      if (wasInactive && willBeActive && willHaveCredential && supportsSync) {
         setShowSyncModal(true);
       }
     } catch (error) {
@@ -529,6 +551,7 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
             error.message,
             apiKey ? 'Your new key is still in the box above, but we have not stored it.' : 'Nothing was changed.',
             apiKey && integration.hasApiKey ? 'Your store is still using the key you saved before.' : '',
+            apiKey && signedIn ? 'Your store is still connected by your ShipStation sign-in.' : '',
           ].join(' ').trim();
       setOutcome({ saved: false, title, text });
       announce({
@@ -553,15 +576,15 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
                   {config.name}
                 </Text>
                 <Badge 
-                  color={integration.isActive ? 'green' : 'gray'} 
+                  color={integration.needsReconnect ? 'red' : integration.isActive ? 'green' : 'gray'} 
                   variant="light"
                   leftSection={
-                    integration.isActive 
+                    integration.isActive && !integration.needsReconnect
                       ? <IconCheck style={{ width: rem(12), height: rem(12) }} />
                       : <IconX style={{ width: rem(12), height: rem(12) }} />
                   }
                 >
-                  {integration.isActive ? 'Active' : 'Inactive'}
+                  {integration.needsReconnect ? 'Reconnect needed' : integration.isActive ? 'Active' : 'Inactive'}
                 </Badge>
                 {unsaved && (
                   <Badge color="yellow" variant="light">
@@ -644,8 +667,19 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
           <>
             {integration.integrationType === 'shipstation' && (
               <SecondStepNotice
-                before="save a ShipStation key"
-                reason="Your orders go to whichever account this key belongs to, so changing it needs a second step."
+                before={hasCredential ? 'change your ShipStation connection' : 'connect ShipStation'}
+                reason="Your orders go to whichever account you connect, so changing it needs a second step."
+              />
+            )}
+
+            {integration.integrationType === 'shipstation' && (
+              <ShipStationSignInPanel
+                hasApiKey={integration.hasApiKey}
+                signedIn={signedIn}
+                needsReconnect={integration.needsReconnect === true}
+                result={signInResult}
+                keyShown={showKey}
+                onShowKey={() => setShowKey(true)}
               />
             )}
 
@@ -663,14 +697,21 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
               </Alert>
             )}
             
+            {(showKey || hasCredential) && (
             <form onSubmit={form.onSubmit(handleSubmit)}>
               <Stack gap="md">
-                <Group grow align="flex-end">
+                {showKey && <Group grow align="flex-end">
                   <PasswordInput
                     label={config.apiKeyLabel}
                     placeholder={config.apiKeyPlaceholder}
-                    description={integration.hasApiKey ? 'Leave blank to keep the key you have saved.' : undefined}
-                    required={!integration.hasApiKey}
+                    description={
+                      integration.hasApiKey
+                        ? 'Leave blank to keep the key you have saved.'
+                        : signedIn
+                          ? 'Saving a key replaces your ShipStation sign-in.'
+                          : undefined
+                    }
+                    required={!hasCredential}
                     // A key typed over one being saved would be cleared with it.
                     readOnly={loading}
                     autoComplete="off"
@@ -688,7 +729,7 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
                       Test this key
                     </Button>
                   </Box>
-                </Group>
+                </Group>}
                 
                 <Switch
                   label={`Enable ${config.name} integration`}
@@ -714,7 +755,7 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
                 })}
                 
                 
-                {config.supportsSyncing && integration.isActive && integration.hasApiKey && (
+                {config.supportsSyncing && isConnected && (
                   <>
                     <Divider label="Data Synchronization" labelPosition="center" />
                     
@@ -774,21 +815,21 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
                     icon={<IconAlertCircle size="1rem" />}
                   >
                     We couldn’t confirm that {config.name} will tell us when orders ship, so tracking numbers may
-                    wait for a sync. Choose Save Integration to try again. You don’t need to enter your key.
+                    wait for a sync. Choose Save Integration to try again. You don’t need to connect again.
                   </Alert>
                 )}
 
                 <Group justify="space-between">
                   <Group gap="xs" role="status" aria-label={`${config.name} key`}>
                     <Text size="sm" c="dimmed">
-                      Saved key:
+                      {signedIn ? 'Connected by:' : 'Saved key:'}
                     </Text>
                     <Badge 
-                      color={integration.hasApiKey ? 'green' : 'gray'} 
+                      color={hasCredential ? 'green' : 'gray'} 
                       variant="light"
                       tt="none"
                     >
-                      {integration.hasApiKey ? (storedKey ?? 'Configured') : 'None'}
+                      {signedIn ? `${config.name} sign-in` : integration.hasApiKey ? (storedKey ?? 'Configured') : 'None'}
                     </Badge>
                     {unsaved ? (
                       <Badge color="yellow" variant="light">
@@ -809,6 +850,7 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
                 </Group>
               </Stack>
             </form>
+            )}
           </>
         )}
       </Stack>

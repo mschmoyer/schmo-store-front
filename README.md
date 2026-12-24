@@ -43,7 +43,7 @@ their own instruction files at [`src/lib/shipstation/CLAUDE.md`](src/lib/shipsta
 - **Accessibility**: ARIA labels and semantic HTML
 
 ### Integrations
-- **ShipStation**: Per-store V2 API key, catalogue and inventory sync, webhooks, order push —
+- **ShipStation**: Merchants sign in to ShipStation, or paste a V2 API key; catalogue and inventory sync, webhooks, order push —
   see [`src/lib/shipstation/CLAUDE.md`](src/lib/shipstation/CLAUDE.md)
 - **Stripe**: Platform subscription billing and storefront checkout via Connect —
   see [`src/lib/stripe/CLAUDE.md`](src/lib/stripe/CLAUDE.md) and [`docs/payments.md`](docs/payments.md)
@@ -425,6 +425,7 @@ Agent instructions live beside the code they govern: `CLAUDE.md` at the root,
   shipment status back, and is what the orders list's Refresh button posts.
 - `/api/admin/sync/status` - Sync history and aggregate statistics
 - `/api/admin/integrations/shipstation` - Save, test and disconnect a store's ShipStation key
+- `/api/shipstation/oauth/{start,callback}` - Connect a store by signing in to ShipStation
 - `/api/admin/ai/*` - AI content generation
 
 ### Public APIs
