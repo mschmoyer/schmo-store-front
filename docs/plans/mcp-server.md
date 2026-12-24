@@ -1,13 +1,14 @@
 # Plan: run your store from Claude or ChatGPT
 
-**Status:** proposed 2026-12-24. Nothing is built.
+**Status:** proposed 2026-12-24. Nothing is built. Phase 0 is half done: sign-in is proven locally with the
+real Claude Code and Codex, and still to be tried with hosted Claude and ChatGPT (§7).
 
 **Goal:** a merchant connects RebelShops to Claude or ChatGPT in about a minute, then asks for new
 orders, sales, a sync, a new product or a manual order. The connection uses real sign-in, shows the
 merchant what they are granting, and can be cut off instantly.
 
 External facts were read from the vendors' docs on 2026-12-24 and are linked in §12. Items marked
-**(spike)** are read from docs but unproven here; phase 0 exists to prove them.
+**(unproven)** come from docs alone.
 
 ---
 
@@ -46,8 +47,8 @@ without changing the URL.
 
 **Chosen: `@better-auth/mcp` with `@better-auth/cimd`**, on the existing Better Auth instance. It
 covers PKCE, audience-bound tokens, refresh rotation with replay detection, client metadata
-documents, `iss` in responses and the discovery documents. If the spike fails, the fallback is
-`oidc-provider`, not hand-written OAuth.
+documents, `iss` in responses and the discovery documents. The spike found no reason to use anything
+else; the fallback would be `oidc-provider`, not hand-written OAuth.
 
 ### How a connection happens
 
@@ -79,11 +80,13 @@ sequenceDiagram
 2. **Every call checks the database, not just the token.** Library access tokens are JWTs, which stay
    valid until they expire whatever we do. So each call also joins `mcp_connections` to `users` and
    `stores`: connection live, user active, user still owns that store. Disconnecting takes effect on
-   the next call.
+   the next call. Tokens issued before `connected_at` are refused too: a reconnect reuses the row, and
+   would otherwise revive a token from before the disconnect.
 3. **A connection is one user, one app, one store.** `store_id` comes from the connection row, never
    from a tool argument. Tools have no `store_id` parameter to get wrong.
 4. **Connections end after 90 days.** The library's refresh window slides forever, so we store our own
-   end date. The call that finds a connection expired deletes its refresh tokens and stored consent.
+   end date. The call that finds a connection expired deletes its refresh tokens and stored consent;
+   until then the library goes on issuing tokens that every call refuses.
 5. **Consent is always shown.** The library skips the page when a stored consent covers the request.
    For apps on a laptop, any local program can claim to be Claude Code, so we force the page.
 6. **MCP identity is its own type.** `McpPrincipal` lives in `src/lib/mcp/` and cannot be passed where
@@ -97,6 +100,8 @@ sequenceDiagram
 | Access token lasts 1 hour | Longer than needed | 10 minutes |
 | Deleting consent leaves tokens alive | "Disconnect" would not disconnect | One transaction: revoke connection, delete refresh tokens, delete consent |
 | JWT plugin offers session tokens signed with the same key | Could pass as an access token | Disable `/token` and the header; require `typ: at+jwt` and `azp` |
+| Sign-in errors go to `/api/auth/error` | A bare 404 here, and some refusals never leave the authorize address | `onAPIError.errorURL` pointing at a real page |
+| A reused code ends the refresh token only | The access token lasts out its 10 minutes | Accept: the code is useless without the PKCE verifier |
 | The library's router has over 20 public endpoints | Client and consent management we do not want exposed | Route only authorize, token, revoke, keys and metadata, each in its own file |
 
 Consent is posted to **our** route, which runs `requireStepUp` and then calls the library in-process.
@@ -132,12 +137,14 @@ Any website can publish such a document, so the consent page does the protecting
 | `orders:write` | Add orders | change |
 | `sync:run` | Start a ShipStation sync | change |
 
-The first challenge asks for the read scopes except `customers:read`. A client that asks for more
-still gets the change scopes and `customers:read` **switched off** on the consent page. When a tool
+The first challenge asks for the read scopes except `customers:read`. Claude Code asks for exactly those.
+**Codex asks for everything in our metadata**, so a client that asks for more gets the change scopes and `customers:read` **switched off** on the consent page. When a tool
 needs one, the merchant is asked for that permission by name.
 
 **That later prompt has to be sent two ways.** Claude follows the spec: HTTP 403 with
-`insufficient_scope`. ChatGPT reads `_meta["mcp/www_authenticate"]` on a tool error. **(spike)**
+`insufficient_scope`, naming the scopes already held as well as the new one. Claude Code then says which
+permission is missing, points to `/mcp`, and asks for it at the next sign-in. ChatGPT reads
+`_meta["mcp/www_authenticate"]` on a tool error **(unproven)**.
 
 ### What MCP can never do
 
@@ -241,8 +248,10 @@ We cannot fix the assistant, so we limit the damage:
   Check that Vercel's bot protection lets both vendors through.
 - `MCP_ENABLED` is off by default. Off means `/mcp` is a 404 and the docs say so. It is also the kill
   switch.
-- **zod:** the MCP library needs zod 4 and the app is on 3.25. Upgrade the app (12 files import it)
-  rather than run both. `openai` 5.8 must be checked against it. **(spike)**
+- **zod 4 is required**, and the install fails without it. Upgrading also needs `openai` 6 or later, since 5.x
+  only accepts zod 3. On zod 4 the typecheck reports ten errors in six files. Four are `error.errors`,
+  now `error.issues`, which matters at run time: those routes would lose their validation messages without
+  failing. This is its own pull request, before phase 2.
 
 ```
 src/lib/mcp/          principal, connection check, tool registry, one file per tool
@@ -334,18 +343,32 @@ Each phase ships on its own, behind `MCP_ENABLED` until phase 3.
 | 5 | **Plugin and skills** | Installs in Claude, Claude Code, ChatGPT and Codex |
 | 6 | **Directory listings** | Submitted to both. Blocked on §9 |
 
-**The spike must answer:**
+### Phase 0 so far (2026-12-24)
 
-- Do both vendors accept our metadata, with registration off and `iss` on?
-- Does Google sign-in return to the authorize request? Our sign-in uses its own route, not the
-  library's page flow, so the request has to survive as `next`.
-- Can consent be forced, and does the consent hook reach our connection row?
-- Does the permission prompt work in both? Does a disconnect recover cleanly?
-- Which ChatGPT plans allow custom servers with write tools? OpenAI's build docs do not say, and
-  third-party guides disagree. **Do not promise it to merchants until tested.**
+Run on localhost against a copy of the demo database, with a real browser for sign-in and consent.
+47 scripted checks pass, and the vendors' own command-line apps were driven through the same flow.
 
-**The spike needs somewhere to run.** Preview deployments are off because they would share the
-production database. Use a separate Vercel project with its own database, or a tunnel to a session.
+| Question | Answer |
+|---|---|
+| Is our metadata accepted, with registration off and `iss` on? | **Yes** by Claude Code 2.1.358 and Codex 0.180.0. ChatGPT's published document is accepted as far as the one-time code |
+| ChatGPT signs its token requests (`private_key_jwt`). Does the library cope? | **Yes** with a stand-in client that signs the same way, including refusing a reused signature |
+| Does the request survive sign-in as `next`? | **Yes** through our sign-in, and Google's saved state holds it unchanged. The trip through Google itself was not run. A brand-new account goes to onboarding instead and must connect again |
+| Can consent be forced, and does it reach our row? | **Yes**, from our own route, behind the second factor |
+| Does refresh work? | **Yes.** Claude Code refreshed expired tokens unprompted, with strict replay handling on |
+| Does asking for a further permission work? | **Yes in Claude Code.** Not tried in Codex or ChatGPT |
+| Does a disconnect recover? | **Yes.** The next call is refused, Claude Code shows "Needs authentication", and signing in again works |
+
+**Still open, and needing a public address plus the owner's own accounts:**
+
+- [ ] Claude on the web, desktop and mobile connects, refreshes and asks for a further permission
+- [ ] ChatGPT does the same with its real signature
+- [ ] Which ChatGPT plans allow custom servers with write tools. OpenAI's build docs do not say, and
+      third-party guides disagree. **Do not promise it to merchants until tested**
+
+**Where to run that.** Preview deployments are off because they would share the production database, so it
+needs a separate Vercel project with its own demo-only database. The development sign-in is refused there,
+so the test site needs a passcode sign-in to one demo account, and serves only `/mcp`, the discovery and
+sign-in endpoints, and the consent page.
 
 ---
 

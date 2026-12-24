@@ -9,7 +9,9 @@ assistant they already use. Nothing is built; the plan is `docs/plans/mcp-server
 
 - [ ] Owner decisions (§10): second factor for every connection, unpaid manual orders, reviewer sign-in,
       plugin repository, publishing from an assistant
-- [ ] Phase 0, spike: prove sign-in against real Claude and ChatGPT, on a project with its own database
+- [x] Phase 0a, spike: prove sign-in locally with the real Claude Code and Codex command-line apps
+- [ ] Phase 0b, spike: the same with hosted Claude and ChatGPT, on a project with its own database
+- [ ] Upgrade zod to 4 and `openai` to 6 or later; the MCP library will not install without it
 - [ ] Phase 1: move orders, products and reports logic out of route handlers into shared services
 - [ ] Phase 2: sign-in for apps, consent page, and Connected apps on `/admin/security`
 - [ ] Phase 3: read-only tools and the `/docs` pages. First release
@@ -22,6 +24,10 @@ were pasted keys, which ChatGPT refuses, or passing Google's token through, whic
 
 **Every call checks the database.** The plugin's access tokens stay valid until they expire, so each call
 also looks up its connection. Otherwise **Disconnect** would take up to ten minutes to mean anything.
+
+**Phase 0a held up the design.** The results are in §7 of the plan. It changed three things: tokens from before
+a reconnect must be refused, sign-in errors need a real page, and Codex asks for every permission we list,
+so the change permissions must start switched off on the consent page.
 
 **Found while planning:** the admin cannot create or cancel an order, and no report uses the store's time
 zone. Both are gaps with or without this feature.
