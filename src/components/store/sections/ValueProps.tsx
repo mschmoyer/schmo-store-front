@@ -30,7 +30,7 @@ import styles from './Sections.module.css';
  * a bundle-size problem and an easy way to get a runtime crash from a typo.
  * Anything unrecognised falls back to a neutral mark.
  */
-const ICONS: Record<string, React.ComponentType<{ size?: number }>> = {
+export const ICONS: Record<string, React.ComponentType<{ size?: number }>> = {
   IconTruck,
   IconRotateClockwise,
   IconShieldCheck,

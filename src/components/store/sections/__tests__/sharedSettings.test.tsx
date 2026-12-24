@@ -29,6 +29,10 @@ const CONTENT: Record<string, Record<string, unknown>> = {
   'value-props': { items: [{ icon: 'IconTruck', title: 'Fast', body: 'Very' }], style: 'cards' },
   countdown: { endsAt: '2099-01-01T00:00:00Z' },
   'rich-text': { heading: 'Story', body: 'Words' },
+  gallery: { images: [{ image: '/g.jpg', alt: 'A mug' }] },
+  video: { videoUrl: 'https://youtu.be/dQw4w9WgXcQ' },
+  columns: { items: [{ title: 'One', body: 'Words' }] },
+  comparison: { columns: [{ name: 'A' }], rows: [{ label: 'Size', cell1: 'yes' }] },
 };
 
 async function page(sections: Section[]): Promise<HTMLElement> {

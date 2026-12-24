@@ -16,6 +16,7 @@ Owner decisions live in `src/components/marketing/data/legal.ts`.
 | Store visits, hashed IP, DNT and GPC honoured | `lib/analytics/storefront-clicks.ts`, `hooks/useStorefrontClickTracking.ts` |
 | Home page creates visit IDs regardless of DNT | `lib/analytics.ts` |
 | AI tools send store and product text, no orders | `api/admin/ai/**`, `lib/prompts/**` |
+| YouTube or Vimeo only after play is pressed. A linked video file or image loads from its own host | `store/sections/VideoFacade.tsx`, `lib/storefront-theme/video.ts`, `next.config.ts` CSP |
 | Application servers in the US | `vercel.json` (`iad1`) |
 
 ## Gaps between the code and any policy

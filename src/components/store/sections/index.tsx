@@ -4,9 +4,12 @@ import type { SectionType } from '@/lib/storefront-theme';
 
 import { BlogPosts } from './BlogPosts';
 import { CollectionGrid } from './CollectionGrid';
+import { Columns } from './Columns';
+import { Comparison } from './Comparison';
 import { Countdown } from './Countdown';
 import { Faq } from './Faq';
 import { FeaturedCollection } from './FeaturedCollection';
+import { Gallery } from './Gallery';
 import { Hero } from './Hero';
 import { ImageWithText } from './ImageWithText';
 import { LogoBar } from './LogoBar';
@@ -15,6 +18,7 @@ import { RichText } from './RichText';
 import { SectionBoundary } from './SectionBoundary';
 import { Testimonials } from './Testimonials';
 import { ValueProps } from './ValueProps';
+import { Video } from './Video';
 import frame from './SectionBand.module.css';
 import ui from '@/components/store/ui/StoreUI.module.css';
 import { pick } from '@/app/store/_lib/settings';
@@ -44,6 +48,10 @@ export const SECTION_COMPONENTS: Record<SectionType, SectionComponent> = {
   'blog-posts': BlogPosts,
   'logo-bar': LogoBar,
   countdown: Countdown,
+  gallery: Gallery,
+  video: Video,
+  columns: Columns,
+  comparison: Comparison,
 };
 
 /**

@@ -541,6 +541,179 @@ const countdownFields: SettingField[] = [
   { id: 'hideWhenExpired', label: 'Hide when the timer runs out', type: 'toggle', default: true },
 ];
 
+const galleryFields: SettingField[] = [
+  { id: 'heading', label: 'Heading', type: 'text', default: 'Gallery' },
+  {
+    id: 'images',
+    label: 'Images',
+    type: 'list',
+    itemName: 'image',
+    maxItems: 24,
+    itemFields: [
+      { id: 'image', label: 'Image', type: 'image', default: '' },
+      itemText('alt', 'Image description'),
+      itemText('caption', 'Caption'),
+      itemText('href', 'Link'),
+    ],
+    default: [1, 2, 3].map(() => ({
+      image: '',
+      alt: '',
+      caption: '[What this picture shows]',
+      href: '',
+    })),
+    help: 'Describe each picture for shoppers who cannot see it.',
+  },
+  {
+    id: 'layout',
+    label: 'Layout',
+    type: 'select',
+    default: 'grid',
+    options: [
+      { value: 'grid', label: 'Grid' },
+      { value: 'masonry', label: 'Masonry' },
+      { value: 'strip', label: 'Sideways strip' },
+    ],
+  },
+  { id: 'columns', label: 'Columns on desktop', type: 'range', default: 3, min: 2, max: 5, step: 1 },
+  {
+    id: 'shape',
+    label: 'Image shape',
+    type: 'select',
+    default: 'square',
+    options: [
+      { value: 'original', label: 'As uploaded' },
+      { value: 'square', label: 'Square' },
+      { value: 'portrait', label: 'Portrait' },
+      { value: 'landscape', label: 'Landscape' },
+    ],
+    visibleWhen: { field: 'layout', in: ['grid', 'strip'] },
+  },
+  {
+    id: 'gap',
+    label: 'Space between images',
+    type: 'select',
+    default: 'medium',
+    options: [
+      { value: 'none', label: 'None' },
+      { value: 'small', label: 'Small' },
+      { value: 'medium', label: 'Medium' },
+      { value: 'large', label: 'Large' },
+    ],
+  },
+];
+
+const videoFields: SettingField[] = [
+  { id: 'heading', label: 'Heading', type: 'text', default: '' },
+  {
+    id: 'videoUrl',
+    label: 'Video link',
+    type: 'text',
+    default: '',
+    help: 'A YouTube or Vimeo address, or an https link to an .mp4 or .webm file. Nothing is loaded from YouTube or Vimeo until a shopper presses play.',
+  },
+  { id: 'poster', label: 'Cover image', type: 'image', default: '', help: 'Shown before the video plays.' },
+  { id: 'caption', label: 'Caption', type: 'text', default: '' },
+  {
+    id: 'shape',
+    label: 'Video shape',
+    type: 'select',
+    default: 'wide',
+    options: [
+      { value: 'wide', label: 'Widescreen (16:9)' },
+      { value: 'square', label: 'Square (1:1)' },
+      { value: 'tall', label: 'Vertical (9:16)' },
+    ],
+  },
+];
+
+const columnsFields: SettingField[] = [
+  { id: 'heading', label: 'Heading', type: 'text', default: '' },
+  {
+    id: 'items',
+    label: 'Columns',
+    type: 'list',
+    itemName: 'column',
+    maxItems: 8,
+    itemFields: [
+      { id: 'image', label: 'Image', type: 'image', default: '' },
+      itemText('alt', 'Image description'),
+      { id: 'icon', label: 'Icon', type: 'icon', default: '' },
+      itemText('title', 'Heading'),
+      itemText('body', 'Text', 'textarea'),
+      itemText('linkLabel', 'Link label'),
+      itemText('href', 'Link'),
+    ],
+    default: ['[First point]', '[Second point]', '[Third point]'].map((title) => ({
+      image: '',
+      alt: '',
+      icon: '',
+      title,
+      body: '[A sentence or two about it.]',
+      linkLabel: '',
+      href: '',
+    })),
+  },
+  { id: 'columns', label: 'Columns on desktop', type: 'range', default: 3, min: 2, max: 4, step: 1 },
+  { id: 'align', label: 'Alignment', type: 'select', default: 'left', options: HEADING_ALIGN_OPTIONS },
+  {
+    id: 'imageShape',
+    label: 'Image shape',
+    type: 'select',
+    default: 'landscape',
+    options: [
+      { value: 'landscape', label: 'Landscape' },
+      { value: 'square', label: 'Square' },
+      { value: 'portrait', label: 'Portrait' },
+      { value: 'circle', label: 'Circle' },
+    ],
+  },
+];
+
+const comparisonFields: SettingField[] = [
+  { id: 'heading', label: 'Heading', type: 'text', default: 'Compare' },
+  {
+    id: 'caption',
+    label: 'Table description',
+    type: 'text',
+    default: '',
+    help: 'Says what is being compared. Screen readers announce it; the heading is used when blank.',
+  },
+  {
+    id: 'columns',
+    label: 'Things compared',
+    type: 'list',
+    itemName: 'column',
+    maxItems: 4,
+    itemFields: [
+      itemText('name', 'Name'),
+      { id: 'highlight', label: 'Highlight this column', type: 'toggle', default: false },
+    ],
+    default: [
+      { name: '[Option one]', highlight: true },
+      { name: '[Option two]', highlight: false },
+    ],
+  },
+  {
+    id: 'rows',
+    label: 'Rows',
+    type: 'list',
+    itemName: 'row',
+    maxItems: 20,
+    itemFields: [
+      itemText('label', 'What is compared'),
+      itemText('cell1', 'First column'),
+      itemText('cell2', 'Second column'),
+      itemText('cell3', 'Third column'),
+      itemText('cell4', 'Fourth column'),
+    ],
+    default: [
+      { label: '[A feature]', cell1: 'yes', cell2: 'no', cell3: '', cell4: '' },
+      { label: '[A measurement]', cell1: '[Value]', cell2: '[Value]', cell3: '', cell4: '' },
+    ],
+    help: 'Type yes or no in a cell to show a tick or a cross.',
+  },
+];
+
 /** Every section type the storefront can render, keyed by type. */
 export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
   hero: {
@@ -638,6 +811,38 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
     description: 'A timer for a sale or a drop. Hides itself once the deadline passes.',
     maxPerPage: 1,
     ...schemaFor('countdown', countdownFields),
+  },
+  gallery: {
+    type: 'gallery',
+    label: 'Gallery',
+    icon: 'IconPhoto',
+    description: 'Several pictures in a grid, a masonry wall or a strip shoppers swipe.',
+    maxPerPage: 4,
+    ...schemaFor('gallery', galleryFields),
+  },
+  video: {
+    type: 'video',
+    label: 'Video',
+    icon: 'IconPlayerPlay',
+    description: 'A YouTube, Vimeo or video file, played only when the shopper asks.',
+    maxPerPage: 4,
+    ...schemaFor('video', videoFields),
+  },
+  columns: {
+    type: 'columns',
+    label: 'Columns',
+    icon: 'IconColumns3',
+    description: 'Two to four side-by-side blocks, each with a picture or icon, words and a link.',
+    maxPerPage: 6,
+    ...schemaFor('columns', columnsFields),
+  },
+  comparison: {
+    type: 'comparison',
+    label: 'Comparison table',
+    icon: 'IconTable',
+    description: 'Set options side by side, row by row.',
+    maxPerPage: 2,
+    ...schemaFor('comparison', comparisonFields),
   },
 };
 

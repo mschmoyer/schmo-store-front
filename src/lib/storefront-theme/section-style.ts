@@ -17,6 +17,9 @@ const CARD_SECTIONS: readonly SectionType[] = [
   'testimonials',
   'faq',
   'blog-posts',
+  'gallery',
+  'columns',
+  'comparison',
 ];
 
 /** These choose their colour with the `background` field they already had. */

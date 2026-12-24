@@ -48,8 +48,11 @@ import {
   IconHelpCircle,
   IconMail,
   IconPencil,
+  IconPhoto,
+  IconPlayerPlay,
   IconRocket,
   IconRuler2,
+  IconTable,
   IconTrash,
   IconTruckReturn,
   type IconProps,
@@ -83,8 +86,11 @@ const TEMPLATE_ICONS: Record<string, React.ComponentType<IconProps>> = {
   IconFile,
   IconHelpCircle,
   IconMail,
+  IconPhoto,
+  IconPlayerPlay,
   IconRocket,
   IconRuler2,
+  IconTable,
   IconTruckReturn,
 };
 

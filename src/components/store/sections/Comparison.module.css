@@ -1,0 +1,123 @@
+.card {
+  max-inline-size: 960px;
+  margin-inline: auto;
+  border: var(--stx-border-visible) solid var(--st-border);
+  border-radius: var(--st-radius-card);
+  background-color: var(--st-surface-raised);
+  box-shadow: var(--st-shadow-card);
+  color: var(--st-text);
+}
+
+.scroll {
+  /* Or the screen-reader words inside escape the clip and widen the page. */
+  position: relative;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border-radius: inherit;
+  scrollbar-width: thin;
+  scrollbar-color: var(--st-border-strong) transparent;
+}
+
+.scroll:focus-visible {
+  outline: 2px solid var(--stx-brand-ink, var(--st-brand));
+  outline-offset: 2px;
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: center;
+  font-size: var(--st-small);
+  line-height: 1.45;
+}
+
+/* At the start: centred on a table wider than the screen, it would sit off to one side. */
+.caption {
+  padding: var(--st-space-4) var(--st-space-3) var(--st-space-2);
+  color: var(--st-text-muted);
+  text-align: start;
+}
+
+.table th,
+.table td {
+  min-inline-size: 5.5rem;
+  padding: var(--st-space-3);
+  border-block-end: 1px solid var(--st-border);
+  vertical-align: middle;
+}
+
+.table tbody tr:last-child > * {
+  border-block-end: 0;
+}
+
+.table thead th {
+  font-family: var(--st-font-heading);
+  font-size: var(--st-body);
+  font-weight: var(--st-heading-weight);
+  vertical-align: bottom;
+}
+
+/* Stays put while the values scroll under it, so it needs its own ground. */
+.table .label {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  min-inline-size: 6.5rem;
+  max-inline-size: 16rem;
+  background-color: var(--st-surface-raised);
+  font-weight: 600;
+  text-align: start;
+}
+
+/* Three or more values need more than a phone has: keep each wide enough to read. */
+.table[data-columns='3'] td,
+.table[data-columns='4'] td {
+  min-inline-size: 6.5rem;
+}
+
+.table thead .markedHead {
+  background-color: var(--st-surface);
+  color: var(--st-text);
+  border-block-end-color: var(--st-surface);
+  border-start-start-radius: var(--st-radius-input);
+  border-start-end-radius: var(--st-radius-input);
+}
+
+.table .marked {
+  border-inline: 2px solid var(--st-brand);
+  font-weight: 600;
+}
+
+.table tbody tr:last-child > .marked {
+  border-block-end: 2px solid var(--st-brand);
+}
+
+.yes,
+.no {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.yes {
+  color: var(--stx-brand-ink, var(--st-brand));
+}
+
+.no {
+  color: var(--st-text-muted);
+}
+
+@media (min-width: 768px) {
+  .table th,
+  .table td {
+    padding: var(--st-space-4) var(--st-space-5);
+  }
+
+  .table {
+    font-size: var(--st-body);
+  }
+
+  .caption {
+    padding-inline: var(--st-space-5);
+  }
+}

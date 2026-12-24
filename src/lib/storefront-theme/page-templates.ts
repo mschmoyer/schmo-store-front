@@ -402,6 +402,119 @@ function wholesaleSections(): Section[] {
   ];
 }
 
+/**
+ * Lookbook: pictures first, with a few words about them.
+ * @returns The starter composition
+ */
+function lookbookSections(): Section[] {
+  return [
+    createSection('hero', '1', {
+      eyebrow: '[Collection name]',
+      heading: '[What this set is about]',
+      subheading: '[One or two lines on what is pictured.]',
+      primaryLabel: 'Shop all',
+      primaryHref: '/products',
+      layout: 'text-only',
+      height: 'small',
+      align: 'center',
+    }),
+    createSection('gallery', '1', {
+      heading: '',
+      layout: 'masonry',
+      columns: 3,
+      images: [1, 2, 3, 4, 5, 6].map(() => ({
+        image: '',
+        alt: '',
+        caption: '[What this picture shows]',
+        href: '',
+      })),
+    }),
+    createSection('columns', '1', {
+      heading: '[In this set]',
+      columns: 3,
+      imageShape: 'portrait',
+      items: ['[First piece]', '[Second piece]', '[Third piece]'].map((title) => ({
+        image: '',
+        alt: '',
+        icon: '',
+        title,
+        body: '[What it is and how it is used.]',
+        linkLabel: 'Shop',
+        href: '/products',
+      })),
+    }),
+  ];
+}
+
+/**
+ * Compare: for shops where the question is "which one do I need?".
+ * @returns The starter composition
+ */
+function compareSections(): Section[] {
+  return [
+    createSection('hero', '1', {
+      eyebrow: '',
+      heading: 'Which one is for you?',
+      subheading: '[What the options are, and who each one suits.]',
+      primaryLabel: '',
+      primaryHref: '',
+      layout: 'text-only',
+      height: 'small',
+      align: 'center',
+    }),
+    createSection('comparison', '1', {
+      heading: 'Side by side',
+      caption: '[What is being compared]',
+      columns: [
+        { name: '[Option one]', highlight: false },
+        { name: '[Option two]', highlight: true },
+        { name: '[Option three]', highlight: false },
+      ],
+      rows: [
+        ['[Size or measurement]', '[Value]', '[Value]', '[Value]'],
+        ['[Material]', '[Value]', '[Value]', '[Value]'],
+        ['[A feature]', 'no', 'yes', 'yes'],
+        ['[Another feature]', 'no', 'no', 'yes'],
+      ].map(([label, cell1, cell2, cell3]) => ({ label, cell1, cell2, cell3, cell4: '' })),
+    }),
+    createSection('faq', '1', {
+      heading: 'Choosing',
+      items: [
+        { question: '[I am between two options. Which should I take?]', answer: '[Your advice.]' },
+        { question: '[Can I change my mind?]', answer: '[How exchanges work for you.]' },
+      ],
+    }),
+  ];
+}
+
+/**
+ * How it works: a video, then the same thing in steps.
+ * @returns The starter composition
+ */
+function howItWorksSections(): Section[] {
+  return [
+    createSection('rich-text', '1', {
+      heading: 'How it works',
+      body: '<p>[What someone needs to know before they start.]</p>',
+    }),
+    createSection('video', '1', { caption: '[What the video shows]' }),
+    createSection('columns', '1', {
+      heading: 'Step by step',
+      columns: 3,
+      align: 'center',
+      items: ['1. [First step]', '2. [Second step]', '3. [Third step]'].map((title) => ({
+        image: '',
+        alt: '',
+        icon: 'IconPackage',
+        title,
+        body: '[What to do.]',
+        linkLabel: '',
+        href: '',
+      })),
+    }),
+  ];
+}
+
 /* ------------------------------------------------------------------ *
  * Registry
  * ------------------------------------------------------------------ */
@@ -471,6 +584,33 @@ export const PAGE_TEMPLATES: Record<string, PageTemplate> = {
     group: 'growth',
     build: wholesaleSections,
   },
+  lookbook: {
+    id: 'lookbook',
+    title: 'Lookbook',
+    slug: 'lookbook',
+    description: 'A page of pictures with a few words about each, and links into your shop.',
+    icon: 'IconPhoto',
+    group: 'growth',
+    build: lookbookSections,
+  },
+  compare: {
+    id: 'compare',
+    title: 'Comparison',
+    slug: 'compare',
+    description: 'Set your options side by side, for shoppers deciding which one they need.',
+    icon: 'IconTable',
+    group: 'growth',
+    build: compareSections,
+  },
+  'how-it-works': {
+    id: 'how-it-works',
+    title: 'How it works',
+    slug: 'how-it-works',
+    description: 'A video and a few steps, for products that need a little showing.',
+    icon: 'IconPlayerPlay',
+    group: 'growth',
+    build: howItWorksSections,
+  },
   blank: {
     id: 'blank',
     title: 'Untitled page',
@@ -491,6 +631,9 @@ export const PAGE_TEMPLATE_IDS: readonly string[] = [
   'size-guide',
   'landing',
   'wholesale',
+  'lookbook',
+  'compare',
+  'how-it-works',
   'blank',
 ];
 

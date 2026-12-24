@@ -286,6 +286,10 @@ export const SECTION_TYPES = [
   'blog-posts',
   'logo-bar',
   'countdown',
+  'gallery',
+  'video',
+  'columns',
+  'comparison',
 ] as const;
 
 export type SectionType = (typeof SECTION_TYPES)[number];
