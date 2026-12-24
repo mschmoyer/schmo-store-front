@@ -66,6 +66,14 @@ function altField(id: string, visibleWhen?: SettingField['visibleWhen']): Settin
   };
 }
 
+/** One field of a list item. Blank by default: a new item starts empty. */
+const itemText = (id: string, label: string, type: 'text' | 'textarea' = 'text'): SettingField => ({
+  id,
+  label,
+  type,
+  default: '',
+});
+
 const HEADING_ALIGN_OPTIONS = [
   { value: 'left', label: 'Left' },
   { value: 'center', label: 'Center' },
@@ -368,7 +376,13 @@ const valuePropsFields: SettingField[] = [
   {
     id: 'items',
     label: 'Items',
-    type: 'textarea',
+    type: 'list',
+    itemName: 'item',
+    itemFields: [
+      { id: 'icon', label: 'Icon', type: 'icon', default: 'IconSparkles' },
+      itemText('title', 'Title'),
+      itemText('body', 'Text', 'textarea'),
+    ],
     default: [
       { icon: 'IconTruck', title: '[Dispatch speed]', body: '[How fast do orders leave you?]' },
       { icon: 'IconRotateClockwise', title: '[Returns]', body: '[How long, and on what conditions?]' },
@@ -395,7 +409,13 @@ const testimonialsFields: SettingField[] = [
   {
     id: 'items',
     label: 'Testimonials',
-    type: 'textarea',
+    type: 'list',
+    itemName: 'testimonial',
+    itemFields: [
+      itemText('quote', 'Quote', 'textarea'),
+      itemText('author', 'Name'),
+      { id: 'rating', label: 'Stars', type: 'range', default: 5, min: 0, max: 5, step: 1 },
+    ],
     default: [
       { quote: 'Arrived next morning, exactly as described.', author: 'Dana R.', rating: 5 },
       { quote: 'The only shop I trust for hard-to-find parts.', author: 'Marcus T.', rating: 5 },
@@ -421,7 +441,10 @@ const faqFields: SettingField[] = [
   {
     id: 'items',
     label: 'Questions',
-    type: 'textarea',
+    type: 'list',
+    itemName: 'question',
+    maxItems: 20,
+    itemFields: [itemText('question', 'Question'), itemText('answer', 'Answer', 'textarea')],
     default: [
       { question: 'How fast do you ship?', answer: '[Your dispatch and delivery times.]' },
       { question: 'Can I return something?', answer: '[Your returns window and conditions.]' },
@@ -472,7 +495,14 @@ const logoBarFields: SettingField[] = [
   {
     id: 'logos',
     label: 'Logos',
-    type: 'textarea',
+    type: 'list',
+    itemName: 'logo',
+    maxItems: 16,
+    itemFields: [
+      { id: 'image', label: 'Logo', type: 'image', default: '' },
+      itemText('name', 'Name'),
+      itemText('href', 'Link'),
+    ],
     default: [],
     help: 'Each logo has an image and an optional link.',
   },
@@ -489,7 +519,7 @@ const countdownFields: SettingField[] = [
     // text and the customizer renders a real date picker for it (see
     // `controls/registry.ts`). Add `'datetime'` to `SETTING_FIELD_TYPES` and
     // this becomes an ordinary schema entry.
-    type: 'text',
+    type: 'datetime',
     default: '',
     help: 'The section hides itself once this passes.',
   },
@@ -892,42 +922,29 @@ function coerceImage(value: unknown): string {
 }
 
 /**
- * Coerce one item of a repeatable list against the shape of a template item.
- *
- * The template comes from the field's own default, so a section can grow a new
- * item key without this function learning about it.
+ * Coerce one item of a list against the fields an item has.
  *
  * @param value - Raw item
- * @param template - One item from the field's default, used for its keys
- * @returns An item carrying exactly the template's keys, or null if unusable
+ * @param fields - The list's `itemFields`
+ * @returns An item carrying exactly those fields, or null when there is nothing in it: an empty
+ *   item renders as an empty card, which looks broken
  */
 function coerceListItem(
   value: unknown,
-  template: Record<string, unknown>,
+  fields: readonly SettingField[],
 ): Record<string, unknown> | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
   const out: Record<string, unknown> = {};
-
-  for (const [key, sample] of Object.entries(template)) {
-    const supplied = raw[key];
-    if (typeof sample === 'boolean') {
-      out[key] = coerceToggle(supplied, sample);
-    } else if (typeof sample === 'number') {
-      const parsed = typeof supplied === 'number' ? supplied : Number(String(supplied ?? ''));
-      out[key] = Number.isFinite(parsed) ? parsed : sample;
-    } else {
-      // Every list item key in the registry today is a short string: an icon
-      // name, a title, a line of copy, a question or an answer.
-      out[key] = asCappedString(supplied, SETTING_LIMITS.textarea) ?? String(sample ?? '');
-    }
+  for (const field of fields) {
+    out[field.id] =
+      raw[field.id] === undefined ? field.default : coerceSettingValue(raw[field.id], field).value;
   }
-
-  // An item with nothing in it renders as an empty card, which looks broken.
-  const hasContent = Object.values(out).some(
-    (entry) => typeof entry === 'string' && entry.trim().length > 0,
+  const written = fields.some(
+    (field) =>
+      field.type !== 'icon' && typeof out[field.id] === 'string' && String(out[field.id]).trim(),
   );
-  return hasContent ? out : null;
+  return written ? out : null;
 }
 
 /**
@@ -946,38 +963,24 @@ function coerceSettingValue(
   value: unknown,
   field: SettingField,
 ): { value: unknown; corrected: boolean } {
-  // A field whose default is an array is a repeatable list, whatever control
-  // type it declares — `items` on value-props is a `textarea` with an array
-  // default, and treating it by its declared type would flatten it to a string.
-  if (Array.isArray(field.default)) {
-    const template = field.default.find(
-      (item): item is Record<string, unknown> =>
-        typeof item === 'object' && item !== null && !Array.isArray(item),
-    );
-    if (!Array.isArray(value)) return { value: field.default, corrected: true };
-
-    if (!template) {
-      // A list of scalars, such as a product-list of ids.
-      const max =
-        field.type === 'product-list' ? SETTING_LIMITS.productList : SETTING_LIMITS.listItems;
-      const kept = value
-        .map((entry) => asCappedString(entry, SETTING_LIMITS.text))
-        .filter((entry): entry is string => Boolean(entry))
-        .slice(0, max);
-      return { value: kept, corrected: kept.length !== value.length };
-    }
-
-    const coerced = value.map((entry) => coerceListItem(entry, template));
-    const items = coerced
-      .filter((entry): entry is Record<string, unknown> => entry !== null)
-      .slice(0, SETTING_LIMITS.listItems);
-    // An empty list means the merchant deleted every item, which is legitimate;
-    // an unusable list means the payload was wrong, and the default is kinder.
-    if (value.length > 0 && items.length === 0) return { value: field.default, corrected: true };
-    return { value: items, corrected: items.length !== value.length };
-  }
-
   switch (field.type) {
+    case 'list': {
+      if (!Array.isArray(value)) return { value: field.default, corrected: true };
+      const items = value
+        .map((entry) => coerceListItem(entry, field.itemFields ?? []))
+        .filter((entry): entry is Record<string, unknown> => entry !== null)
+        .slice(0, field.maxItems ?? SETTING_LIMITS.listItems);
+      // An empty list means the merchant deleted every item, which is legitimate;
+      // an unusable list means the payload was wrong, and the default is kinder.
+      if (value.length > 0 && items.length === 0) return { value: field.default, corrected: true };
+      return { value: items, corrected: items.length !== value.length };
+    }
+    case 'icon': {
+      const text = asCappedString(value, 64);
+      return text && /^Icon[A-Za-z0-9]+$/.test(text)
+        ? { value: text, corrected: false }
+        : { value: field.default, corrected: true };
+    }
     case 'select': {
       const allowed = new Set((field.options ?? []).map((option) => option.value));
       const text = asCappedString(value, SETTING_LIMITS.text);
@@ -1021,6 +1024,7 @@ function coerceSettingValue(
       return { value: kept, corrected: kept.length !== value.length };
     }
     case 'collection':
+    case 'datetime':
     case 'text':
     default: {
       const text = asCappedString(value, SETTING_LIMITS.text);

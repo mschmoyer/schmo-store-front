@@ -50,7 +50,7 @@ export function SettingsForm({
     <div className={styles.field} style={{ gap: 16 }}>
       {schema.filter((field) => isFieldVisible(field, values, schema)).map((field: SettingField) => {
         const value = values[field.id];
-        const Control = controlFor(field, value);
+        const Control = controlFor(field);
         return (
           <Control
             key={field.id}

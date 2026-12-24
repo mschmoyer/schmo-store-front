@@ -300,6 +300,9 @@ export const SETTING_FIELD_TYPES = [
   'color',
   'collection',
   'product-list',
+  'list',
+  'datetime',
+  'icon',
 ] as const;
 
 export type SettingFieldType = (typeof SETTING_FIELD_TYPES)[number];
@@ -332,6 +335,12 @@ export interface SettingField {
   visibleWhen?: SettingFieldCondition;
   /** Required for `select`. */
   options?: SettingFieldOption[];
+  /** The fields of one item. Required for `list`. */
+  itemFields?: SettingField[];
+  /** What one item is called, for "Add …" and its row. `list` only. */
+  itemName?: string;
+  /** Most items a `list` holds. @default 12 */
+  maxItems?: number;
   /** Bounds for `range`. */
   min?: number;
   max?: number;
