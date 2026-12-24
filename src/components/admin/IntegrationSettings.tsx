@@ -54,13 +54,19 @@ export interface IntegrationUpdateData extends Partial<Integration> {
   apiSecret?: string;
 }
 
+/** What a completed save has to add to "Saved". */
+export interface SaveResult {
+  /** Stored, but subscribing to tracking events failed. An earlier subscription may still be working. */
+  trackingUnconfirmed: boolean;
+}
+
 /** The server turned a save down and stored nothing. Its message is shown to the merchant. */
 export class SaveRefused extends Error {}
 
 interface IntegrationSettingsProps {
   integration: Integration;
   /** Saves. Rejects with {@link SaveRefused} only when nothing was stored; anything else means "unknown". */
-  onUpdate: (integrationType: string, data: IntegrationUpdateData) => Promise<void>;
+  onUpdate: (integrationType: string, data: IntegrationUpdateData) => Promise<SaveResult>;
   /** Called after a successful disconnect so the page can refetch its list. */
   onDisconnected?: () => void;
   loading?: boolean;
@@ -70,7 +76,9 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
   /** How the last save ended. Cleared by the next edit, so it never describes what is on screen now. */
-  const [outcome, setOutcome] = useState<{ saved: true } | { saved: false; title: string; text: string } | null>(null);
+  const [outcome, setOutcome] = useState<
+    { saved: true; trackingUnconfirmed: boolean } | { saved: false; title: string; text: string } | null
+  >(null);
   const [syncing, setSyncing] = useState({ products: false, inventory: false });
   const [showSyncModal, setShowSyncModal] = useState(false);
   const [testingStored, setTestingStored] = useState(false);
@@ -481,7 +489,7 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
       const hasApiKey = apiKey || integration.hasApiKey;
       const supportsSync = config.supportsSyncing;
       
-      await onUpdate(integration.integrationType, {
+      const { trackingUnconfirmed } = await onUpdate(integration.integrationType, {
         apiKey: apiKey || undefined,
         apiSecret: String(values.apiSecret || ''),
         configuration: {
@@ -500,7 +508,7 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
       // A stored key has no reason to stay in the page, and an empty field is what "saved" looks like.
       form.setFieldValue('apiKey', '');
       form.resetDirty({ ...values, apiKey: '' });
-      setOutcome({ saved: true });
+      setOutcome({ saved: true, trackingUnconfirmed });
       announce({
         title: 'Saved',
         message: apiKey ? `${config.name} is now using your new key.` : `${config.name} settings saved.`,
@@ -755,6 +763,18 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
                 {outcome?.saved === false && (
                   <Alert color="red" variant="light" title={outcome.title} icon={<IconAlertCircle size="1rem" />}>
                     {outcome.text}
+                  </Alert>
+                )}
+
+                {outcome?.saved && outcome.trackingUnconfirmed && (
+                  <Alert
+                    color="yellow"
+                    variant="light"
+                    title="Saved, but tracking may be slower"
+                    icon={<IconAlertCircle size="1rem" />}
+                  >
+                    We couldn’t confirm that {config.name} will tell us when orders ship, so tracking numbers may
+                    wait for a sync. Choose Save Integration to try again. You don’t need to enter your key.
                   </Alert>
                 )}
 

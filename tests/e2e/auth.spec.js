@@ -142,6 +142,8 @@ test('a tested ShipStation key is saved after setting up two-step verification, 
   expect((await saved).status()).toBe(200);
   expect((await saved).request().postDataJSON().apiKey).toBe(MOCK_KEY);
   await expect(status).toContainText('Saved just now');
+  // ShipStation delivers only to https, so from here it cannot be subscribed, and the card has to say so.
+  await expect(page.getByText('Saved, but tracking may be slower')).toBeVisible();
   await expect(key).toHaveValue('');
   await expect(page).toHaveURL(/\/admin\/integrations$/);
   await expect(page.getByText('Set up two-step verification before you save a ShipStation key')).toBeHidden();

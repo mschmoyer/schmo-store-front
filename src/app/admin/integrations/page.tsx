@@ -14,6 +14,7 @@ import {
   SaveRefused,
   type Integration,
   type IntegrationUpdateData,
+  type SaveResult,
 } from '@/components/admin/IntegrationSettings';
 import { IntegrationConfiguration } from '@/types/database';
 import { StripeConnectCard } from '@/components/admin/StripeConnectCard';
@@ -142,7 +143,10 @@ export default function IntegrationsPage() {
   }, [fetchIntegrations]);
   
   /** Saves, or rejects as the card's `onUpdate` describes; the card shows why beside its Save button. */
-  const handleUpdateIntegration = async (integrationType: string, data: IntegrationUpdateData) => {
+  const handleUpdateIntegration = async (
+    integrationType: string,
+    data: IntegrationUpdateData
+  ): Promise<SaveResult> => {
     setSaving(true);
     
     try {
@@ -171,6 +175,7 @@ export default function IntegrationsPage() {
                 }
               : integration
           ));
+          return { trackingUnconfirmed: responseData.data.webhookRegistration?.ok === false };
         } else {
           throw new SaveRefused(responseData.error || 'The server refused the change.');
         }

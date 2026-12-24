@@ -2,7 +2,13 @@
 
 import { MantineProvider } from '@mantine/core';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { IntegrationSettings, SaveRefused, type Integration, type IntegrationUpdateData } from '../IntegrationSettings';
+import {
+  IntegrationSettings,
+  SaveRefused,
+  type Integration,
+  type IntegrationUpdateData,
+  type SaveResult,
+} from '../IntegrationSettings';
 
 jest.mock('@mantine/notifications', () => ({ notifications: { show: jest.fn(), hide: jest.fn() } }));
 
@@ -16,8 +22,8 @@ const connected: Integration = {
   autoSyncInterval: '1hour',
 };
 
-type Save = (type: string, data: IntegrationUpdateData) => Promise<void>;
-const saves = () => jest.fn<Save>(async () => undefined);
+type Save = (type: string, data: IntegrationUpdateData) => Promise<SaveResult>;
+const saves = (trackingUnconfirmed = false) => jest.fn<Save>(async () => ({ trackingUnconfirmed }));
 const failsWith = (error: Error): Save => () => Promise.reject(error);
 
 const show = (onUpdate: Save, integration = connected) =>
@@ -92,6 +98,16 @@ it('clears the key once it is stored', async () => {
   expect(onUpdate).toHaveBeenCalledWith('shipstation', expect.objectContaining({ apiKey: NEW_KEY }));
   expect(field()).toHaveValue('');
   expect(keyStatus()).not.toHaveTextContent(/not saved/);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('says a key is saved even when ShipStation was not subscribed to tracking', async () => {
+  show(saves(true));
+  type(NEW_KEY);
+  save();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Saved, but tracking may be slower');
+  expect(keyStatus()).toHaveTextContent('Saved just now');
+  expect(field()).toHaveValue('');
 });
 
 it('saves other settings without asking for a stored key again', async () => {

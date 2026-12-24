@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { z } from 'zod';
-import { recordAuthEvent, sourceOf } from '@/lib/auth/events';
 import { requireStepUp } from '@/lib/auth/mfa/policy';
-import { getIntegration, saveCredentials } from '@/lib/shipstation/credentials';
+import { getIntegration } from '@/lib/shipstation/credentials';
 import { ShipStationKeyError } from '@/lib/shipstation/crypto';
+import { saveConnection } from '@/lib/shipstation/saveConnection';
+import { webhookBaseUrl } from '@/lib/shipstation/webhookRegistration';
 
 const ShipStationUpdateSchema = z.object({
   integrationType: z.literal('shipstation'),
@@ -78,7 +79,8 @@ export async function GET(request: NextRequest) {
  * are not built. This route used to accept keys for all four and store them base64-encoded.
  *
  * @param request - JSON body matching {@link ShipStationUpdateSchema}.
- * @returns The integration as the settings card renders it.
+ * @returns The integration as the settings card renders it, and how registering its webhooks went (null
+ *   when it is switched off).
  */
 export async function POST(request: NextRequest) {
   try {
@@ -104,16 +106,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await saveCredentials({
-      storeId: user.storeId,
-      apiKey: input.apiKey || undefined,
-      apiSecret: input.apiSecret || undefined,
-      isActive: input.isActive ?? true,
-      autoSyncEnabled: input.autoSyncEnabled ?? false,
-      autoSyncInterval: input.autoSyncInterval ?? '1hour',
-      configuration: input.configuration,
-    });
-    await recordAuthEvent(user.userId, 'shipstation_credentials_changed', sourceOf(request.headers));
+    const registration = await saveConnection(
+      {
+        storeId: user.storeId,
+        apiKey: input.apiKey || undefined,
+        apiSecret: input.apiSecret || undefined,
+        isActive: input.isActive ?? true,
+        autoSyncEnabled: input.autoSyncEnabled ?? false,
+        autoSyncInterval: input.autoSyncInterval ?? '1hour',
+        configuration: input.configuration,
+      },
+      { userId: user.userId, headers: request.headers, baseUrl: webhookBaseUrl(request) }
+    );
 
     const saved = await db.query(
       `SELECT id, integration_type, is_active, configuration, auto_sync_enabled, auto_sync_interval,
@@ -137,6 +141,8 @@ export async function POST(request: NextRequest) {
           createdAt: row.created_at,
           updatedAt: row.updated_at,
         },
+        // Without the URL: the token in it is half of what authenticates a delivery.
+        webhookRegistration: registration && { ok: registration.ok, error: registration.error },
       },
       message: 'ShipStation settings saved.',
     });
