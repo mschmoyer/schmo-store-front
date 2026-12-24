@@ -230,8 +230,8 @@
 
 /* Notches cut from the sides. */
 .drawing[data-drawing='card'][data-value='ticket'] .mark {
-  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 5px, #000 5.5px) -23px 0 / 100% 100%;
-  mask: radial-gradient(circle at 50% 50%, transparent 5px, #000 5.5px) -23px 0 / 100% 100%;
+  -webkit-mask: radial-gradient(circle at 50% 50%, transparent 5px, var(--ink-950) 5.5px) -23px 0 / 100% 100%;
+  mask: radial-gradient(circle at 50% 50%, transparent 5px, var(--ink-950) 5.5px) -23px 0 / 100% 100%;
 }
 
 .drawing[data-drawing='decoration'] .mark,
@@ -311,10 +311,10 @@
   height: 36px;
   border-radius: 3px;
   background:
-    radial-gradient(circle at 73% 30%, #f5c451 0 4px, transparent 4.5px),
-    linear-gradient(155deg, transparent 62%, #4d8a62 62.5%),
-    linear-gradient(205deg, transparent 64%, #6fa97f 64.5%),
-    #a9cfe8;
+    radial-gradient(circle at 73% 30%, var(--ink-50) 0 4px, transparent 4.5px),
+    linear-gradient(155deg, transparent 62%, var(--ink-500) 62.5%),
+    linear-gradient(205deg, transparent 64%, var(--ink-400) 64.5%),
+    var(--ink-200);
 }
 
 .drawing[data-value='line'] .mark {
@@ -329,10 +329,10 @@
 
 .drawing[data-value='duotone'] .mark {
   background:
-    radial-gradient(circle at 73% 30%, #fff 0 4px, transparent 4.5px),
-    linear-gradient(155deg, transparent 62%, #3d4a86 62.5%),
-    linear-gradient(205deg, transparent 64%, #6876b8 64.5%),
-    #c5cbec;
+    radial-gradient(circle at 73% 30%, var(--ink-50) 0 4px, transparent 4.5px),
+    linear-gradient(155deg, transparent 62%, var(--ink-950) 62.5%),
+    linear-gradient(205deg, transparent 64%, var(--ink-950) 64.5%),
+    var(--ink-300);
 }
 
 .drawing[data-drawing='rule'] {
