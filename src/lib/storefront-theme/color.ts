@@ -565,6 +565,35 @@ export function deriveShadowTint(surface: string): Rgb {
 }
 
 /**
+ * The least scrim opacity that keeps ink legible over any photograph.
+ *
+ * A photo's pixels are unknown, but its extremes are not: whatever the picture,
+ * the composite lies between the scrim over white and the scrim over black.
+ * Blended in gamma sRGB because that is how browsers composite `opacity`.
+ *
+ * @param ink - Text color
+ * @param scrim - Opaque scrim color laid over the photo
+ * @param target - Contrast ratio to guarantee
+ * @returns Opacity 0..1 in steps of 0.01, or 1 when even an opaque scrim falls short
+ */
+export function scrimFloor(ink: string, scrim: string, target: number = CONTRAST_TEXT): number {
+  const tint = parseHex(scrim);
+  if (!tint || !isHexColor(ink)) return 1;
+  const over = (pixel: number, alpha: number): string =>
+    toHex({
+      r: tint.r * alpha + pixel * (1 - alpha),
+      g: tint.g * alpha + pixel * (1 - alpha),
+      b: tint.b * alpha + pixel * (1 - alpha),
+    });
+
+  for (let step = 0; step < 100; step += 1) {
+    const alpha = step / 100;
+    if (worstContrast(ink, [over(255, alpha), over(0, alpha)]) >= target) return alpha;
+  }
+  return 1;
+}
+
+/**
  * Format an sRGB triplet plus alpha as a deterministic `rgba()` string.
  * @param rgb - sRGB triplet
  * @param alpha - Alpha 0..1

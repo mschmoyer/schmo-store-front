@@ -106,6 +106,7 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
   });
 
   const { present } = state;
+  const { storeSlug } = meta;
 
   /* ------------------------------------------------------------------ *
    * Boot
@@ -129,7 +130,6 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
           storeSlug: payload.storeSlug,
           storeName: payload.storeName || payload.storeSlug,
         });
-        // Built once. The iframe's `src` must not change while editing.
         setPreviewSrc(previewUrl(payload.storeSlug, payload.previewToken));
         dispatch({ type: 'hydrate', doc, published });
         setBooting(false);
@@ -171,6 +171,10 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
   const findings = React.useMemo(() => contrastFindings(present.theme), [present.theme]);
   const unsaved = hasUnsavedEdits(state);
   const unpublished = hasUnpublishedChanges(state);
+  const savedSections = React.useMemo(
+    () => JSON.stringify(state.saved.sections),
+    [state.saved.sections],
+  );
   const changes = React.useMemo(
     () => diffDocs(state.published, present),
     [state.published, present],
@@ -193,7 +197,8 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
     setSaveState('saving');
 
     try {
-      await api.saveDraft({ theme: doc.theme, sections: doc.sections });
+      const { previewToken } = await api.saveDraft({ theme: doc.theme, sections: doc.sections });
+      setPreviewSrc(previewUrl(storeSlug, previewToken));
       dispatch({ type: 'saved', doc });
       setLastSavedAt(Date.now());
       setSaveState('saved');
@@ -214,7 +219,7 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
       pending.current = null;
       if (next) void persist(next);
     }
-  }, []);
+  }, [storeSlug]);
 
   React.useEffect(() => {
     if (booting || !unsaved) return undefined;
@@ -503,6 +508,7 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
               viewport={viewport}
               theme={present.theme}
               sections={present.sections}
+              savedSections={savedSections}
               onSectionClick={onPreviewSectionClick}
               reloadToken={reloadToken}
             />

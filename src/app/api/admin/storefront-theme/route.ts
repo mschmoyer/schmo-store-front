@@ -147,6 +147,9 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
         updatedAt: draft.updatedAt,
         contrast: auditContrast(draft.theme),
         warnings: problems,
+        // The preview re-renders after a save, and a customizing session can
+        // outlast the token it opened with.
+        previewToken: await mintPreviewToken(storeId),
       },
     });
   } catch (error) {

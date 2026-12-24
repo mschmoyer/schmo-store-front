@@ -66,6 +66,9 @@ const heroFields: SettingField[] = [
   { id: 'secondaryLabel', label: 'Secondary button label', type: 'text', default: '' },
   { id: 'secondaryHref', label: 'Secondary button link', type: 'text', default: '' },
   { id: 'image', label: 'Background image', type: 'image', default: '' },
+  // Every default from here down is the look the hero had before the option
+  // existed. Stored heroes are backfilled from these, so changing one restyles
+  // live shops.
   {
     id: 'layout',
     label: 'Layout',
@@ -74,8 +77,42 @@ const heroFields: SettingField[] = [
     options: [
       { value: 'split', label: 'Text beside image' },
       { value: 'overlay', label: 'Text over image' },
+      { value: 'panel', label: 'Text panel overlapping image' },
       { value: 'text-only', label: 'Text only' },
     ],
+  },
+  {
+    id: 'width',
+    label: 'Width',
+    type: 'select',
+    default: 'contained',
+    options: [
+      { value: 'contained', label: 'Within the page' },
+      { value: 'full', label: 'Edge to edge' },
+    ],
+  },
+  {
+    id: 'background',
+    label: 'Color',
+    type: 'select',
+    default: 'surface',
+    options: [
+      { value: 'surface', label: 'Page background' },
+      { value: 'brand', label: 'Brand color' },
+    ],
+    help: 'Fills behind the text. With text over an image, it tints the image instead.',
+  },
+  {
+    id: 'headingSize',
+    label: 'Headline size',
+    type: 'select',
+    default: 'theme',
+    options: [
+      { value: 'theme', label: 'Match theme' },
+      { value: 'large', label: 'Large' },
+      { value: 'display', label: 'Display' },
+    ],
+    help: 'Display suits a headline of a few words.',
   },
   {
     id: 'height',
@@ -90,6 +127,44 @@ const heroFields: SettingField[] = [
   },
   { id: 'align', label: 'Text alignment', type: 'select', default: 'left', options: HEADING_ALIGN_OPTIONS },
   {
+    id: 'imageFrame',
+    label: 'Image framing',
+    type: 'select',
+    default: 'framed',
+    options: [
+      { value: 'framed', label: 'Crop to fill the frame' },
+      { value: 'cutout', label: 'Whole image, no frame' },
+    ],
+    help: 'No frame suits a logo, an illustration or a product on a transparent background.',
+    visibleWhen: { field: 'layout', in: ['split'] },
+  },
+  {
+    id: 'imageFocus',
+    label: 'Image focus',
+    type: 'select',
+    default: 'center',
+    options: [
+      { value: 'center', label: 'Center' },
+      { value: 'top', label: 'Top' },
+      { value: 'bottom', label: 'Bottom' },
+      { value: 'left', label: 'Left' },
+      { value: 'right', label: 'Right' },
+    ],
+    help: 'The part of the image to keep in view when it is cropped to fit a screen.',
+    visibleWhen: { field: 'layout', in: ['split', 'overlay', 'panel'] },
+  },
+  {
+    id: 'overlayStyle',
+    label: 'Dimming style',
+    type: 'select',
+    default: 'even',
+    options: [
+      { value: 'even', label: 'Whole image' },
+      { value: 'fade', label: 'Only behind the text' },
+    ],
+    visibleWhen: { field: 'layout', in: ['overlay'] },
+  },
+  {
     id: 'overlayOpacity',
     label: 'Image dimming',
     type: 'range',
@@ -97,7 +172,8 @@ const heroFields: SettingField[] = [
     min: 0,
     max: 80,
     step: 5,
-    help: 'Only applies to the overlay layout. Keeps text readable over a busy photo.',
+    help: 'Your store dims further than this when the text would be hard to read.',
+    visibleWhen: { field: 'layout', in: ['overlay'] },
   },
 ];
 
@@ -466,6 +542,25 @@ export const SECTION_REGISTRY: Record<SectionType, SectionDefinition> = {
 export const SECTION_LIST: SectionDefinition[] = SECTION_TYPES.map(
   (type) => SECTION_REGISTRY[type],
 );
+
+/**
+ * Whether a field's control would have any effect given its siblings' values.
+ * @param field - The field descriptor
+ * @param values - The section's current settings
+ * @param schema - The full schema, for the default of a sibling never saved
+ * @returns True when the control should be shown
+ */
+export function isFieldVisible(
+  field: SettingField,
+  values: Record<string, unknown>,
+  schema: readonly SettingField[],
+): boolean {
+  const condition = field.visibleWhen;
+  if (!condition) return true;
+  const current =
+    values[condition.field] ?? schema.find((entry) => entry.id === condition.field)?.default;
+  return typeof current === 'string' && condition.in.includes(current);
+}
 
 /**
  * Look up a section definition.

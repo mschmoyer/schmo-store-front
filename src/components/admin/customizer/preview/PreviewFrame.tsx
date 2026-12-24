@@ -41,6 +41,7 @@ import { Spinner } from '@/components/ui';
 import type { Section, StorefrontThemeInput } from '@/lib/storefront-theme';
 
 import {
+  draftSavedMessage,
   parseStorefrontMessage,
   sectionsUpdateMessage,
   themeUpdateMessage,
@@ -78,11 +79,13 @@ export const VIEWPORTS: Record<
 const MIN_SCALE = 0.45;
 
 export interface PreviewFrameProps {
-  /** `/store/{slug}?preview={token}`. Read once; later changes are ignored. */
+  /** `/store/{slug}?preview={token}`. A newer token is used from the next refresh or reload. */
   src: string;
   viewport: ViewportId;
   theme: StorefrontThemeInput;
   sections: Section[];
+  /** The sections the server last saved, serialised. A change means the preview is behind. */
+  savedSections: string;
   /**
    * The merchant clicked a section inside the preview.
    * @param id - The clicked section's id
@@ -102,6 +105,7 @@ export function PreviewFrame({
   viewport,
   theme,
   sections,
+  savedSections,
   onSectionClick,
   reloadToken,
 }: PreviewFrameProps): React.ReactElement {
@@ -116,14 +120,14 @@ export function PreviewFrame({
 
   // Read by the message listener without making it a dependency, so the
   // listener is installed once per mount rather than once per keystroke.
-  const latest = React.useRef({ theme, sections });
+  const latest = React.useRef({ theme, sections, src });
   const onSectionClickRef = React.useRef(onSectionClick);
 
   // Written after commit, not during render: a render React throws away must
   // not be allowed to leave its values behind in a ref. Everything that reads
   // these does so from the `message` handler, which only ever runs after paint.
   React.useEffect(() => {
-    latest.current = { theme, sections };
+    latest.current = { theme, sections, src };
     onSectionClickRef.current = onSectionClick;
   });
 
@@ -167,9 +171,8 @@ export function PreviewFrame({
     if (reloadToken === 0) return;
     setReady(false);
     const frame = frameRef.current;
-    if (frame) frame.src = initialSrc;
-    // `initialSrc` is pinned at first render, so listing it never re-runs this.
-  }, [reloadToken, initialSrc]);
+    if (frame) frame.src = latest.current.src;
+  }, [reloadToken]);
 
   // If the renderer never answers, say so rather than showing a dead spinner.
   React.useEffect(() => {
@@ -189,6 +192,15 @@ export function PreviewFrame({
     if (!ready) return;
     post(sectionsUpdateMessage(sections));
   }, [sections, ready, post]);
+
+  // Section *content* only the server can render, so it follows the save rather
+  // than the keystroke. A string, so saving a theme tweak refreshes nothing.
+  const renderedSections = React.useRef(savedSections);
+  React.useEffect(() => {
+    if (!ready || renderedSections.current === savedSections) return;
+    renderedSections.current = savedSections;
+    post(draftSavedMessage(latest.current.src));
+  }, [savedSections, ready, post]);
 
   /* ---- Fitting the device width into the canvas ------------------------ */
 
