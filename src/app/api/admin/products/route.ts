@@ -27,6 +27,7 @@ import {
   type ProductListFilters
 } from './_lib/query';
 import { adminErrorResponse } from '@/lib/api/adminError';
+import { requireSourcingUrl } from '@/lib/catalog/sourcing';
 import { slugify, uniqueProductSlug } from '@/lib/catalog/slug';
 import { saveWithMedia } from '@/lib/media/references';
 
@@ -401,7 +402,8 @@ export async function POST(request: NextRequest) {
          * A copy of a product that loses its HS code, its shipping class and its whole reorder
          * policy is not a copy; a merchant duplicating their second-through-thousandth product had
          * to re-enter them by hand, if they noticed. */
-        hs_code, shipping_class, reorder_point, reorder_quantity, lead_time_days, safety_stock
+        hs_code, shipping_class, reorder_point, reorder_quantity, lead_time_days, safety_stock,
+        sourcing_url
       ) VALUES (
         $1, $2, $3, $4, $5, $6, $7,
         $8, $9, $10,
@@ -412,7 +414,7 @@ export async function POST(request: NextRequest) {
         $29, $30,
         $31, $32, $33, $34,
         $35, $36,
-        $37, $38, $39, $40, $41, $42
+        $37, $38, $39, $40, $41, $42, $43
       ) RETURNING *
       `,
       [
@@ -457,7 +459,8 @@ export async function POST(request: NextRequest) {
         intOrNull(body.reorder_point),
         intOrNull(body.reorder_quantity),
         intOrNull(body.lead_time_days),
-        intOrNull(body.safety_stock)
+        intOrNull(body.safety_stock),
+        requireSourcingUrl(body.sourcing_url)
       ]
     );
 

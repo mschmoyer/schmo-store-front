@@ -22,6 +22,7 @@ import { assertNewMediaStored } from '@/lib/media/references';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse, AdminApiError } from '@/lib/api/adminError';
+import { requireSourcingUrl } from '@/lib/catalog/sourcing';
 import { recordSlugChange, uniqueProductSlug } from '@/lib/catalog/slug';
 
 /**
@@ -34,7 +35,7 @@ import { recordSlugChange, uniqueProductSlug } from '@/lib/catalog/slug';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** How a request field is coerced before it reaches its column. */
-type Coercion = 'text' | 'html' | 'number' | 'integer' | 'boolean' | 'array' | 'country';
+type Coercion = 'text' | 'html' | 'number' | 'integer' | 'boolean' | 'array' | 'country' | 'sourcing_url';
 
 /** One editable field: which column it writes, how it is coerced, and who owns it. */
 interface FieldSpec {
@@ -91,6 +92,7 @@ const FIELDS: Record<string, FieldSpec> = {
 
   category_id: { column: 'category_id', coerce: 'text', locks: true },
   supplier_id: { column: 'supplier_id', coerce: 'text' },
+  sourcing_url: { column: 'sourcing_url', coerce: 'sourcing_url' },
   tags: { column: 'tags', coerce: 'array' },
 
   featured_image_url: { column: 'featured_image_url', coerce: 'text', locks: true },
@@ -176,6 +178,8 @@ function coerceValue(value: unknown, coerce: Coercion, field: string): unknown {
       return value.map((v) => String(v).trim()).filter(Boolean);
     case 'country':
       return String(value).trim().toUpperCase().slice(0, 2) || null;
+    case 'sourcing_url':
+      return requireSourcingUrl(value);
     case 'html':
       return String(value);
     case 'text':
@@ -264,6 +268,13 @@ export async function GET(
          p.*,
          c.name AS category_name, c.slug AS category_slug,
          sup.name AS supplier_name,
+         /* Only variants with a page of their own; the rest use the product's. */
+         COALESCE((SELECT json_agg(json_build_object('id', v.id, 'title', v.title,
+                                                     'sourcing_url', v.sourcing_url)
+                                   ORDER BY v.position, v.id)
+                     FROM product_variants v
+                    WHERE v.product_id = p.id AND v.store_id = p.store_id
+                      AND v.sourcing_url IS NOT NULL), '[]'::json) AS variant_sourcing,
          COALESCE(lv.on_hand, 0)     AS on_hand,
          COALESCE(lv.committed, 0)   AS committed,
          COALESCE(lv.available, 0)   AS available,

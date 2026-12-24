@@ -20,6 +20,7 @@ beforeAll(() => {
     matches: false, media: query, onchange: null, addEventListener: jest.fn(),
     removeEventListener: jest.fn(), addListener: jest.fn(), removeListener: jest.fn(), dispatchEvent: jest.fn(),
   })) as unknown as typeof window.matchMedia;
+  Element.prototype.scrollIntoView ??= () => undefined;
   window.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 });
 
@@ -70,4 +71,51 @@ it('keeps them on a product without options', async () => {
   const body = await saveRenamed(false);
   expect(screen.getByRole('textbox', { name: /^SKU/ })).toHaveValue('TEE');
   for (const field of PER_VARIANT) expect(body).toHaveProperty(field);
+});
+
+describe('sourcing', () => {
+  const suppliers = [
+    { id: 's1', name: 'Printify', is_active: true },
+    { id: 's2', name: 'Old mill', is_active: false },
+    { id: 's3', name: 'Closed shop', is_active: false },
+  ];
+
+  function show(over: Partial<Product> = {}) {
+    const onSave = jest.fn(async (body: unknown) => void body);
+    render(
+      <MantineProvider env="test">
+        <ProductEditForm product={{ ...product, ...over } as Product} categories={[]} suppliers={suppliers}
+          onSave={onSave} onCancel={() => undefined} />
+      </MantineProvider>
+    );
+    return onSave;
+  }
+
+  it('saves the supplier and the link', async () => {
+    const user = userEvent.setup();
+    const onSave = show();
+    await user.click(screen.getByRole('textbox', { name: 'Supplier' }));
+    await user.click(await screen.findByRole('option', { name: 'Printify' }));
+    await user.type(screen.getByLabelText('Sourcing link'), 'https://printify.com/app/1');
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ supplier_id: 's1', sourcing_url: 'https://printify.com/app/1' })
+    ));
+  });
+
+  it('refuses an unsafe link before sending it', async () => {
+    const user = userEvent.setup();
+    const onSave = show();
+    await user.type(screen.getByLabelText('Sourcing link'), 'javascript:alert(1)');
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByText('The link has to start with https://')).toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('keeps an inactive supplier only where it is already chosen', async () => {
+    show({ supplier_id: 's2' } as Partial<Product>);
+    expect(screen.getByRole('textbox', { name: 'Supplier' })).toHaveValue('Old mill (inactive)');
+    await userEvent.click(screen.getByRole('textbox', { name: 'Supplier' }));
+    expect(screen.queryByRole('option', { name: /Closed shop/ })).not.toBeInTheDocument();
+  });
 });

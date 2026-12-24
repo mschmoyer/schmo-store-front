@@ -4627,3 +4627,44 @@ is not supported.
       address may have 10 unpaid checkouts open, of at most 99 of an item.
 - [ ] On checkout, leaving an address field reprices the cart and disables the pay button for a moment, so a
       click at that instant is lost. Older than this change.
+
+## Where a product is ordered from, and lists that stay as they were left (2026-12-24)
+
+- [x] A sourcing link on products, and optionally on a variant (migration 048, `src/lib/catalog/sourcing.ts`)
+- [x] Supplier and link are edited on the product page; "Purchase more" there and on each order line
+- [x] Order lines link to their product
+- [x] Products opens on active products
+- [x] Filters, sort, page size and view are remembered per user and store (`src/hooks/useStoredQuery.ts`,
+      `src/hooks/useStoredSetting.ts`)
+- [x] Fixed on the way: deleting a supplier that products still named failed; two purchase-order status
+      filters were not statuses, so choosing them showed an error, and three real ones were missing
+
+**Why**: a merchant who has products made to order needs to get back to the page each was set up on when an
+order comes in. The supplier was stored, but the product page had no field for it and nothing held a link.
+
+### Decisions
+
+**A link, not a purchase.** It opens the supplier's page in a new tab. It raises no purchase order and moves
+no stock, because many of these products are made for one customer and never enter stock.
+
+**The variant's link wins, and most variants have none.** If the variant sold has since been deleted, the
+order shows the product's link and says so.
+
+**Order lines read the link live.** Unlike price and name it is not a record of the sale: the useful page is
+the current one.
+
+**https only, without a username or password**, checked when saved, by the database, and again when shown.
+
+**The address wins over what is remembered.** Settings are restored only when the address says nothing about
+the view, and are saved only when someone changes one, so opening a shared link does not alter them. Every
+view is written into the address, including All; otherwise Back to All would restore the previous filter.
+
+**Search text, page numbers and picked dates are not remembered.** Searches on orders and customers are
+people's names and email addresses.
+
+### TODO
+
+- [ ] The CSV export and import do not carry sourcing links.
+- [ ] One supplier per product; a variant cannot name a different one. No supplier website or sourcing notes.
+- [ ] An order cannot be turned into a purchase order, and a purchase order is not sent to the supplier.
+- [ ] Settings are kept in one browser and do not follow a person to another.

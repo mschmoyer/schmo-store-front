@@ -356,6 +356,9 @@ export interface Product {
   override_images: string[];
   discount_type?: 'percentage' | 'fixed';
   discount_value?: number;
+  supplier_id?: UUID | null;
+  /** Supplier page this is ordered or made on. Merchant-only. */
+  sourcing_url?: string | null;
   hs_code?: string;
   hs_code_description?: string;
   hs_code_confidence?: number;

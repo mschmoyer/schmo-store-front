@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Alert,
@@ -30,6 +30,7 @@ import {
 } from '@tabler/icons-react';
 import RichTextEditor from './RichTextEditor';
 import ImageGalleryManager from './ImageGalleryManager';
+import { parseSourcingUrl } from '@/lib/catalog/sourcing';
 import { Product } from '@/types/database';
 
 interface ImageItem {
@@ -56,6 +57,8 @@ const VARIANT_SUMMARY_FIELDS = [
 interface ProductEditFormProps {
   product: Product & { has_options?: boolean };
   categories: Array<{ id: string; name: string }>;
+  /** The store's suppliers. Inactive ones are offered only where already chosen. */
+  suppliers?: Array<{ id: string; name: string; is_active: boolean }>;
   onSave: (updatedProduct: Partial<Product>) => Promise<void>;
   onCancel: () => void;
   loading?: boolean;
@@ -78,6 +81,7 @@ interface ProductEditFormProps {
 export default function ProductEditForm({
   product,
   categories,
+  suppliers = [],
   onSave,
   onCancel,
   loading = false,
@@ -109,6 +113,10 @@ export default function ProductEditForm({
     // Categories and Tags
     category_id: product.category_id || '',
     tags: product.tags || [],
+
+    // Sourcing
+    supplier_id: product.supplier_id || '',
+    sourcing_url: product.sourcing_url || '',
     
     // Shipping — the fields carriers quote rates against, which used to live in a tab that
     // discarded them.
@@ -152,7 +160,8 @@ export default function ProductEditForm({
       weight: product.weight ?? null,
       weight_unit: product.weight_unit || 'lb',
       track_inventory: product.track_inventory ?? true,
-      allow_backorder: product.allow_backorder ?? false
+      allow_backorder: product.allow_backorder ?? false,
+      sourcing_url: product.sourcing_url || ''
     }));
   }
 
@@ -209,6 +218,17 @@ export default function ProductEditForm({
     document.addEventListener('click', intercept, true);
     return () => document.removeEventListener('click', intercept, true);
   }, [hasChanges]);
+
+  /* An order line with no link leads here. The page fetches before it renders this form, so the
+   * browser has already given up looking for the anchor. */
+  const sourcingRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (window.location.hash !== '#sourcing') return;
+    sourcingRef.current?.focus({ preventScroll: true });
+    /* Near the top, because the description editor loads later and pushes it down. */
+    sourcingRef.current?.scrollIntoView?.({ block: 'start' });
+  }, []);
+
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
 
   const handleFieldChange = useCallback((field: string, value: string | number | boolean | null | string[]) => {
@@ -278,6 +298,9 @@ export default function ProductEditForm({
     if (formData.meta_description && formData.meta_description.length > 160) {
       newErrors.meta_description = 'Meta description should be 160 characters or less';
     }
+
+    const sourcing = parseSourcingUrl(formData.sourcing_url);
+    if (sourcing.error !== undefined) newErrors.sourcing_url = sourcing.error;
 
     setValidationErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -720,6 +743,56 @@ export default function ProductEditForm({
                 )}
               </>
             )}
+          </Stack>
+        </Card>
+
+        <Card withBorder p="md">
+          <Stack gap="md">
+            <Box>
+              <Text size="md" fw={600}>Sourcing</Text>
+              <Text size="xs" c="dimmed">
+                Where you order or make this product. Only you see this; shoppers never do.
+              </Text>
+            </Box>
+            <TextInput
+              id="sourcing"
+              ref={sourcingRef}
+              classNames={{ input: 'scroll-mt-40' }}
+              type="url"
+              label="Sourcing link"
+              placeholder="https://printify.com/app/products/..."
+              description={
+                hasOptions
+                  ? 'The supplier page for this product. A variant can have its own link under Options and variants.'
+                  : 'The supplier page for this product. Purchase more opens it from here and from orders.'
+              }
+              value={formData.sourcing_url}
+              onChange={(e) => handleFieldChange('sourcing_url', e.target.value)}
+              error={validationErrors.sourcing_url}
+            />
+            <Select
+              label="Supplier"
+              placeholder="No supplier"
+              data={suppliers
+                .filter((supplier) => supplier.is_active || supplier.id === formData.supplier_id)
+                .map((supplier) => ({
+                  value: supplier.id,
+                  label: supplier.is_active ? supplier.name : `${supplier.name} (inactive)`
+                }))}
+              value={formData.supplier_id || null}
+              onChange={(value) => handleFieldChange('supplier_id', value || '')}
+              clearable
+              searchable
+              nothingFoundMessage="No suppliers yet"
+              description={
+                <>
+                  Add one on the{' '}
+                  <Anchor component={Link} href="/admin/suppliers" size="xs">
+                    suppliers page
+                  </Anchor>
+                </>
+              }
+            />
           </Stack>
         </Card>
 

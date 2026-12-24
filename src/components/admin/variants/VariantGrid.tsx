@@ -23,7 +23,7 @@ export const PAGE_SIZE = 50;
 
 const HEADINGS = [
   'SKU', 'Barcode', 'Price', 'Sale price', 'Cost', 'Stock', 'Weight', 'Ships', 'Track',
-  'Backorder', 'Visible', 'Image', 'Remove',
+  'Backorder', 'Visible', 'Image', 'Sourcing link', 'Remove',
 ];
 
 /** Props for {@link VariantGrid}. */
@@ -196,7 +196,7 @@ export function VariantGrid({
         />
       )}
 
-      <Table.ScrollContainer minWidth={1300}>
+      <Table.ScrollContainer minWidth={1450}>
         <Table aria-label="Variants" verticalSpacing={4} horizontalSpacing={6}>
           <Table.Thead>
             <Table.Tr>

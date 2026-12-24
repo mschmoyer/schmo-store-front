@@ -35,6 +35,7 @@ import { useRouter } from 'next/navigation';
 import { attentionLabel } from '@/lib/catalog/attention';
 import ProductEditForm from '@/components/admin/ProductEditForm';
 import { VariantEditor, uploadedImages } from '@/components/admin/variants';
+import { PurchaseMoreButton } from '@/components/admin/PurchaseMore';
 import ProductAnalytics from '@/components/admin/ProductAnalytics';
 import { Product } from '@/types/database';
 
@@ -52,6 +53,8 @@ interface EnhancedProduct extends Product {
   has_options: boolean;
   /** Fields the merchant has claimed, which the ShipStation sync will not overwrite. */
   field_locks: string[];
+  /** Variants with a supplier page of their own. */
+  variant_sourcing: Array<{ id: string; title: string; sourcing_url: string }>;
   sales_data: {
     total_sales: number;
     total_revenue: number;
@@ -117,6 +120,7 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
   // State management
   const [product, setProduct] = useState<EnhancedProduct | null>(null);
   const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([]);
+  const [suppliers, setSuppliers] = useState<Array<{ id: string; name: string; is_active: boolean }>>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -197,6 +201,17 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
       }
     } catch (err) {
       console.error('Error fetching categories:', err);
+    }
+  }, []);
+
+  /** Fetch suppliers for the sourcing fields. Without them the rest of the form still works. */
+  const fetchSuppliers = useCallback(async () => {
+    try {
+      const response = await fetch('/api/admin/suppliers');
+      const result = await response.json();
+      if (response.ok && result.success) setSuppliers(result.data ?? []);
+    } catch (err) {
+      console.error('Error fetching suppliers:', err);
     }
   }, []);
 
@@ -343,10 +358,11 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
       if (id) {
         fetchProduct(id);
         fetchCategories();
+        fetchSuppliers();
       }
     };
     loadData();
-  }, [params, fetchProduct, fetchCategories]);
+  }, [params, fetchProduct, fetchCategories, fetchSuppliers]);
 
   // Show loading state
   if (loading) {
@@ -449,6 +465,18 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
         </Box>
 
         <Group>
+          <PurchaseMoreButton
+            url={product.sourcing_url ?? null}
+            variants={product.variant_sourcing ?? []}
+            supplierName={
+              suppliers.find((supplier) => supplier.id === product.supplier_id)?.name ?? null
+            }
+            onAdd={() => {
+              setActiveTab('details');
+              /* After the tab has rendered its panel. */
+              setTimeout(() => document.getElementById('sourcing')?.focus(), 0);
+            }}
+          />
           <Button
             variant="light"
             leftSection={<IconEye size={16} />}
@@ -512,6 +540,7 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
           <ProductEditForm
             product={product}
             categories={categories}
+            suppliers={suppliers}
             onSave={handleSave}
             onCancel={handleBack}
             loading={saving}

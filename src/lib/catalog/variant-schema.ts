@@ -7,6 +7,7 @@
 
 import { z } from 'zod';
 
+import { parseSourcingUrl } from './sourcing';
 import { MAX_OPTIONS, MAX_VARIANTS, combinationKey } from './variants';
 
 const cents = z.number().int().min(0).max(100_000_000);
@@ -49,6 +50,17 @@ const variantSchema = z
     allowBackorder: z.boolean(),
     imageMediaId: z.string().uuid().nullable(),
     isActive: z.boolean(),
+    /** The variant's own supplier page. Null uses the product's; left out keeps what is stored. */
+    sourcingUrl: z
+      .string()
+      .nullable()
+      .transform((value, ctx) => {
+        const parsed = parseSourcingUrl(value ?? '');
+        if (parsed.error === undefined) return parsed.url;
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: parsed.error });
+        return z.NEVER;
+      })
+      .optional(),
     /**
      * A change of stock, as what the merchant saw and what they typed. The difference is what gets
      * applied, so a sale made while the page was open is not undone by saving it.

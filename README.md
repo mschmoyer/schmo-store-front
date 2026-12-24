@@ -304,6 +304,10 @@ node scripts/grant-admin.js you@example.com --revoke
 - **Restocking**: Select what needs ordering and turn it straight into a purchase order
 - **Quarantine**: Units held back from sale without leaving the shelf
 - **Purchase Orders**: Create, manage, and receive inventory against that ledger
+- **Sourcing links**: Keep the supplier page each product or variant is ordered or made on, and open it
+  from the product or from an order with "Purchase more". It only opens the page; nothing is ordered
+- **Remembered views**: Admin lists reopen with the last filters, sort and page size used, per person and
+  store, in that browser. Products starts on active products
 - **Analytics**: Store performance and visitor tracking
 - **Coupon System**: Create and manage discount codes
 - **AI Page Composer**: Describe the business and get a validated draft home page - preset,
