@@ -306,6 +306,23 @@ export function buildWebhookUrl(baseUrl: string, token: string): string {
   return `${baseUrl.replace(/\/+$/, '')}/api/shipstation/webhook/${token}`;
 }
 
+/**
+ * The stored key, or null when there is none or it cannot be read.
+ *
+ * An unreadable key must not stop the merchant replacing it.
+ *
+ * @param row - The store's integration row, if any.
+ * @returns The plaintext key, or null.
+ */
+function readKey(row: IntegrationRow | null): string | null {
+  if (!row?.api_key_encrypted) return null;
+  try {
+    return decryptSecret(row.api_key_encrypted);
+  } catch {
+    return null;
+  }
+}
+
 /** Fields accepted when a merchant connects or updates ShipStation. */
 export interface SaveCredentialsInput {
   storeId: string;
@@ -324,7 +341,7 @@ export interface SaveCredentialsInput {
  * Create or update a store's ShipStation credentials, encrypted at rest.
  *
  * Always ensures the store has a webhook token, so the merchant is never shown a webhook URL that
- * does not yet exist.
+ * does not yet exist. Routes save through `saveConnection`, which also registers the webhooks.
  *
  * @param input - Credentials and settings to persist.
  * @returns The resulting integration id and webhook token.
@@ -346,6 +363,10 @@ export async function saveCredentials(
       : encryptSecret(input.apiSecret);
 
   const webhookToken = existing?.webhook_token ?? generateToken();
+
+  // Webhooks belong to the account behind the key. Keeping the old account's id would report a store as
+  // subscribed when its new account was never asked.
+  const keyChanged = Boolean(input.apiKey) && input.apiKey !== readKey(existing);
 
   // Keep a mask in configuration so the summary endpoint can render without touching the key.
   const plaintextForMask =
@@ -371,6 +392,8 @@ export async function saveCredentials(
               auto_sync_enabled = $5,
               auto_sync_interval = $6,
               webhook_token = $7,
+              webhook_id = CASE WHEN $9::boolean THEN NULL ELSE webhook_id END,
+              webhook_registered_at = CASE WHEN $9::boolean THEN NULL ELSE webhook_registered_at END,
               credentials_encryption_version = 1,
               updated_at = NOW()
         WHERE id = $8`,
@@ -382,7 +405,8 @@ export async function saveCredentials(
         input.autoSyncEnabled ?? existing.auto_sync_enabled ?? false,
         input.autoSyncInterval ?? existing.auto_sync_interval ?? '1hour',
         webhookToken,
-        existing.id
+        existing.id,
+        keyChanged
       ]
     );
 

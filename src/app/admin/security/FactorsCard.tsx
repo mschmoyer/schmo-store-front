@@ -1,11 +1,10 @@
 'use client';
 
 import * as React from 'react';
-import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser';
-import { fetchWithStepUp } from '@/components/auth';
+import { browserSupportsWebAuthn } from '@simplewebauthn/browser';
+import { TotpSetup, addPasskey, fetchWithStepUp } from '@/components/auth';
 import styles from '@/components/auth/Auth.module.css';
-import { Badge, Button, Card, CardBody, CardHeader } from '@/components/ui';
-import { TotpSetup } from './TotpSetup';
+import { Badge, Button, Card, CardBody, CardHeader, Modal } from '@/components/ui';
 
 /** `GET /api/auth/mfa`. */
 export interface FactorState {
@@ -18,16 +17,6 @@ interface FactorsCardProps {
   factors: FactorState;
   /** Called after any change, with new backup codes when some were issued. */
   onChanged: (codes?: string[] | null) => void;
-}
-
-/**
- * Name a passkey after the device making it, so a list of them means something later.
- *
- * @returns E.g. `Mac`, or `Passkey`.
- */
-function deviceName(): string {
-  const match = /iPhone|iPad|Android|Mac|Windows|CrOS|Linux/.exec(navigator.userAgent)?.[0];
-  return match === 'CrOS' ? 'Chromebook' : (match ?? 'Passkey');
 }
 
 /**
@@ -60,33 +49,18 @@ export function FactorsCard({ factors, onChanged }: FactorsCardProps): React.Rea
     setError(null);
     try {
       await action();
-    } catch (failure) {
-      const name = failure instanceof Error ? failure.name : '';
-      setError(
-        name === 'NotAllowedError'
-          ? 'Passkey setup was cancelled.'
-          : name === 'InvalidStateError'
-            ? 'This device already has a passkey for your account.'
-            : 'That didn’t work. Try again.'
-      );
+    } catch {
+      setError('That didn’t work. Try again.');
     } finally {
       setBusy(null);
     }
   };
 
-  const addPasskey = (): Promise<void> =>
+  const newPasskey = (): Promise<void> =>
     run('passkey', async () => {
-      const options = await send<Parameters<typeof startRegistration>[0]['optionsJSON']>(
-        '/api/auth/mfa/passkeys',
-        'POST'
-      );
-      if (!options) return;
-      const response = await startRegistration({ optionsJSON: options.data });
-      const added = await send<{ backupCodes: string[] | null }>('/api/auth/mfa/passkeys', 'PUT', {
-        response,
-        name: deviceName(),
-      });
-      if (added) onChanged(added.data.backupCodes);
+      const added = await addPasskey(fetchWithStepUp);
+      if ('error' in added) setError(added.error);
+      else onChanged(added.backupCodes);
     });
 
   const remove = (key: string, url: string, body?: unknown): Promise<void> =>
@@ -139,7 +113,7 @@ export function FactorsCard({ factors, onChanged }: FactorsCardProps): React.Rea
               size="sm"
               loading={busy === 'passkey'}
               disabled={!browserSupportsWebAuthn()}
-              onClick={() => void addPasskey()}
+              onClick={() => void newPasskey()}
             >
               Add passkey
             </Button>
@@ -185,13 +159,15 @@ export function FactorsCard({ factors, onChanged }: FactorsCardProps): React.Rea
           </p>
         ) : null}
         {addingTotp ? (
-          <TotpSetup
-            onClose={() => setAddingTotp(false)}
-            onAdded={(codes) => {
-              setAddingTotp(false);
-              onChanged(codes);
-            }}
-          />
+          <Modal opened onClose={() => setAddingTotp(false)} size="sm" title="Set up an authenticator app">
+            <TotpSetup
+              request={fetchWithStepUp}
+              onAdded={(codes) => {
+                setAddingTotp(false);
+                onChanged(codes);
+              }}
+            />
+          </Modal>
         ) : null}
       </CardBody>
     </Card>
