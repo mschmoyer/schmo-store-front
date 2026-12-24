@@ -203,7 +203,7 @@
   margin-top: var(--st-space-10);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  max-width: 76ch;
+  max-width: min(76ch, 100%);
 }
 
 .tags {

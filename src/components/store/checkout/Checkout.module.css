@@ -497,7 +497,7 @@
 
 .confirmLead {
   color: var(--st-text-muted);
-  max-width: 56ch;
+  max-width: min(56ch, 100%);
   line-height: 1.6;
 }
 

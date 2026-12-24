@@ -100,7 +100,7 @@
 .sectionSub {
   color: var(--st-text-muted);
   font-size: var(--st-body);
-  max-width: 62ch;
+  max-width: min(62ch, 100%);
 }
 
 .eyebrow {

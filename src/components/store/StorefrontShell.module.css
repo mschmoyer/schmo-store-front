@@ -21,8 +21,9 @@
   overflow-wrap: break-word;
 }
 
-/* In a centred column text is as wide as its longest word, so it has to be told where to stop. */
-.root :where(p, blockquote, h1, h2, h3, h4, li, dd) {
+/* In a centred column text is as wide as its longest word, so it has to be told where to stop.
+   No specificity: a component with a line length of its own keeps it, written `min(62ch, 100%)`. */
+:where(.root) :where(p, blockquote, h1, h2, h3, h4, li, dd) {
   max-width: 100%;
 }
 
