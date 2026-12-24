@@ -4627,3 +4627,36 @@ is not supported.
       address may have 10 unpaid checkouts open, of at most 99 of an item.
 - [ ] On checkout, leaving an address field reprices the cart and disables the pay button for a moment, so a
       click at that instant is lost. Older than this change.
+
+---
+
+## An image behind the whole page (2026-12-24)
+
+- [x] Theme > Background image: upload, fit, focus, pattern size, fade. Off by default; a shop without one
+      renders the same bytes
+- [x] The × that clears an image could not be clicked with a mouse, nor could Paste and Show on the
+      onboarding key field: the shared input passed every click through to the text box
+- [x] Audit and plan for the rest of the builder: `docs/plans/site-builder.md`
+
+**Why**: a shop's atmosphere stopped at the hero. Custom CSS could put an image on the page, but section
+backgrounds covered it, only uploaded images were allowed, and nothing kept text readable.
+
+### Decisions
+
+**The merchant sets a fade; the engine sets its floor.** An image can hold any colour, so text is checked
+against the worst pixel the fade can leave. Asking for less gets the floor, and the customizer says so.
+
+**Only page-coloured bands turn clear.** Cards, header, footer and tinted bands keep their colour, so prices
+and navigation never sit on a picture.
+
+**"Fill the screen" is a fixed layer, not `background-attachment: fixed`,** which iOS Safari ignores.
+
+**It is hidden for `prefers-contrast: more` and forced colours.**
+
+### TODO
+
+- [ ] Checked in Chromium only. iOS Safari needs a look on a real phone.
+- [ ] `npm test` runs files in parallel on one database, so the platform-wide totals in
+      `customers.test.ts` sometimes fail when `order-emails.test.ts` cancels its order between two reads.
+      Happens on `main` too. CI uses `--runInBand` and is not affected.
+

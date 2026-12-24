@@ -118,6 +118,13 @@ export const BASE_THEME: StorefrontTheme = {
     layout: 'columns',
     showNewsletter: true,
   },
+  pageBackground: {
+    image: '',
+    fit: 'cover',
+    focus: 'center',
+    tileSize: 320,
+    veil: 80,
+  },
   custom: {},
 };
 

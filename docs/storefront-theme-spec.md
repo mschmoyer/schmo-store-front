@@ -71,6 +71,13 @@ interface StorefrontTheme {
     announcement?: { text: string; href?: string; enabled: boolean };
   };
   footer: { layout: 'columns' | 'minimal'; showNewsletter: boolean; };
+  pageBackground?: {         // an image behind every page; see §4
+    image: string;           // same-origin path or https URL; '' is off
+    fit: 'cover' | 'top' | 'tile';
+    focus: 'center' | 'top' | 'bottom' | 'left' | 'right';
+    tileSize: number;        // px, for tile
+    veil: number;            // % of the page colour over the image; raised if text needs it
+  };
   custom?: { css?: string };   // sanitized, see §7
 }
 ```
@@ -114,6 +121,10 @@ stores from looking broken.
   `src/components/store/**` or `src/app/store/**` is a defect.
 - `prefers-reduced-motion` and the accessibility floor in `docs/design-system.md` §7 apply here too;
   a merchant cannot opt out of accessibility.
+- `pageBackground` paints on `.storefront::before`, under everything, and page-coloured bands turn clear
+  so it shows between sections. Header, footer, cards and tinted bands keep their own colour. The page
+  colour is laid over the image at `veil`%, or more if the theme's text needs it (`page-background.ts`).
+  With no image, no rule is emitted.
 
 ## 5. Curated fonts
 

@@ -129,6 +129,22 @@ export interface ThemeFooter {
   showNewsletter: boolean;
 }
 
+/** `cover` fills the window, `top` runs across the top and fades out, `tile` repeats. */
+export type PageBackgroundFit = 'cover' | 'top' | 'tile';
+export type PageBackgroundFocus = 'center' | 'top' | 'bottom' | 'left' | 'right';
+
+export interface ThemePageBackground {
+  /** Same-origin path or `https:` URL. Empty means no image. See `pageBackgroundSrc`. */
+  image: string;
+  fit: PageBackgroundFit;
+  /** The part to keep in view when `cover` or `top` crops the image. */
+  focus: PageBackgroundFocus;
+  /** Width of one repeat in px, for `tile`. */
+  tileSize: number;
+  /** Percent of the page colour laid over the image. Raised when text would not be readable. */
+  veil: number;
+}
+
 export interface ThemeCustom {
   /** Merchant-authored CSS. Hostile input; always run through `sanitizeCustomCss`. */
   css?: string;
@@ -145,6 +161,8 @@ export interface StorefrontTheme {
   productCard: ThemeProductCard;
   header: ThemeHeader;
   footer: ThemeFooter;
+  /** Read through `pageBackground()`: the URL and veil in here are unchecked. */
+  pageBackground?: ThemePageBackground;
   custom?: ThemeCustom;
 }
 
@@ -409,6 +427,19 @@ export const themeFooterInputSchema = z
 /** Hard cap on merchant CSS. Mirrors `MAX_CUSTOM_CSS_LENGTH` in `sanitize.ts`. */
 export const MAX_CUSTOM_CSS_LENGTH = 20_000;
 
+export const themePageBackgroundInputSchema = z
+  .object({
+    // Any string: this autosaves as it is typed, and half a URL must not fail the whole draft.
+    // `pageBackgroundSrc` decides at render whether it is painted.
+    image: z.string().max(2048),
+    fit: z.enum(['cover', 'top', 'tile']),
+    focus: z.enum(['center', 'top', 'bottom', 'left', 'right']),
+    tileSize: z.number().min(40).max(1200),
+    veil: z.number().min(0).max(100),
+  })
+  .partial()
+  .strict();
+
 export const themeCustomInputSchema = z
   .object({
     css: z.string().max(MAX_CUSTOM_CSS_LENGTH, 'Custom CSS is too long'),
@@ -431,6 +462,7 @@ export const storefrontThemeInputSchema = z
     productCard: themeProductCardInputSchema,
     header: themeHeaderInputSchema,
     footer: themeFooterInputSchema,
+    pageBackground: themePageBackgroundInputSchema,
     custom: themeCustomInputSchema,
   })
   .partial()

@@ -192,7 +192,8 @@
   height: 18px;
 }
 
-.affixInteractive {
+/* Icons pass clicks through to the input. A button in the same place has to keep its own. */
+.affix :is(a, button) {
   pointer-events: auto;
 }
 

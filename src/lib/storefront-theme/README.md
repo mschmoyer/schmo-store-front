@@ -336,6 +336,21 @@ usability bug rather than a style.
 
 ---
 
+## `page-background.ts`
+
+```ts
+pageBackgroundSrc(value: unknown): string          // same-origin path or https URL, else ''
+pageBackground(theme: StorefrontTheme): PageBackground | null
+ensureOverImage(color, grounds, image, target?): string
+```
+
+An image can hold any colour, so text over it is checked against the lightest and darkest pixel the veil
+can leave. `pageBackground` finds the smallest veil at which the theme's text can pass and uses the
+larger of that and the merchant's own. `ensureOverImage` then adjusts one ink; without an image it is
+`ensureContrast`.
+
+---
+
 ## `sanitize.ts`
 
 ```ts

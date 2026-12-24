@@ -16,6 +16,7 @@ import {
   IconLayoutNavbar,
   IconLetterCase,
   IconPalette,
+  IconPhoto,
   IconSettings,
   IconTemplate,
   type IconProps,
@@ -30,6 +31,7 @@ const ICONS: Record<string, React.ComponentType<IconProps>> = {
   IconLayoutNavbar,
   IconLetterCase,
   IconPalette,
+  IconPhoto,
   IconTemplate,
 };
 

@@ -44,6 +44,7 @@ import {
   SCALE_MULTIPLIER,
 } from './defaults';
 import { fontStack } from './fonts';
+import { ensureOverImage, pageBackground } from './page-background';
 import { getPreset } from './presets';
 import { sanitizeCustomCss, type SanitizeResult } from './sanitize';
 import type { ResolvedTheme, StorefrontTheme, StorefrontThemeInput } from './types';
@@ -187,6 +188,8 @@ export interface DerivedColors {
  *    non-text UI.
  *  - `success` / `warning` / `danger` are lifted to 3:1 so status colors never
  *    vanish into the page.
+ *  - With a page background image, everything drawn straight onto the page also
+ *    clears those floors against the lightest and darkest pixel it can produce.
  *  - Shadows are tinted with a near-black that inherits the surface's hue, so a
  *    warm theme stays warm all the way down into its elevation.
  *
@@ -234,6 +237,9 @@ export function deriveTokens(theme: StorefrontTheme): DerivedColors {
     ? adjustLightness(surface, -0.025)
     : mix(surface, darkInk, 0.045);
 
+  // Null for a shop without one, whose colours must come out as they always have.
+  const image = pageBackground(theme);
+
   // The sunken fill is in this list because real UI puts text on it: inset
   // panels, wells, and the disabled button treatment. On a light theme it is
   // *darker* than the page, so muted ink that clears 4.5:1 against the surface
@@ -241,13 +247,19 @@ export function deriveTokens(theme: StorefrontTheme): DerivedColors {
   // illegible.
   const inkGrounds = [surface, surfaceRaised, surfaceSunken];
 
-  const text = ensureContrast(theme.brand.text, inkGrounds, CONTRAST_TEXT);
-  const textMuted = ensureContrast(theme.brand.textMuted, inkGrounds, CONTRAST_TEXT);
-  const borderStrong = deriveStrongBorder(theme.brand.border, surface, text);
+  const text = ensureOverImage(theme.brand.text, inkGrounds, image, CONTRAST_TEXT);
+  const textMuted = ensureOverImage(theme.brand.textMuted, inkGrounds, image, CONTRAST_TEXT);
+  const strong = deriveStrongBorder(theme.brand.border, surface, text);
+  const borderStrong = image ? ensureOverImage(strong, [surface], image, CONTRAST_UI) : strong;
 
-  const success = ensureContrast(theme.brand.success, [surface], CONTRAST_UI);
-  const warning = ensureContrast(theme.brand.warning, [surface], CONTRAST_UI);
-  const danger = ensureContrast(theme.brand.danger, [surface], CONTRAST_UI);
+  // Held to the text ratio over an image, because prices and stock levels are written in them.
+  const status = (color: string): string =>
+    image?.grounds.length
+      ? ensureOverImage(color, [surface], image, CONTRAST_TEXT)
+      : ensureContrast(color, [surface], CONTRAST_UI);
+  const success = status(theme.brand.success);
+  const warning = status(theme.brand.warning);
+  const danger = status(theme.brand.danger);
 
   const tint = deriveShadowTint(surface);
   const overlay = rgba(tint, isDarkScheme ? 0.72 : 0.55);

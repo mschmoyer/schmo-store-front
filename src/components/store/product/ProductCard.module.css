@@ -221,7 +221,7 @@
 }
 
 .nameLink:hover {
-  color: var(--st-brand);
+  color: var(--stx-brand-ink, var(--st-brand));
 }
 
 .meta {

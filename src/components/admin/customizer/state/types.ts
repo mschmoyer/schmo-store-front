@@ -27,6 +27,7 @@ export type Selection =
 export type ThemeGroupId =
   | 'presets'
   | 'colors'
+  | 'page-background'
   | 'typography'
   | 'shape'
   | 'buttons'

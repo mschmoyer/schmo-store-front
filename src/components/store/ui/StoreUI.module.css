@@ -33,7 +33,8 @@
 }
 
 .bandSurface {
-  background-color: var(--st-surface);
+  /* Clear when the page has a background image, so the image runs behind the content. */
+  background-color: var(--stx-band-surface, var(--st-surface));
 }
 
 .bandSunken {
@@ -104,7 +105,7 @@
   font-weight: 600;
   letter-spacing: 0.09em;
   text-transform: uppercase;
-  color: var(--st-brand);
+  color: var(--stx-brand-ink, var(--st-brand));
 }
 
 /* -- Button --------------------------------------------------------------- */
@@ -453,7 +454,7 @@
 }
 
 .link {
-  color: var(--st-brand);
+  color: var(--stx-brand-ink, var(--st-brand));
   text-decoration: none;
   font-weight: 600;
   border-bottom: 1px solid transparent;

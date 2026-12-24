@@ -13,7 +13,7 @@
  * "Roomy") is a product decision, not a type.
  */
 
-import type { SettingField } from '@/lib/storefront-theme';
+import { BASE_THEME, type SettingField } from '@/lib/storefront-theme';
 
 import type { ThemeGroupId } from '../state/types';
 
@@ -29,6 +29,11 @@ export interface ThemeFieldDescriptor {
   coerce?: (value: unknown) => unknown;
   /** Render a select as a segmented control. Set for short, scannable choices. */
   segmented?: boolean;
+  /**
+   * Hide the control while it would have no effect.
+   * @param read - Reads the effective value at a theme path
+   */
+  showWhen?: (read: (path: string) => unknown) => boolean;
 }
 
 export interface ThemeGroup {
@@ -124,7 +129,11 @@ export const COLOR_FIELDS: ThemeFieldDescriptor[] = [
     'Leave on auto and this is always readable, whatever brand colour you pick.',
     true,
   ),
-  color('brand.surface', 'Page background'),
+  color(
+    'brand.surface',
+    'Page background',
+    'The colour behind every page. To put a picture there, see Background image.',
+  ),
   color('brand.surfaceRaised', 'Card background'),
   color('brand.text', 'Text'),
   color('brand.textMuted', 'Muted text', 'Captions, meta lines and secondary copy.'),
@@ -141,6 +150,82 @@ export const COLOR_FIELDS: ThemeFieldDescriptor[] = [
     ],
     { segmented: true, help: 'Tells the engine how to build shadows and overlays.' },
   ),
+];
+
+/** The other settings only mean something once there is an image. */
+const hasPageImage = (read: (path: string) => unknown): boolean =>
+  Boolean(read('pageBackground.image'));
+
+export const PAGE_BACKGROUND_FIELDS: ThemeFieldDescriptor[] = [
+  {
+    path: 'pageBackground.image',
+    field: {
+      id: 'pageBackground.image',
+      label: 'Background image',
+      type: 'image',
+      default: '',
+      help: 'Shown behind every page of your shop. Cards, the header and the footer keep their own colour. Upload an image above, or paste an image URL (https).',
+    },
+  },
+  {
+    ...select(
+      'pageBackground.fit',
+      'Fit',
+      [
+        ['cover', 'Fill the screen'],
+        ['top', 'Top of page'],
+        ['tile', 'Repeat'],
+      ],
+      {
+        segmented: true,
+        help: 'Fill the screen stays still while the page scrolls. Top of page scrolls away and fades into your page colour. Repeat suits a pattern or texture.',
+      },
+    ),
+    showWhen: hasPageImage,
+  },
+  {
+    ...select(
+      'pageBackground.focus',
+      'Image focus',
+      [
+        ['center', 'Center'],
+        ['top', 'Top'],
+        ['bottom', 'Bottom'],
+        ['left', 'Left'],
+        ['right', 'Right'],
+      ],
+      { help: 'The part of the image to keep in view when it is cropped to fit a screen.' },
+    ),
+    showWhen: (read) => hasPageImage(read) && read('pageBackground.fit') !== 'tile',
+  },
+  {
+    path: 'pageBackground.tileSize',
+    field: {
+      id: 'pageBackground.tileSize',
+      label: 'Pattern size',
+      type: 'range',
+      default: BASE_THEME.pageBackground?.tileSize,
+      min: 80,
+      max: 960,
+      step: 20,
+      help: 'How wide one repeat is, in pixels.',
+    },
+    showWhen: (read) => hasPageImage(read) && read('pageBackground.fit') === 'tile',
+  },
+  {
+    path: 'pageBackground.veil',
+    field: {
+      id: 'pageBackground.veil',
+      label: 'Fade into the page colour',
+      type: 'range',
+      default: BASE_THEME.pageBackground?.veil,
+      min: 0,
+      max: 95,
+      step: 5,
+      help: 'Higher is calmer. It never goes so low that your text stops being readable.',
+    },
+    showWhen: hasPageImage,
+  },
 ];
 
 export const TYPOGRAPHY_FIELDS: ThemeFieldDescriptor[] = [
@@ -340,6 +425,13 @@ export const THEME_GROUPS: ThemeGroup[] = [
     icon: 'IconPalette',
     description: 'Brand, backgrounds, text and status',
     fields: COLOR_FIELDS,
+  },
+  {
+    id: 'page-background',
+    label: 'Background image',
+    icon: 'IconPhoto',
+    description: 'A picture or pattern behind every page.',
+    fields: PAGE_BACKGROUND_FIELDS,
   },
   {
     id: 'typography',

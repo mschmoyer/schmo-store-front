@@ -55,9 +55,13 @@ export function ThemeFieldsPanel({
   onApplyFix,
   disabled,
 }: ThemeFieldsPanelProps): React.ReactElement {
+  const read = (path: string): unknown => getIn(theme, path) ?? getIn(resolved, path);
+
   return (
     <div className={controlStyles.field} style={{ gap: 16 }}>
       {fields.map((descriptor) => {
+        if (descriptor.showWhen && !descriptor.showWhen(read)) return null;
+
         const Control =
           descriptor.segmented && descriptor.field.type === 'select'
             ? SegmentedControl

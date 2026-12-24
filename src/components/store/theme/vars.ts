@@ -1,3 +1,5 @@
+import { getImageProps } from 'next/image';
+
 import {
   CONTRAST_TEXT,
   CONTRAST_UI,
@@ -6,10 +8,15 @@ import {
   deriveShadowTint,
   deriveTokens,
   ensureContrast,
+  ensureOverImage,
   mix,
+  pageBackground,
+  parseHex,
   rgba,
   scrimFloor,
   toHex,
+  type PageBackground,
+  type PageBackgroundFocus,
   type ResolvedTheme,
 } from '@/lib/storefront-theme';
 
@@ -69,13 +76,14 @@ function buttonVars(theme: ResolvedTheme): string[] {
   // it did in the hero.
   const { brand, surface, surfaceRaised, surfaceSunken } = deriveTokens(theme);
   const grounds = [surface, surfaceRaised, surfaceSunken];
+  const image = pageBackground(theme);
 
   switch (theme.buttons.style) {
     case 'outline': {
       // An outline button is transparent, so its ground is whatever band or card
       // it lands on. Both are checked.
-      const label = ensureContrast(brand, grounds, CONTRAST_TEXT);
-      const edge = ensureContrast(brand, grounds, CONTRAST_UI);
+      const label = ensureOverImage(brand, grounds, image, CONTRAST_TEXT);
+      const edge = ensureOverImage(brand, grounds, image, CONTRAST_UI);
       return [
         ...shared,
         '--stx-btn-bg: transparent',
@@ -159,6 +167,107 @@ function heroScrimVars(theme: ResolvedTheme): string[] {
   ];
 }
 
+/** `background-position` for each focus the merchant can pick. */
+const FOCUS_POSITION: Record<PageBackgroundFocus, string> = {
+  center: 'center',
+  top: 'center top',
+  bottom: 'center bottom',
+  left: 'left center',
+  right: 'right center',
+};
+
+/**
+ * Build a CSS `url()` for an image at roughly the width it will be drawn.
+ *
+ * Goes through the image optimizer, so a phone is not sent the 2400px original. SVGs and local
+ * paths with a query string are used as they are, because the optimizer refuses both.
+ *
+ * @param src - A URL already accepted by `pageBackgroundSrc`
+ * @param width - Pixels needed across
+ * @returns A quoted `url()`, safe inside a `<style>` element
+ */
+function cssImage(src: string, width: number): string {
+  const direct = src.startsWith('/') && src.includes('?');
+  const { srcSet, src: original } = getImageProps({
+    src,
+    alt: '',
+    width,
+    height: width,
+    unoptimized: direct || undefined,
+  }).props;
+  const url = srcSet ? srcSet.split(' ')[0] : original;
+  return `url("${url.replace(/["\\<>\s]/g, encodeURIComponent)}")`;
+}
+
+/**
+ * Emit the rules that put an image behind every page.
+ *
+ * The image hangs on a pseudo-element rather than the wrapper's own background, for two reasons.
+ * `cover` has to fill the window, not a page several screens tall, and `background-attachment:
+ * fixed` is ignored by iOS. And a failed download then leaves the page colour, since the veil over
+ * the page colour is the page colour.
+ *
+ * Sits before the sentinel, so the preview adds, changes and removes it live. With no image this
+ * emits nothing at all.
+ *
+ * @param theme - The resolved theme
+ * @param scope - The already-escaped storefront selector
+ * @returns CSS rules, or an empty string
+ */
+function pageBackgroundRules(theme: ResolvedTheme, scope: string): string {
+  const image = pageBackground(theme);
+  const surface = parseHex(theme.brand.surface);
+  // No grounds means the veil has to hide the image, so there is nothing to download it for.
+  if (!image?.grounds.length || !surface) return '';
+
+  const veil = rgba(surface, image.veil);
+  const layers = (url: string): string => pageBackgroundLayers(image, url, veil, rgba(surface, 1));
+  // Page-coloured bands turn clear, and brand-coloured words need the same promise as other text.
+  const { brand, surfaceRaised, surfaceSunken } = deriveTokens(theme);
+  const ink = ensureOverImage(brand, [theme.brand.surface, surfaceRaised, surfaceSunken], image);
+
+  const box = {
+    cover: 'position: fixed; inset: 0; height: 100lvh;',
+    top: 'position: absolute; inset: 0 0 auto; height: min(100%, 120vh);',
+    tile: 'position: absolute; inset: 0;',
+  }[image.fit];
+  const small = image.fit === 'tile' ? image.tileSize * 2 : 1080;
+
+  return [
+    `${scope} { position: relative; isolation: isolate; --stx-band-surface: transparent; --stx-brand-ink: ${ink}; }`,
+    `${scope}::before { content: ""; z-index: -1; pointer-events: none; ${box} background: ${layers(cssImage(image.src, small))}; }`,
+    ...(image.fit === 'tile'
+      ? []
+      : [`@media (min-width: 768px) { ${scope}::before { background: ${layers(cssImage(image.src, 2048))}; } }`]),
+    `@media (prefers-contrast: more), (forced-colors: active) { ${scope}::before { display: none; } }`,
+  ].join('\n');
+}
+
+/**
+ * The `background` value for one page background: the veil, then the image under it.
+ *
+ * @param image - The page background
+ * @param url - The image as a CSS `url()`
+ * @param veil - The page colour at the veil's opacity
+ * @param solid - The page colour, opaque
+ * @returns A two-layer `background` value
+ */
+function pageBackgroundLayers(
+  image: PageBackground,
+  url: string,
+  veil: string,
+  solid: string,
+): string {
+  if (image.fit === 'tile') {
+    return `linear-gradient(${veil}, ${veil}), ${url} center top / ${image.tileSize}px auto repeat`;
+  }
+  const over =
+    image.fit === 'top'
+      ? `linear-gradient(${veil} 45%, ${solid})`
+      : `linear-gradient(${veil}, ${veil})`;
+  return `${over}, ${url} ${FOCUS_POSITION[image.focus]} / cover no-repeat`;
+}
+
 /**
  * Emit the renderer's derived custom-property block.
  *
@@ -191,7 +300,9 @@ export function rendererVars(theme: ResolvedTheme, scope: string): string {
     `--stx-border-visible: ${theme.shape.borderWidth === 0 ? '0px' : 'var(--st-border-width)'}`,
   ];
 
-  return `${scope} {\n${lines.map((line) => `  ${line};`).join('\n')}\n}`;
+  const vars = `${scope} {\n${lines.map((line) => `  ${line};`).join('\n')}\n}`;
+  const background = pageBackgroundRules(theme, scope);
+  return background ? `${vars}\n${background}` : vars;
 }
 
 /**

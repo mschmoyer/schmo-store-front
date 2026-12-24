@@ -646,7 +646,7 @@
 }
 
 .tile:hover .tileName {
-  color: var(--st-brand);
+  color: var(--stx-brand-ink, var(--st-brand));
 }
 
 .tileCount {
@@ -672,7 +672,7 @@
 }
 
 .prose a {
-  color: var(--st-brand);
+  color: var(--stx-brand-ink, var(--st-brand));
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -800,7 +800,7 @@
 
 .propIcon {
   display: inline-flex;
-  color: var(--st-brand);
+  color: var(--stx-brand-ink, var(--st-brand));
 }
 
 .propTitle {
@@ -1002,7 +1002,7 @@
 }
 
 .post:hover .postTitle {
-  color: var(--st-brand);
+  color: var(--stx-brand-ink, var(--st-brand));
 }
 
 .postMeta {

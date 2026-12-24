@@ -103,7 +103,7 @@
 
 .chip:hover {
   border-color: var(--st-brand);
-  color: var(--st-brand);
+  color: var(--stx-brand-ink, var(--st-brand));
 }
 
 /* The active filter is marked by fill *and* by `aria-current`, so it is not
@@ -165,7 +165,7 @@
 
 .page:hover {
   border-color: var(--st-brand);
-  color: var(--st-brand);
+  color: var(--stx-brand-ink, var(--st-brand));
 }
 
 .pageCurrent {

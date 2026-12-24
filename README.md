@@ -247,6 +247,8 @@ prove the seed is idempotent.
   auto-contrast; merchant CSS is sanitised on every render
 - **Hero composition**: edge-to-edge, brand color, overlapping panel, cutout and one-sided fade
   layouts, with text contrast guaranteed over any photo
+- **Page background image**: one image behind every page, filling the screen, at the top or repeating,
+  faded as far as the shop's text needs to stay readable
 - **Custom Pages**: Merchant-authored pages (About, Shipping & returns, Contact, FAQ, ...) built
   from the same section engine as the home page, with eight starter templates
 - **Store Navigation**: Merchant-defined header and footer menus, published in the same

@@ -26,6 +26,7 @@ import {
   contrastRatio,
   deriveTokens,
   isDark,
+  pageBackground,
   resolveTheme,
   type StorefrontThemeInput,
 } from '@/lib/storefront-theme';
@@ -267,18 +268,37 @@ export function contrastFindings(theme: StorefrontThemeInput): ContrastFinding[]
     });
   }
 
+  const image = pageBackground(resolved);
+  const askedVeil = resolved.pageBackground?.veil ?? 0;
+  if (image && askedVeil < Math.round(image.floor * 100)) {
+    const used = Math.round(image.veil * 100);
+    findings.push({
+      id: 'adjusted:pageBackground.veil',
+      level: 'adjusted',
+      path: 'pageBackground.veil',
+      title: 'Adjusted for readability',
+      detail:
+        `You asked for ${askedVeil}% and your shop uses ${used}%, the least that keeps text readable over any image. ` +
+        'A page colour closer to white or black lets more of the image through.',
+    });
+  }
+
   for (const entry of ADJUSTABLE) {
     const chosen = normalizeHex(resolved.brand[entry.token as keyof typeof resolved.brand] as string);
     const used = normalizeHex(derived[entry.token]);
     if (chosen === used) continue;
 
     const ratio = Math.round(contrastRatio(chosen, resolved.brand.surface) * 100) / 100;
+    const reason =
+      ratio >= entry.required && image
+        ? `Your ${entry.label} is readable on your page colour but not over every part of your background image`
+        : `Your ${entry.label} was ${ratio}:1 against the page background, under the ${entry.required}:1 minimum`;
     findings.push({
       id: `adjusted:${entry.path}`,
       level: 'adjusted',
       path: entry.path,
       title: 'Adjusted for readability',
-      detail: `Your ${entry.label} was ${ratio}:1 against the page background, under the ${entry.required}:1 minimum, so your shop renders ${used} instead. Adopt it to keep what you see here and what visitors see identical.`,
+      detail: `${reason}, so your shop renders ${used} instead. Adopt it to keep what you see here and what visitors see identical.`,
       from: chosen,
       to: used,
       fix: { path: entry.path, value: used },

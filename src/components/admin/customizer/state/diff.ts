@@ -46,6 +46,11 @@ const THEME_FIELDS: Array<{ path: string; label: string; kind?: 'color' }> = [
   { path: 'brand.warning', label: 'Warning colour', kind: 'color' },
   { path: 'brand.danger', label: 'Error colour', kind: 'color' },
   { path: 'brand.scheme', label: 'Colour scheme' },
+  { path: 'pageBackground.image', label: 'Background image' },
+  { path: 'pageBackground.fit', label: 'Background image fit' },
+  { path: 'pageBackground.focus', label: 'Background image focus' },
+  { path: 'pageBackground.tileSize', label: 'Background pattern size' },
+  { path: 'pageBackground.veil', label: 'Background image fade' },
   { path: 'typography.headingFont', label: 'Heading font' },
   { path: 'typography.bodyFont', label: 'Body font' },
   { path: 'typography.scale', label: 'Type scale' },
@@ -88,6 +93,7 @@ function displayValue(path: string, value: unknown): string {
   if (path.endsWith('Font')) {
     return FONTS[value as keyof typeof FONTS]?.label ?? String(value);
   }
+  if (path === 'pageBackground.image') return 'your image';
   return String(value);
 }
 
@@ -102,7 +108,10 @@ function diffTheme(before: StorefrontThemeInput, after: StorefrontThemeInput): D
   for (const field of THEME_FIELDS) {
     const from = getIn(before, field.path);
     const to = getIn(after, field.path);
-    if (JSON.stringify(from) === JSON.stringify(to)) continue;
+    // A field cleared again and a field never touched both read as "not set".
+    if (JSON.stringify(from === '' ? undefined : from) === JSON.stringify(to === '' ? undefined : to)) {
+      continue;
+    }
     entries.push({
       group: 'Theme',
       label: field.label,

@@ -23,6 +23,7 @@ npm run test:e2e:ui                       # interactive runner
 | `onboarding.spec.js` | Merchant store-creation wizard |
 | `customizer.spec.js` | `/admin/design` theme customizer and live preview |
 | `hero-composition.spec.js` | Hero layout settings: preview, persistence, painted contrast, mobile |
+| `page-background.spec.js` | Page background image: upload, preview, persistence, painted contrast, a missing image |
 | `admin-navigation.spec.js` | Admin shell and navigation |
 | `admin-products.spec.js` | Products listing and edit (documented in detail below) |
 | `admin-inventory.spec.js` | Inventory management |
