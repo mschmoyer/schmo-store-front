@@ -1,4 +1,4 @@
-import { MAX_SOURCING_URL, openableSourcing, parseSourcingUrl, requireSourcingUrl, resolveSourcing } from '../sourcing';
+import { MAX_SOURCING_URL, openableSourcing, parseSourcingUrl, requireSourcingUrl } from '../sourcing';
 
 describe('parseSourcingUrl', () => {
   it.each([
@@ -34,10 +34,4 @@ it('will not open a stored link that is unsafe', () => {
   expect(openableSourcing('https://www.printify.com/a')).toEqual({
     href: 'https://www.printify.com/a', host: 'printify.com',
   });
-});
-
-it('prefers the variant, then the product, then nothing', () => {
-  expect(resolveSourcing('https://v.com/', 'https://p.com/')).toEqual({ url: 'https://v.com/', source: 'variant' });
-  expect(resolveSourcing(null, 'https://p.com/')).toEqual({ url: 'https://p.com/', source: 'product' });
-  expect(resolveSourcing(null, null)).toEqual({ url: null, source: null });
 });

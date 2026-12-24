@@ -92,14 +92,8 @@ async function order(lines: { productId: string; variantId: string | null }[]): 
   return id;
 }
 
-interface Line {
-  productId: string;
-  sourcing: { url: string | null; source: string | null; supplierName: string | null; variantRemoved: boolean };
-}
-
-async function lines(orderId: string): Promise<Line[]> {
-  const body = await (await orderGet(request('GET'), byId(orderId))).json();
-  return body.data.items as Line[];
+async function lines(orderId: string): Promise<Record<string, unknown>[]> {
+  return (await (await orderGet(request('GET'), byId(orderId))).json()).data.items;
 }
 
 const stored = async (id: string) =>
@@ -193,33 +187,28 @@ const stored = async (id: string) =>
     expect((await stored(id)).sourcing_url).toBeNull();
   });
 
-  it('gives an order line its variant link, else the product link, and survives a removed variant', async () => {
+  it('lists the variants that have a page of their own', async () => {
     const id = await sized(XL);
-    const supplierId = await supplier();
-    await PUT(request('PUT', { sourcing_url: LINK, supplier_id: supplierId }), context(id));
-    const [m, xl] = (await read(id)).variants;
-    const orderId = await order([
-      { productId: id, variantId: m.id }, { productId: id, variantId: xl.id },
-      { productId: id, variantId: null }, { productId: id, variantId: randomUUID() },
-    ]);
-    const found = (await lines(orderId)).map((line) => line.sourcing);
-    const name = expect.stringMatching(/^Printify/);
-    expect(found).toHaveLength(4);
-    expect(found).toEqual(expect.arrayContaining([
-      { url: LINK, source: 'product', supplierName: name, variantRemoved: false },
-      { url: XL, source: 'variant', supplierName: name, variantRemoved: false },
-      { url: LINK, source: 'product', supplierName: name, variantRemoved: true },
-    ]));
-
+    await PUT(request('PUT', { sourcing_url: LINK }), context(id));
     const got = await (await GET(request('GET'), context(id))).json();
-    expect(got.data.product.variant_sourcing).toEqual([{ id: xl.id, title: 'XL', sourcing_url: XL }]);
+    expect(got.data.product).toMatchObject({
+      sourcing_url: LINK,
+      variant_sourcing: [{ id: (await read(id)).variants[1].id, title: 'XL', sourcing_url: XL }],
+    });
   });
 
-  it('says so when a line has no link', async () => {
-    const orderId = await order([{ productId: await product(), variantId: null }]);
-    expect((await lines(orderId))[0].sourcing).toEqual({
-      url: null, source: null, supplierName: null, variantRemoved: false,
-    });
+  it('leads from an order line to its product, archived or with the variant gone', async () => {
+    const id = await product();
+    await PUT(request('PUT', { sourcing_url: LINK }), context(id));
+    const orderId = await order([{ productId: id, variantId: randomUUID() }]);
+    await db.query(`UPDATE products SET status = 'archived' WHERE id = $1`, [id]);
+
+    const [line] = await lines(orderId);
+    expect(line).toMatchObject({ productId: id, productExists: true });
+    expect(line).not.toHaveProperty('sourcing');
+    const got = await GET(request('GET'), context(id));
+    expect(got.status).toBe(200);
+    expect((await got.json()).data.product.sourcing_url).toBe(LINK);
   });
 
   it('keeps a variant link that a save leaves out, and refuses a bad one', async () => {

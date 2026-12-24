@@ -14,13 +14,6 @@ export const MAX_SOURCING_URL = 2048;
 /** A link that can be stored, or why it cannot. */
 export type ParsedSourcingUrl = { url: string | null; error?: undefined } | { url?: undefined; error: string };
 
-/** The page to open for something that was sold, and whose link it is. */
-export interface Sourcing {
-  url: string | null;
-  /** `product` for a variant means it has no link of its own. */
-  source: 'variant' | 'product' | null;
-}
-
 /**
  * Check a typed link and put it in one form.
  *
@@ -76,16 +69,4 @@ export function openableSourcing(url: string | null | undefined): { href: string
   const parsed = parseSourcingUrl(url ?? '');
   if (!parsed.url) return null;
   return { href: parsed.url, host: new URL(parsed.url).hostname.replace(/^www\./, '') };
-}
-
-/**
- * Choose between a variant's link and its product's.
- *
- * @param variantUrl - The variant's own link. Null when it has none, or has since been deleted.
- * @param productUrl - The product's link.
- * @returns The link to open and whose it is.
- */
-export function resolveSourcing(variantUrl: string | null, productUrl: string | null): Sourcing {
-  if (variantUrl) return { url: variantUrl, source: 'variant' };
-  return productUrl ? { url: productUrl, source: 'product' } : { url: null, source: null };
 }

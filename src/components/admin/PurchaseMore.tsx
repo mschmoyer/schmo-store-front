@@ -1,81 +1,20 @@
 'use client';
 
 /**
- * "Purchase more": the way from something that was sold to the supplier page it is ordered on.
+ * "Purchase more": the way from a product to the supplier page it is ordered on.
  *
  * It only opens a page. Nothing is ordered, no stock moves and no purchase order is raised, so the
  * wording always names the site that is about to open.
  */
 
 import React from 'react';
-import Link from 'next/link';
-import { Anchor, Button, Menu, Text } from '@mantine/core';
+import { Button, Menu, Text } from '@mantine/core';
 import { IconChevronDown, IconExternalLink, IconLink } from '@tabler/icons-react';
 
 import { openableSourcing } from '@/lib/catalog/sourcing';
 
 /** Keeps the supplier's page from reaching back into the admin, or learning which page linked to it. */
 const EXTERNAL = { target: '_blank', rel: 'noopener noreferrer' } as const;
-
-/** Props for {@link OrderLineSourcing}. */
-export interface OrderLineSourcingProps {
-  productId: string;
-  /** What was sold, for the accessible name. */
-  name: string;
-  url: string | null;
-  supplierName: string | null;
-  /** The variant sold is gone, so this is the product's page and may not be the same item. */
-  variantRemoved?: boolean;
-}
-
-/**
- * The sourcing link under one order line, or the way to add one.
- *
- * @param props - {@link OrderLineSourcingProps}
- * @returns A link out to the supplier, or a link to the product's sourcing fields.
- */
-export function OrderLineSourcing({
-  productId,
-  name,
-  url,
-  supplierName,
-  variantRemoved = false,
-}: OrderLineSourcingProps): React.ReactElement {
-  const target = openableSourcing(url);
-  if (!target) {
-    return (
-      <Anchor
-        component={Link}
-        href={`/admin/products/${productId}#sourcing`}
-        size="xs"
-        c="dimmed"
-        aria-label={`Add sourcing link for ${name}`}
-      >
-        Add sourcing link
-      </Anchor>
-    );
-  }
-  return (
-    <>
-      <Anchor
-        href={target.href}
-        {...EXTERNAL}
-        size="xs"
-        aria-label={`Purchase more ${name} on ${target.host} (opens in a new tab)`}
-      >
-        Purchase more <IconExternalLink size={12} className="inline" aria-hidden="true" />
-      </Anchor>
-      <Text size="xs" c="dimmed">
-        {supplierName ? `${supplierName} · ${target.host}` : target.host}
-      </Text>
-      {variantRemoved ? (
-        <Text size="xs" c="dimmed">
-          This variant was removed. The link is the product&rsquo;s.
-        </Text>
-      ) : null}
-    </>
-  );
-}
 
 /** Props for {@link PurchaseMoreButton}. */
 export interface PurchaseMoreButtonProps {

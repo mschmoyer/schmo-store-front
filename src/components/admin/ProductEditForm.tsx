@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Alert,
@@ -218,16 +218,6 @@ export default function ProductEditForm({
     document.addEventListener('click', intercept, true);
     return () => document.removeEventListener('click', intercept, true);
   }, [hasChanges]);
-
-  /* An order line with no link leads here. The page fetches before it renders this form, so the
-   * browser has already given up looking for the anchor. */
-  const sourcingRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (window.location.hash !== '#sourcing') return;
-    sourcingRef.current?.focus({ preventScroll: true });
-    /* Near the top, because the description editor loads later and pushes it down. */
-    sourcingRef.current?.scrollIntoView?.({ block: 'start' });
-  }, []);
 
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
 
@@ -756,15 +746,13 @@ export default function ProductEditForm({
             </Box>
             <TextInput
               id="sourcing"
-              ref={sourcingRef}
-              classNames={{ input: 'scroll-mt-40' }}
               type="url"
               label="Sourcing link"
               placeholder="https://printify.com/app/products/..."
               description={
                 hasOptions
                   ? 'The supplier page for this product. A variant can have its own link under Options and variants.'
-                  : 'The supplier page for this product. Purchase more opens it from here and from orders.'
+                  : 'The supplier page for this product. Purchase more, at the top of this page, opens it.'
               }
               value={formData.sourcing_url}
               onChange={(e) => handleFieldChange('sourcing_url', e.target.value)}

@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MantineProvider } from '@mantine/core';
 
-import { OrderLineSourcing, PurchaseMoreButton } from '../PurchaseMore';
+import { PurchaseMoreButton } from '../PurchaseMore';
 
 const LINK = 'https://printify.com/app/products/123';
 const show = (node: React.ReactNode) => render(<MantineProvider env="test">{node}</MantineProvider>);
@@ -20,25 +20,6 @@ beforeAll(() => {
     removeEventListener: jest.fn(), addListener: jest.fn(), removeListener: jest.fn(), dispatchEvent: jest.fn(),
   })) as unknown as typeof window.matchMedia;
   window.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
-});
-
-describe('OrderLineSourcing', () => {
-  it('names the supplier and opens its page in a new tab', () => {
-    show(<OrderLineSourcing productId="p1" name="Tee, XL" url={LINK} supplierName="Printify" />);
-    expectSafe(screen.getByRole('link', { name: 'Purchase more Tee, XL on printify.com (opens in a new tab)' }), LINK);
-    expect(screen.getByText('Printify · printify.com')).toBeInTheDocument();
-  });
-
-  it.each([null, 'javascript:alert(1)'])('offers to add a link when it holds %s', (url) => {
-    show(<OrderLineSourcing productId="p1" name="Tee" url={url} supplierName={null} />);
-    expect(screen.getByRole('link', { name: 'Add sourcing link for Tee' }))
-      .toHaveAttribute('href', '/admin/products/p1#sourcing');
-  });
-
-  it('says when the variant sold is gone', () => {
-    show(<OrderLineSourcing productId="p1" name="Tee" url={LINK} supplierName={null} variantRemoved />);
-    expect(screen.getByText(/This variant was removed/)).toBeInTheDocument();
-  });
 });
 
 describe('PurchaseMoreButton', () => {

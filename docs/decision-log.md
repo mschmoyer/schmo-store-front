@@ -4631,8 +4631,8 @@ is not supported.
 ## Where a product is ordered from, and lists that stay as they were left (2026-12-24)
 
 - [x] A sourcing link on products, and optionally on a variant (migration 048, `src/lib/catalog/sourcing.ts`)
-- [x] Supplier and link are edited on the product page; "Purchase more" there and on each order line
-- [x] Order lines link to their product
+- [x] Supplier and link are edited on the product page; "Purchase more" there
+- [x] Product names on an order link to the product
 - [x] Products opens on active products
 - [x] Filters, sort, page size and view are remembered per user and store (`src/hooks/useStoredQuery.ts`,
       `src/hooks/useStoredSetting.ts`)
@@ -4647,11 +4647,10 @@ order comes in. The supplier was stored, but the product page had no field for i
 **A link, not a purchase.** It opens the supplier's page in a new tab. It raises no purchase order and moves
 no stock, because many of these products are made for one customer and never enter stock.
 
-**The variant's link wins, and most variants have none.** If the variant sold has since been deleted, the
-order shows the product's link and says so.
+**The order lists what was sold; the product says where it comes from.** An order's product name links to the
+product, and "Purchase more" is only there. A link on each order line was tried and taken out as clutter.
 
-**Order lines read the link live.** Unlike price and name it is not a record of the sale: the useful page is
-the current one.
+**A variant can have its own link, and most have none.** When any does, "Purchase more" asks which.
 
 **https only, without a username or password**, checked when saved, by the database, and again when shown.
 

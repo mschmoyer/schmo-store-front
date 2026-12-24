@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
-import { resolveSourcing } from '@/lib/catalog/sourcing';
 import {
   AGEING_THRESHOLD_DAYS,
   NOT_IN_SHIPSTATION_SQL,
@@ -37,10 +36,7 @@ interface OrderItemRow {
   quantity: number;
   total_price: string;
   discount_amount: string | null;
-  product_sourcing_url: string | null;
-  variant_sourcing_url: string | null;
-  variant_removed: boolean;
-  supplier_name: string | null;
+  product_exists: boolean;
 }
 
 /**
@@ -99,16 +95,9 @@ export async function GET(
            oi.quantity,
            oi.total_price,
            oi.discount_amount,
-           /* Read live, not snapshotted: the merchant wants where to order it now. */
-           p.sourcing_url AS product_sourcing_url,
-           v.sourcing_url AS variant_sourcing_url,
-           (oi.variant_id IS NOT NULL AND v.id IS NULL) AS variant_removed,
-           sup.name AS supplier_name
+           (p.id IS NOT NULL) AS product_exists
          FROM order_items oi
          LEFT JOIN products p ON p.id = oi.product_id AND p.store_id = oi.store_id
-         LEFT JOIN product_variants v
-                ON v.id = oi.variant_id AND v.product_id = oi.product_id AND v.store_id = oi.store_id
-         LEFT JOIN suppliers sup ON sup.id = p.supplier_id AND sup.store_id = p.store_id
         WHERE oi.order_id = $1 AND oi.store_id = $2
         ORDER BY oi.product_name, oi.variant_title, oi.id`,
         [id, user.storeId]
@@ -147,11 +136,7 @@ export async function GET(
         lineTotal: lineRevenue,
         discountAmount: parseFloat(row.discount_amount || '0'),
         lineProfit,
-        sourcing: {
-          ...resolveSourcing(row.variant_sourcing_url, row.product_sourcing_url),
-          supplierName: row.supplier_name,
-          variantRemoved: row.variant_removed,
-        },
+        productExists: row.product_exists,
         // Margin on revenue, not on cost.
         marginPct: lineProfit !== null && lineRevenue > 0 ? (lineProfit / lineRevenue) * 100 : null,
       };

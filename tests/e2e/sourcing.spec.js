@@ -5,7 +5,7 @@ const { databaseUrl } = require('../fixtures/database');
 const { signIn } = require('../fixtures/sign-in');
 
 /**
- * From an order line to the supplier's page, and the list settings that are remembered on the way.
+ * From a product name on an order to the supplier's page, and the list settings that are remembered on the way.
  *
  * Runs on a store of its own, so it neither edits the demo catalogue nor depends on what is in it.
  */
@@ -66,31 +66,52 @@ test.beforeEach(async ({ page }) => {
   await signIn(page, email);
 });
 
-test('an order line leads to the missing link, and then to the supplier', async ({ page, context }) => {
+test('a product name on an order leads to the product, and from there to the supplier', async ({ page, context }) => {
   await context.route('https://printify.example/**', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<h1>Supplier page</h1>' })
   );
 
+  /* The order offers the product and nothing about its supplier. */
   await page.goto(`/admin/orders/${orderId}`);
-  await page.getByRole('link', { name: 'Add sourcing link for Printed tee' }).click();
-  await expect(page.getByLabel('Sourcing link')).toBeFocused();
+  const name = page.getByRole('link', { name: 'Printed tee', exact: true });
+  await expect(name).toBeVisible();
+  await expect(page.getByRole('link', { name: /purchase more|sourcing link/i })).toHaveCount(0);
 
+  await name.click();
+  await expect(page).toHaveURL(new RegExp(`/admin/products/${productId}$`));
+  await page.getByRole('button', { name: 'Add sourcing link' }).click();
+  await expect(page.getByLabel('Sourcing link')).toBeFocused();
+  await page.getByLabel('Sourcing link').fill(LINK);
   await page.getByRole('textbox', { name: 'Supplier' }).click();
   await page.getByRole('option', { name: 'Printify' }).click();
-  await page.getByLabel('Sourcing link').fill(LINK);
   await page.getByRole('button', { name: 'Save Changes' }).click();
   await expect(page.getByRole('link', { name: /Purchase more on printify.example/ })).toHaveAttribute('href', LINK);
 
+  /* The next order for it: by keyboard this time. */
   await page.goto(`/admin/orders/${orderId}`);
-  await expect(page.getByText('Printify · printify.example')).toBeVisible();
+  await name.focus();
+  await page.keyboard.press('Enter');
   const popup = page.waitForEvent('popup');
-  await page.getByRole('link', { name: /Purchase more Printed tee/ }).click();
+  await page.getByRole('link', { name: /Purchase more on printify.example/ }).click();
   const supplier = await popup;
   await expect(supplier.getByRole('heading', { name: 'Supplier page' })).toBeVisible();
   expect(await supplier.evaluate(() => [window.opener, document.referrer])).toEqual([null, '']);
+});
 
-  await page.getByRole('link', { name: 'Printed tee', exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/admin/products/${productId}`));
+test('a product that is gone is named but not linked, and its page says so', async ({ page }) => {
+  /* The schema archives a product that was ordered, so the answer has to be changed on its way here. */
+  await page.route(`**/api/admin/orders/${orderId}`, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.data.items.forEach((line) => (line.productExists = false));
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(`/admin/orders/${orderId}`);
+  await expect(page.getByText('Printed tee', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Printed tee' })).toHaveCount(0);
+
+  await page.goto(`/admin/products/${randomUUID()}`);
+  await expect(page.getByText('Product not found').first()).toBeVisible();
 });
 
 test('Products opens on active, and on the last view after that', async ({ page }) => {

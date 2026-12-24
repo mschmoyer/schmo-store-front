@@ -15,13 +15,11 @@ import {
   Text,
 } from '@mantine/core';
 import { IconAlertTriangle, IconArrowLeft } from '@tabler/icons-react';
-import { OrderLineSourcing } from '@/components/admin/PurchaseMore';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { ShipStationOrderStatus } from '@/components/admin/ShipStationOrderStatus';
 import { ReleaseHeldOrder } from '@/components/admin/ReleaseHeldOrder';
 import { StatCard, StatGrid } from '@/components/admin/StatCard';
 import { Badge, Price } from '@/components/ui';
-import type { Sourcing } from '@/lib/catalog/sourcing';
 import { describeLineVariant, type LineOption } from '@/lib/services/orders';
 import table from '@/components/admin/adminTable.module.css';
 import styles from '../orders.module.css';
@@ -70,6 +68,8 @@ interface OrderDetail {
 interface OrderLine {
   id: string;
   productId: string;
+  /** False when there is no product page left to open. An archived product still has one. */
+  productExists: boolean;
   sku: string;
   name: string;
   variantTitle: string | null;
@@ -80,7 +80,6 @@ interface OrderLine {
   lineTotal: number;
   lineProfit: number | null;
   marginPct: number | null;
-  sourcing: Sourcing & { supplierName: string | null; variantRemoved: boolean };
 }
 
 interface OrderProfit {
@@ -343,24 +342,27 @@ export default function OrderDetailPage(): React.ReactElement {
               {items.map((line) => (
                 <Table.Tr key={line.id}>
                   <Table.Td>
-                    <Anchor component={Link} href={`/admin/products/${line.productId}`} size="sm" fw={500}>
-                      {line.name}
-                    </Anchor>
+                    {line.productExists ? (
+                      <Anchor
+                        component={Link}
+                        href={`/admin/products/${line.productId}`}
+                        size="sm"
+                        fw={500}
+                        underline="always"
+                      >
+                        {line.name}
+                      </Anchor>
+                    ) : (
+                      <Text size="sm" fw={500}>
+                        {line.name}
+                      </Text>
+                    )}
                     {describeLineVariant(line.variantTitle, line.variantOptions) ? (
                       <Text size="xs" c="dimmed">
                         {describeLineVariant(line.variantTitle, line.variantOptions)}
                       </Text>
                     ) : null}
                     <Text className={table.code}>{line.sku}</Text>
-                    <OrderLineSourcing
-                      productId={line.productId}
-                      name={[line.name, describeLineVariant(line.variantTitle, line.variantOptions)]
-                        .filter(Boolean)
-                        .join(', ')}
-                      url={line.sourcing.url}
-                      supplierName={line.sourcing.supplierName}
-                      variantRemoved={line.sourcing.variantRemoved}
-                    />
                   </Table.Td>
                   <Table.Td className={table.numeric}>{line.quantity}</Table.Td>
                   <Table.Td className={table.numeric}>{money(line.unitPrice)}</Table.Td>
