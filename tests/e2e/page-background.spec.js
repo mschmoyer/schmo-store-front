@@ -161,7 +161,7 @@ for (const { name, ...theme } of PALETTES) {
 
     for (const [path, selectors] of [
       ['', ['h1', '[class*="heroEyebrow"]', '[class*="heroLead"]', '[data-section-id="hero-1"] a', '[data-section-id="faq-1"] h2']],
-      ['/products', ['main h2', 'main [class*="sectionSub"]']],
+      ['/products', ['main h1', 'main [class*="sectionSub"]']],
     ]) {
       const url = await draft(page, { preset: 'studio', ...theme, pageBackground }, path);
       for (const viewport of [DESKTOP, MOBILE]) {
