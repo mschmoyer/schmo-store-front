@@ -251,6 +251,19 @@ export default function InventoryPage(): React.ReactElement {
       .catch(() => setSuppliers([]));
   }, [authFetch]);
 
+  /* A remembered filter can outlive the thing it names. Left alone it shows an empty list beside a
+   * control that looks unset,
+   * and the location control is not even drawn for a store with one location. */
+  useEffect(() => {
+    const gone = (id: string, known: string[]) => id !== '' && known.length > 0 && !known.includes(id);
+    const stale = {
+      ...(gone(params.categoryId, categories.map((c) => c.value)) ? { category_id: null } : {}),
+      ...(gone(params.supplierId, suppliers.map((s) => s.value)) ? { supplier_id: null } : {}),
+      ...(gone(params.locationId, locations.map((l) => l.id)) ? { location_id: null } : {})
+    };
+    if (Object.keys(stale).length > 0) update(stale, { replace: true });
+  }, [categories, locations, suppliers, params.categoryId, params.locationId, params.supplierId, update]);
+
   useEffect(() => {
     if (searchDraft === params.search) return;
     const timer = setTimeout(() => update({ search: searchDraft || null }, { replace: true }), 350);

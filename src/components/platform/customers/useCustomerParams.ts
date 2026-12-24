@@ -13,7 +13,7 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useStoredQuery, type StoredQueryConfig } from '@/hooks/useStoredQuery';
 import type { CustomerFilterKey, CustomerSortKey, SortDirection } from './types';
 
 /** The filter control's options, in the order they are offered. */
@@ -51,6 +51,14 @@ const SORT_KEYS: readonly CustomerSortKey[] = [
   'products',
 ];
 
+/** What is remembered between visits. The search is not: it is people's names and email addresses. */
+const STORED: StoredQueryConfig = {
+  page: 'customers',
+  remembered: ['filter', 'sort', 'dir', 'pageSize'],
+  transient: ['q', 'page'],
+  marker: { name: 'filter', whenAbsent: 'all' },
+};
+
 /** Everything the list reads out of the query string. */
 export interface CustomerParams {
   page: number;
@@ -85,9 +93,7 @@ export interface CustomerParamsApi {
  * @returns The current parameters and the setters that update them.
  */
 export function useCustomerParams(): CustomerParamsApi {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { query: searchParams, write } = useStoredQuery(STORED);
 
   const params = useMemo<CustomerParams>(() => {
     const sort = (searchParams.get('sort') ?? 'created') as CustomerSortKey;
@@ -109,26 +115,12 @@ export function useCustomerParams(): CustomerParamsApi {
 
   const update = useCallback<CustomerParamsApi['update']>(
     (changes, options) => {
-      const next = new URLSearchParams(searchParams.toString());
-
-      for (const [key, value] of Object.entries(changes)) {
-        if (value === null || value === undefined || value === '') next.delete(key);
-        else next.set(key, String(value));
-      }
-
       /* Narrowing the list while on page 7 of a set that just became 2 pages
          long renders an empty table, which reads as "no merchants" rather than
          "you are past the end". */
-      if (!('page' in changes)) next.delete('page');
-
-      const query = next.toString();
-      /* `scroll: false` keeps the operator's place in a long table when they
-         sort or page; the default jump to the top loses the row they were on. */
-      const url = query ? `${pathname}?${query}` : pathname;
-      if (options?.replace) router.replace(url, { scroll: false });
-      else router.push(url, { scroll: false });
+      write('page' in changes ? changes : { ...changes, page: null }, options);
     },
-    [pathname, router, searchParams]
+    [write]
   );
 
   const toggleSort = useCallback<CustomerParamsApi['toggleSort']>(

@@ -26,6 +26,7 @@ import {
   IconTruckDelivery,
 } from '@tabler/icons-react';
 import { useSearchParams } from 'next/navigation';
+import { useStoredSetting } from '@/hooks/useStoredSetting';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { OrdersRefreshButton } from '@/components/admin/OrdersRefreshButton';
 import { StatCard, StatGrid } from '@/components/admin/StatCard';
@@ -72,6 +73,8 @@ const STATUS_FILTERS = [
   { value: 'cancelled', label: 'Cancelled' },
   { value: 'not_in_shipstation', label: 'Not in ShipStation' },
 ];
+
+const STATUS_VALUES = STATUS_FILTERS.map((filter) => filter.value);
 
 /** Status pill tone. Only a genuinely bad state earns a warm colour (§2). */
 const STATUS_TONE: Record<string, 'neutral' | 'mint' | 'amber' | 'rose'> = {
@@ -135,15 +138,18 @@ export default function OrdersPage(): React.ReactElement {
    * The dashboard's ageing banner links here as `?status=unshipped`, so the
    * filter honours the query parameter. Defaulting to "Needs shipping" is
    * deliberate: the merchant opening this screen almost always wants the
-   * orders that need an action, not a reverse-chronological archive.
+   * orders that need an action, not a reverse-chronological archive. After
+   * that it opens on whichever filter they last chose here; the link still wins.
    */
   const searchParams = useSearchParams();
   const requestedStatus = searchParams?.get('status');
-  const [status, setStatus] = useState(
-    requestedStatus !== null && STATUS_FILTERS.some((f) => f.value === requestedStatus)
-      ? requestedStatus
-      : 'unshipped'
-  );
+  const [status, setStatus] = useStoredSetting({
+    page: 'orders',
+    name: 'status',
+    fallback: 'unshipped',
+    allowed: STATUS_VALUES,
+    explicit: STATUS_VALUES.find((value) => value === requestedStatus),
+  });
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);

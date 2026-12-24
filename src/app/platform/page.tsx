@@ -1,7 +1,6 @@
 'use client';
 
 import React, { Suspense, useCallback } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   IconBuildingStore,
   IconCurrencyDollar,
@@ -12,6 +11,7 @@ import {
 } from '@tabler/icons-react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { StatCard, StatGrid } from '@/components/admin/StatCard';
+import { useStoredQuery, type StoredQueryConfig } from '@/hooks/useStoredQuery';
 import { centsToNumber } from '@/lib/billing/money';
 import {
   AttentionPanel,
@@ -46,6 +46,14 @@ const WINDOWS: readonly PlatformWindowDays[] = [7, 30, 90];
 
 /** The window the console opens on when the URL does not name one. */
 const DEFAULT_WINDOW: PlatformWindowDays = 30;
+
+/** What is remembered between visits. */
+const STORED: StoredQueryConfig = {
+  page: 'overview',
+  remembered: ['days'],
+  transient: [],
+  marker: { name: 'days', whenAbsent: String(DEFAULT_WINDOW) },
+};
 
 /**
  * Reads the reporting window out of the query string.
@@ -106,23 +114,14 @@ function readWindow(raw: string | null): PlatformWindowDays {
  * @returns The overview screen.
  */
 function PlatformOverviewView(): React.ReactElement {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { query: searchParams, write } = useStoredQuery(STORED);
   const days = readWindow(searchParams.get('days'));
 
   const setDays = useCallback(
-    (next: PlatformWindowDays) => {
-      const query = new URLSearchParams(searchParams.toString());
-      if (next === DEFAULT_WINDOW) query.delete('days');
-      else query.set('days', String(next));
-
-      const search = query.toString();
-      /* `push`, not `replace`: choosing a window is a deliberate act and Back should undo it.
-         `scroll: false` keeps the reader where they were on a long page. */
-      router.push(search ? `${pathname}?${search}` : pathname, { scroll: false });
-    },
-    [pathname, router, searchParams]
+    /* A new history entry, not a replacement: choosing a window is a deliberate act and Back should
+       undo it. */
+    (next: PlatformWindowDays) => write({ days: next }),
+    [write]
   );
 
   const overview = usePlatformData<PlatformOverview>(`/api/platform/overview?days=${days}`);

@@ -50,6 +50,7 @@ import {
 } from 'chart.js';
 import { format, subDays, startOfDay, endOfDay } from 'date-fns';
 import { seriesColor, seriesFill } from '@/components/admin/chartPalette';
+import { useStoredSetting } from '@/hooks/useStoredSetting';
 
 // Register Chart.js components
 ChartJS.register(
@@ -123,11 +124,31 @@ export default function InventoryTurnoverReport({ }: InventoryTurnoverReportProp
   const [data, setData] = useState<TurnoverData[]>([]);
   const [stats, setStats] = useState<TurnoverStats | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortField, setSortField] = useState<keyof TurnoverData>('turnover_ratio');
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
-  const [velocityFilter, setVelocityFilter] = useState<string>('all');
+  const [sortField, setSortField] = useStoredSetting<keyof TurnoverData>({
+    page: 'report-turnover',
+    name: 'sort_by',
+    fallback: 'turnover_ratio',
+    allowed: ['sku', 'name', 'turnover_ratio', 'days_to_sell']
+  });
+  const [sortDirection, setSortDirection] = useStoredSetting<'asc' | 'desc'>({
+    page: 'report-turnover',
+    name: 'sort_order',
+    fallback: 'desc',
+    allowed: ['asc', 'desc']
+  });
+  const [velocityFilter, setVelocityFilter] = useStoredSetting<string>({
+    page: 'report-turnover',
+    name: 'velocity',
+    fallback: 'all',
+    allowed: ['all', 'fast', 'medium', 'slow', 'dead']
+  });
   const [selectedProduct, setSelectedProduct] = useState<TurnoverData | null>(null);
-  const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
+  const [viewMode, setViewMode] = useStoredSetting<'table' | 'grid'>({
+    page: 'report-turnover',
+    name: 'view',
+    fallback: 'table',
+    allowed: ['table', 'grid']
+  });
 
   // Fetch turnover data
   const fetchTurnoverData = useCallback(async (isRefresh = false) => {

@@ -13,6 +13,7 @@ import {
   PlatformShellSkeleton,
   usePlatformAccess,
 } from '@/components/platform';
+import { ViewScopeProvider } from '@/contexts/ViewScopeContext';
 import styles from './platform.module.css';
 
 /**
@@ -167,7 +168,9 @@ export function PlatformConsoleShell({ children }: { children: React.ReactNode }
       </AppShell.Navbar>
 
       <AppShell.Main>
-        <div className={styles.page}>{children}</div>
+        <div className={styles.page}>
+          <ViewScopeProvider scope={`${user?.id ?? ''}:platform`}>{children}</ViewScopeProvider>
+        </div>
       </AppShell.Main>
     </AppShell>
   );

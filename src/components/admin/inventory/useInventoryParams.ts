@@ -12,7 +12,8 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+
+import { useStoredQuery, type StoredQueryConfig } from '@/hooks/useStoredQuery';
 
 /**
  * The saved views on the inventory grid.
@@ -50,6 +51,14 @@ export interface InventoryParams {
   limit: number;
 }
 
+/** What is remembered between visits. */
+const STORED: StoredQueryConfig = {
+  page: 'inventory',
+  remembered: ['view', 'category_id', 'supplier_id', 'location_id', 'sort_by', 'sort_order', 'limit'],
+  transient: ['search', 'page'],
+  marker: { name: 'view', whenAbsent: 'all' }
+};
+
 const FILTER_KEYS = ['search', 'category_id', 'supplier_id'] as const;
 
 /**
@@ -58,14 +67,12 @@ const FILTER_KEYS = ['search', 'category_id', 'supplier_id'] as const;
  * @returns The current parameters and the setters that update them.
  */
 export function useInventoryParams() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { query: searchParams, write } = useStoredQuery(STORED);
 
   const params = useMemo<InventoryParams>(() => {
     const view = (searchParams.get('view') ?? 'all') as InventoryViewKey;
     return {
-      view: view in INVENTORY_VIEWS ? view : 'all',
+      view: Object.hasOwn(INVENTORY_VIEWS, view) ? view : 'all',
       search: searchParams.get('search') ?? '',
       categoryId: searchParams.get('category_id') ?? '',
       supplierId: searchParams.get('supplier_id') ?? '',
@@ -81,26 +88,16 @@ export function useInventoryParams() {
 
   const update = useCallback(
     (changes: Record<string, string | number | null | undefined>, options?: { replace?: boolean }) => {
-      const next = new URLSearchParams(searchParams.toString());
-      for (const [key, value] of Object.entries(changes)) {
-        if (value === null || value === undefined || value === '') next.delete(key);
-        else next.set(key, String(value));
-      }
       /* Any change but paging returns to page one — page 7 of a three-page result renders empty,
        * which reads as "nothing here" rather than "you are past the end". */
-      if (!('page' in changes)) next.delete('page');
-
-      const query = next.toString();
-      const url = query ? `${pathname}?${query}` : pathname;
-      if (options?.replace) router.replace(url, { scroll: false });
-      else router.push(url, { scroll: false });
+      write('page' in changes ? changes : { ...changes, page: null }, options);
     },
-    [pathname, router, searchParams]
+    [write]
   );
 
   const setView = useCallback(
     (view: InventoryViewKey) => {
-      update({ view: view === 'all' ? null : view, state: INVENTORY_VIEWS[view].state || null });
+      update({ view, state: INVENTORY_VIEWS[view].state || null });
     },
     [update]
   );

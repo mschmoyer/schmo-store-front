@@ -173,8 +173,9 @@ test.describe('Admin catalogue', () => {
     /* Landing on the detail page proves the product was created and has an id. */
     await page.waitForURL(/\/admin\/products\/[0-9a-f-]{36}/, { timeout: 20000 });
 
-    /* And it is in the catalogue. */
+    /* And it is in the catalogue: as a draft, so not in the Active view the page opens on. */
     await products.goto();
+    await products.selectView('All');
     await products.search(sku);
     await expect.poll(() => products.rowCountValue()).toBe(1);
 
