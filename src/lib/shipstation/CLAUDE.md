@@ -47,6 +47,9 @@ the file.
 - **`/v2/inventory*` pages by cursor and ignores `page`.** The rest page by number.
 - **`/v2/inventory?sku=` takes one parameter per SKU, 50 at most.** A comma list is a 400.
 - **Two products may share a SKU.** We keep the first and warn about the others.
+- **`product_id` is an integer** and our columns are text, so convert it before comparing in code. From
+  [ShipStation's reference](https://docs.shipstation.com/apis/openapi/products/listproducts), not observed
+  here. It does not say whether inactive products are listed when `active` is left out.
 - **Carrier codes can exceed 20 characters**, the width of `orders.carrier_code`.
 - Marking shipped cannot be undone by cancelling. When testing live, cancel shipments; never buy labels.
 
@@ -161,6 +164,7 @@ one.
 | `webhookSecurity.ts` | Inbound auth: path token → store, shared-secret header, optional body HMAC. | Trust anything in the payload to identify the tenant. |
 | `webhookRegistration.ts` | `POST`/`DELETE /v2/environment/webhooks`. Idempotent by URL and event. Runs on every save that leaves the integration on, with or without a new key. | Register without the secret header. |
 | `webhookPayload.ts` | V1 `ITEM_*_NOTIFY` parsing, for old queued jobs only. V2 never sends these. | Use it for V2 deliveries. |
+| `skuConflicts.ts` | Wording for catalogue mismatches, judged once the list has been read. | Word a warning where a single record is handled; it cannot tell a duplicate from an old link. |
 | `weight.ts` | Weight units, ours and theirs. | Convert weights anywhere else. |
 | `utils.ts` | Date, status-map, money and validation helpers. | Put network or DB code here. |
 
@@ -317,7 +321,11 @@ only links it and fills in a missing weight; the merchant's price and name stay.
 Letter case never tells two SKUs apart: compare with `lower()` in SQL and `sameSku()` in code. Stock and
 orders go by SKU, not by ShipStation's id, so a record that disagrees with us (a SKU changed on one side,
 a second record with the same SKU, an id and SKU naming different variants) is left alone and returned in
-`warnings`, which the Sync buttons show. A background sync only logs them.
+`warnings`, one per item, which the Sync buttons show. A background sync only logs them.
+
+**An old link is normal.** Giving a synced product options keeps its ShipStation id on one variant, which
+then usually has a new SKU. Do not clear or move that link in a sync or a save: the record it frees would be
+imported as a new product. `docs/shipstation-links.md` is the repair, `npm run shipstation:relink` the tool.
 
 ## Data model
 
@@ -349,6 +357,8 @@ Per-store ShipStation keys are **never** environment variables — the platform 
 
 - `src/lib/shipstation/__tests__/fulfilment.test.ts` — orders out, tracking back, webhooks and product
   sync, against real Postgres and a fake that copies the live behaviour above.
+- `src/lib/shipstation/__tests__/skuLinks.db.test.ts` — repeated catalogue syncs, old links and their repair,
+  with integer ids. `skuConflicts.test.ts` covers the wording alone.
 - `tests/e2e/shipstation-fulfilment.spec.js` — the same trip through the screens.
 - `src/lib/shipstation/__tests__/manualSync.test.ts` — the bounded manual path.
 - `src/app/api/onboarding/_lib/__tests__/shipstation.test.ts` — live-validation behaviour.

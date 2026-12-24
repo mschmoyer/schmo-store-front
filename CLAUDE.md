@@ -47,6 +47,7 @@ Other reference docs:
 | `docs/authentication.md` | Sign-in, sessions, second factors, local login, account recovery |
 | `docs/payments.md` | Narrative companion to the Stripe instructions: offer design, cent arithmetic, Stripe CLI walkthrough |
 | `docs/deployment-vercel.md` | Vercel runbook |
+| `docs/shipstation-links.md` | What each ShipStation SKU warning means, and repairing an old product link |
 | `docs/design-system.md` | UI primitives and tokens |
 | `docs/storefront-theme-spec.md` | Theme engine and presets |
 | `docs/brand.md`, `docs/marketing-copy.md` | Voice and approved copy |

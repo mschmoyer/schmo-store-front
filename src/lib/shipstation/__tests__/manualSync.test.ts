@@ -13,6 +13,7 @@ import {
   PAGE_CAP,
   ShipStationNotConnectedError,
   collectErrors,
+  collectWarnings,
   runManualSync,
   toCounts
 } from '../manualSync';
@@ -110,6 +111,20 @@ describe('runManualSync', () => {
     expect(result.operations[0].pages).toBe(3);
     expect(result.operations[0].processed).toBe(30);
     expect(result.operations[0].truncated).toBe(false);
+  });
+
+  it('judges a mismatch by every page, not the one it turned up on', async () => {
+    const base = { id: '100', sku: 'TEE' };
+    const size = { id: '101', sku: 'TEE-XS' };
+    mockRunSyncPage
+      .mockResolvedValueOnce({ ...page({ hasMore: true }), warnings: ['TEE-XS here is TEE'],
+        catalogue: { records: [base], conflicts: [{ record: base, linkedSku: 'TEE-XS', holder: null }] } })
+      .mockResolvedValueOnce({ ...page(), warnings: ['a duplicate, perhaps'],
+        catalogue: { records: [size], conflicts: [{ record: size, linkedSku: null, holder: { sku: 'TEE-XS', linkId: '100' } }] } });
+
+    expect(collectWarnings(await runManualSync(STORE, { operations: ['products'] }))).toEqual([
+      expect.stringMatching(/^TEE-XS here has an old link to ShipStation's TEE \(ID 100\)\. .*not affected\.$/)
+    ]);
   });
 
   it('stops at the page cap and says so rather than looping forever', async () => {
