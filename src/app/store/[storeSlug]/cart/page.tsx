@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { StorefrontShell } from '@/components/store/StorefrontShell';
 import { CartView } from '@/components/store/cart/CartView';
 import { SectionHeading, StoreBand, StoreContainer } from '@/components/store/ui';
+import { cardLook } from '@/components/store/ui/cards';
 
 import { loadStorefront, type SearchParams } from '../../_lib/load';
 
@@ -38,14 +39,15 @@ export default async function CartPage({ params, searchParams }: CartPageProps) 
   const result = await loadStorefront(storeSlug, search);
   if (!result.ok) return result.fallback;
 
-  const { store } = result.data;
+  const { store, theme } = result.data;
 
   return (
     <StorefrontShell {...result.data}>
       <StoreBand>
         <StoreContainer>
-          <SectionHeading heading="Your cart" level={2} />
+          <SectionHeading heading="Your cart" level={1} />
           <CartView
+            cardSurface={cardLook(theme)['data-surface']}
             storeId={store.id}
             storeSlug={store.storeSlug}
             currency={store.currency}
