@@ -3,7 +3,7 @@ const { Secret, TOTP } = require('otpauth');
 const { Pool } = require('pg');
 const { databaseUrl } = require('../fixtures/database');
 const { ORIGIN, signIn } = require('../fixtures/sign-in');
-const { MOCK_KEY } = require('../fixtures/shipstation');
+const { MOCK_KEY, connectWithKey } = require('../fixtures/shipstation');
 
 /**
  * Accounts, second factors and the actions they guard, as a merchant meets them.
@@ -35,8 +35,7 @@ async function newMerchant(page) {
 
 /** Connect ShipStation during signup, which needs no second step. */
 async function connectShipStation(page) {
-  await page.getByLabel(/API key/i).first().fill(MOCK_KEY);
-  await page.getByRole('button', { name: 'Test connection' }).click();
+  await connectWithKey(page);
   await expect(page.getByRole('heading', { name: 'Pull in your catalog' })).toBeVisible({ timeout: 30_000 });
 }
 
@@ -110,7 +109,7 @@ test('a tested ShipStation key is saved after setting up two-step verification, 
   await newMerchant(page);
   await connectShipStation(page);
   await page.goto('/admin/integrations');
-  await expect(page.getByText('Set up two-step verification before you save a ShipStation key')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Set up two-step verification before you change your ShipStation connection')).toBeVisible({ timeout: 20_000 });
 
   const key = page.getByLabel(/ShipStation API Key/);
   const status = page.getByRole('status', { name: 'ShipStation key' });
@@ -146,7 +145,7 @@ test('a tested ShipStation key is saved after setting up two-step verification, 
   await expect(page.getByText('Saved, but tracking may be slower')).toBeVisible();
   await expect(key).toHaveValue('');
   await expect(page).toHaveURL(/\/admin\/integrations$/);
-  await expect(page.getByText('Set up two-step verification before you save a ShipStation key')).toBeHidden();
+  await expect(page.getByText('Set up two-step verification before you change your ShipStation connection')).toBeHidden();
 });
 
 test('an old sign-in is asked for before setup, in a dialog that can be reached', async ({ page }) => {

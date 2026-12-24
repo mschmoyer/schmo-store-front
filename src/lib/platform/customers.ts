@@ -1083,8 +1083,7 @@ function buildBaseCte(filterPredicate: string, includeDemo: boolean): string {
                 WHERE i.store_id = s.id
                   AND i.integration_type = 'shipstation'
                   AND i.is_active = TRUE
-                  AND i.api_key_encrypted IS NOT NULL
-                  AND i.api_key_encrypted <> ''
+                  AND i.has_credentials
              ) AS shipstation_connected,
              EXISTS (
                SELECT 1 FROM payment_accounts pay
@@ -1566,8 +1565,7 @@ export async function getCustomerDetail(storeId: string): Promise<CustomerDetail
        JOIN users u ON u.id = s.owner_id
        LEFT JOIN LATERAL (
          SELECT (i.is_active = TRUE
-                 AND i.api_key_encrypted IS NOT NULL
-                 AND i.api_key_encrypted <> '')       AS connected,
+                 AND i.has_credentials)               AS connected,
                 i.sync_status,
                 i.last_sync_at,
                 i.sync_error_message,

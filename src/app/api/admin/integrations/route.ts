@@ -31,7 +31,8 @@ export async function GET(request: NextRequest) {
     
     // Get all integrations for the store
     const result = await db.query(`
-      SELECT id, integration_type, is_active, configuration, auto_sync_enabled, auto_sync_interval, api_key_encrypted, api_secret_encrypted, created_at, updated_at
+      SELECT id, integration_type, is_active, configuration, auto_sync_enabled, auto_sync_interval, api_key_encrypted, api_secret_encrypted,
+             oauth_connected_at, oauth_rejected_at, created_at, updated_at
       FROM store_integrations 
       WHERE store_id = $1
       ORDER BY integration_type
@@ -43,6 +44,8 @@ export async function GET(request: NextRequest) {
       isActive: row.is_active,
       configuration: row.configuration || {},
       hasApiKey: !!row.api_key_encrypted,
+      signedIn: row.oauth_connected_at !== null,
+      needsReconnect: row.oauth_rejected_at !== null,
       hasApiSecret: !!row.api_secret_encrypted,
       autoSyncEnabled: row.auto_sync_enabled || false,
       autoSyncInterval: row.auto_sync_interval || '1hour',
@@ -73,7 +76,8 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * Save a ShipStation API key, or the settings around the one already stored.
+ * Save a ShipStation API key, or the settings around whatever connects the store now. Signing in does not
+ * come through here: see `/api/shipstation/oauth`.
  *
  * ShipStation is the only integration with a key to save: Stripe uses Connect, and Square and PayPal
  * are not built. This route used to accept keys for all four and store them base64-encoded.
@@ -99,9 +103,9 @@ export async function POST(request: NextRequest) {
       );
     }
     const input = parsed.data;
-    if (!input.apiKey && !(await getIntegration(user.storeId))?.apiKey) {
+    if (!input.apiKey && !(await getIntegration(user.storeId))?.credential) {
       return NextResponse.json(
-        { success: false, error: 'Enter your ShipStation API key to connect.' },
+        { success: false, error: 'Connect with ShipStation, or enter an API key.' },
         { status: 400 }
       );
     }
@@ -121,7 +125,9 @@ export async function POST(request: NextRequest) {
 
     const saved = await db.query(
       `SELECT id, integration_type, is_active, configuration, auto_sync_enabled, auto_sync_interval,
-              api_secret_encrypted IS NOT NULL AS has_secret, created_at, updated_at
+              api_secret_encrypted IS NOT NULL AS has_secret, api_key_encrypted IS NOT NULL AS has_key,
+              oauth_connected_at IS NOT NULL AS signed_in, oauth_rejected_at IS NOT NULL AS needs_reconnect,
+              created_at, updated_at
          FROM store_integrations WHERE store_id = $1 AND integration_type = 'shipstation'`,
       [user.storeId]
     );
@@ -134,7 +140,9 @@ export async function POST(request: NextRequest) {
           integrationType: row.integration_type,
           isActive: row.is_active,
           configuration: row.configuration || {},
-          hasApiKey: true,
+          hasApiKey: row.has_key,
+          signedIn: row.signed_in,
+          needsReconnect: row.needs_reconnect,
           hasApiSecret: row.has_secret,
           autoSyncEnabled: row.auto_sync_enabled,
           autoSyncInterval: row.auto_sync_interval,

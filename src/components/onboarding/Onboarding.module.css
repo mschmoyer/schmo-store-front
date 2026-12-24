@@ -577,6 +577,25 @@
   margin: 16px 0 0;
 }
 
+/* A choice that is an action, set as text so it does not compete with the step's one button. */
+.linkButton {
+  font: inherit;
+  font-weight: 600;
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  border-radius: var(--radius-xs);
+}
+
+.linkButton:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 /* A link inside running copy. Underlined rather than colour-only, so it is
    still findable for anyone who cannot separate the two. */
 .inlineLink {

@@ -19,6 +19,11 @@ import {
   isLegacyCiphertext,
   upgradeCiphertext
 } from './crypto';
+import { ReconnectRequiredError, type OAuthSession, type ShipStationCredential } from './credential';
+import { renewTokens, type OAuthTokens } from './oauth';
+
+/** Renew a token this long before it lapses, so it cannot run out halfway through a call. */
+const RENEW_EARLY_MS = 60_000;
 
 /** Columns this module reads from `store_integrations`. */
 type IntegrationRow = {
@@ -28,6 +33,12 @@ type IntegrationRow = {
   configuration: Record<string, unknown> | null;
   api_key_encrypted: string | null;
   api_secret_encrypted: string | null;
+  oauth_access_token_encrypted: string | null;
+  oauth_refresh_token_encrypted: string | null;
+  oauth_expires_at: Date | null;
+  oauth_client_id: string | null;
+  oauth_connected_at: Date | null;
+  oauth_rejected_at: Date | null;
   webhook_token: string | null;
   webhook_secret_encrypted: string | null;
   webhook_id: string | null;
@@ -47,6 +58,12 @@ const SELECT_COLUMNS = `
   configuration,
   api_key_encrypted,
   api_secret_encrypted,
+  oauth_access_token_encrypted,
+  oauth_refresh_token_encrypted,
+  oauth_expires_at,
+  oauth_client_id,
+  oauth_connected_at,
+  oauth_rejected_at,
   webhook_token,
   webhook_secret_encrypted,
   webhook_id,
@@ -64,7 +81,8 @@ export interface ShipStationIntegration {
   id: string;
   storeId: string;
   isActive: boolean;
-  apiKey: string | null;
+  /** Pass to `shipStationFetch`. Null when the store has never connected. */
+  credential: ShipStationCredential | null;
   apiSecret: string | null;
   configuration: Record<string, unknown>;
   webhookToken: string | null;
@@ -83,6 +101,10 @@ export interface ShipStationIntegrationSummary {
   storeId: string;
   isActive: boolean;
   connected: boolean;
+  /** How the store connected, or null when it has not. */
+  method: 'api_key' | 'oauth' | null;
+  /** The merchant has to sign in to ShipStation again before anything will work. */
+  needsReconnect: boolean;
   apiKeyMasked: string | null;
   webhookUrl: string | null;
   webhookRegistered: boolean;
@@ -179,6 +201,135 @@ async function readRow(
 }
 
 /**
+ * Read a row's credential.
+ *
+ * @param row - Database row.
+ * @returns The API key, a sign-in, or null.
+ * @throws {ShipStationKeyError} When the encryption key is unavailable.
+ */
+function toCredential(row: IntegrationRow): ShipStationCredential | null {
+  if (row.oauth_access_token_encrypted) return toSession(row);
+  return row.api_key_encrypted ? decryptSecret(row.api_key_encrypted) : null;
+}
+
+/**
+ * Whether a token is too close to lapsing to start a call with.
+ *
+ * @param expiresAt - When it lapses, if ShipStation said.
+ * @returns True when it should be renewed first.
+ */
+function isLapsing(expiresAt: Date | null): boolean {
+  return expiresAt !== null && expiresAt.getTime() - Date.now() < RENEW_EARLY_MS;
+}
+
+/**
+ * Turn a signed-in row into something that hands out tokens.
+ *
+ * @param row - A row holding tokens.
+ * @returns The session.
+ * @throws {ShipStationKeyError} When the encryption key is unavailable.
+ */
+function toSession(row: IntegrationRow): OAuthSession {
+  let accessToken = decryptSecret(row.oauth_access_token_encrypted ?? '');
+  let expiresAt = row.oauth_expires_at;
+  const refresh = async (fetchImpl: typeof fetch): Promise<void> => {
+    ({ accessToken, expiresAt } = await renewStoredTokens(row.store_id, accessToken, fetchImpl));
+  };
+  return {
+    cacheKey: `${row.store_id}:${row.oauth_connected_at?.toISOString() ?? ''}`,
+    token: async (fetchImpl) => {
+      if (row.oauth_rejected_at) throw new ReconnectRequiredError();
+      if (isLapsing(expiresAt)) await refresh(fetchImpl);
+      return accessToken;
+    },
+    refresh
+  };
+}
+
+/**
+ * Hold tokens that have not been saved yet, to check that they work first.
+ *
+ * @param storeId - The store they are for.
+ * @param tokens - Straight from signing in.
+ * @returns A session that is not renewed: it is minutes old and about to be replaced by the saved one.
+ */
+export function unsavedSession(storeId: string, tokens: OAuthTokens): OAuthSession {
+  return {
+    cacheKey: `${storeId}:unsaved:${generateToken()}`,
+    token: async () => tokens.accessToken,
+    refresh: async () => {
+      throw new ReconnectRequiredError();
+    }
+  };
+}
+
+/**
+ * Replace a store's access token, once, however many callers notice it has stopped working.
+ *
+ * A refresh token may be good for one use. Two requests using it at once would sign the store out, so
+ * the row stays locked while ShipStation is asked, and whoever waited takes what the first one got.
+ *
+ * @param storeId - Store UUID.
+ * @param stale - The token that no longer works.
+ * @param fetchImpl - Reaches the token endpoint.
+ * @returns A token that differs from `stale`.
+ * @throws {ReconnectRequiredError} When the sign-in is over, or the store now connects another way.
+ */
+async function renewStoredTokens(
+  storeId: string,
+  stale: string,
+  fetchImpl: typeof fetch
+): Promise<Pick<OAuthTokens, 'accessToken' | 'expiresAt'>> {
+  const renewed = await db.transaction(async (client) => {
+    const locked = await client.query<IntegrationRow>(
+      `SELECT ${SELECT_COLUMNS} FROM store_integrations
+        WHERE store_id = $1 AND integration_type = 'shipstation' FOR UPDATE`,
+      [storeId]
+    );
+    const row = locked.rows[0];
+    if (!row?.oauth_access_token_encrypted || row.oauth_rejected_at) return null;
+
+    const current = decryptSecret(row.oauth_access_token_encrypted);
+    if (current !== stale && !isLapsing(row.oauth_expires_at)) {
+      return { accessToken: current, expiresAt: row.oauth_expires_at };
+    }
+
+    const tokens =
+      row.oauth_refresh_token_encrypted && row.oauth_client_id
+        ? await renewTokens(decryptSecret(row.oauth_refresh_token_encrypted), row.oauth_client_id, fetchImpl)
+        : null;
+    if (!tokens) {
+      await client.query(
+        `UPDATE store_integrations SET oauth_rejected_at = now()
+          WHERE store_id = $1 AND integration_type = 'shipstation'`,
+        [storeId]
+      );
+      console.warn(`ShipStation sign-in ended for store ${storeId}; the merchant has to reconnect`);
+      return null;
+    }
+
+    await client.query(
+      `UPDATE store_integrations
+          SET oauth_access_token_encrypted = $2,
+              oauth_refresh_token_encrypted = COALESCE($3, oauth_refresh_token_encrypted),
+              oauth_expires_at = $4
+        WHERE store_id = $1 AND integration_type = 'shipstation'`,
+      [
+        storeId,
+        encryptSecret(tokens.accessToken),
+        tokens.refreshToken && encryptSecret(tokens.refreshToken),
+        tokens.expiresAt
+      ]
+    );
+    return tokens;
+  });
+
+  // Thrown out here so that recording a rejection is not rolled back with it.
+  if (!renewed) throw new ReconnectRequiredError();
+  return renewed;
+}
+
+/**
  * Convert a row to the decrypted domain object.
  *
  * @param row - Database row.
@@ -190,7 +341,7 @@ function toIntegration(row: IntegrationRow): ShipStationIntegration {
     id: row.id,
     storeId: row.store_id,
     isActive: row.is_active ?? false,
-    apiKey: row.api_key_encrypted ? decryptSecret(row.api_key_encrypted) : null,
+    credential: toCredential(row),
     apiSecret: row.api_secret_encrypted ? decryptSecret(row.api_secret_encrypted) : null,
     configuration: row.configuration ?? {},
     webhookToken: row.webhook_token,
@@ -250,6 +401,8 @@ export async function getIntegrationSummary(
       storeId,
       isActive: false,
       connected: false,
+      method: null,
+      needsReconnect: false,
       apiKeyMasked: null,
       webhookUrl: null,
       webhookRegistered: false,
@@ -279,7 +432,9 @@ export async function getIntegrationSummary(
     id: row.id,
     storeId: row.store_id,
     isActive: row.is_active ?? false,
-    connected: Boolean(row.api_key_encrypted),
+    connected: Boolean(row.api_key_encrypted || row.oauth_access_token_encrypted),
+    method: row.oauth_access_token_encrypted ? 'oauth' : row.api_key_encrypted ? 'api_key' : null,
+    needsReconnect: row.oauth_rejected_at !== null,
     apiKeyMasked,
     webhookUrl: row.webhook_token ? buildWebhookUrl(baseUrl, row.webhook_token) : null,
     webhookRegistered: Boolean(row.webhook_id),
@@ -326,8 +481,10 @@ function readKey(row: IntegrationRow | null): string | null {
 /** Fields accepted when a merchant connects or updates ShipStation. */
 export interface SaveCredentialsInput {
   storeId: string;
-  /** Plaintext API key. Omit to leave the stored key unchanged. */
+  /** Plaintext API key. Replaces a sign-in. Omit to leave the stored credential unchanged. */
   apiKey?: string;
+  /** Tokens from signing in. Replaces an API key. Omit to leave the stored credential unchanged. */
+  oauth?: OAuthTokens;
   /** Plaintext API secret. Omit to leave unchanged. */
   apiSecret?: string;
   isActive: boolean;
@@ -352,8 +509,10 @@ export async function saveCredentials(
 ): Promise<{ id: string; webhookToken: string }> {
   const existing = await readRow(input.storeId);
 
-  const encryptedApiKey =
-    input.apiKey === undefined || input.apiKey === ''
+  const { oauth } = input;
+  const encryptedApiKey = oauth
+    ? null
+    : input.apiKey === undefined || input.apiKey === ''
       ? existing?.api_key_encrypted ?? null
       : encryptSecret(input.apiKey);
 
@@ -366,20 +525,24 @@ export async function saveCredentials(
 
   // Webhooks belong to the account behind the key. Keeping the old account's id would report a store as
   // subscribed when its new account was never asked.
-  const keyChanged = Boolean(input.apiKey) && input.apiKey !== readKey(existing);
+  const accountMayDiffer = Boolean(oauth) || (Boolean(input.apiKey) && input.apiKey !== readKey(existing));
+
+  // Left alone unless this save is about them: a token renewed since the read above must survive it.
+  const replacesTokens = Boolean(oauth || input.apiKey);
+  const tokenColumns = [
+    oauth ? encryptSecret(oauth.accessToken) : null,
+    oauth?.refreshToken ? encryptSecret(oauth.refreshToken) : null,
+    oauth?.expiresAt ?? null,
+    oauth?.clientId ?? null
+  ];
 
   // Keep a mask in configuration so the summary endpoint can render without touching the key.
-  const plaintextForMask =
-    input.apiKey && input.apiKey !== ''
-      ? input.apiKey
-      : encryptedApiKey
-        ? decryptSecret(encryptedApiKey)
-        : null;
+  const plaintextForMask = encryptedApiKey ? input.apiKey || decryptSecret(encryptedApiKey) : null;
 
   const configuration = {
     ...(existing?.configuration ?? {}),
     ...(input.configuration ?? {}),
-    ...(plaintextForMask ? { apiKeyMasked: maskApiKey(plaintextForMask) } : {})
+    apiKeyMasked: plaintextForMask ? maskApiKey(plaintextForMask) : undefined
   };
 
   if (existing) {
@@ -394,6 +557,13 @@ export async function saveCredentials(
               webhook_token = $7,
               webhook_id = CASE WHEN $9::boolean THEN NULL ELSE webhook_id END,
               webhook_registered_at = CASE WHEN $9::boolean THEN NULL ELSE webhook_registered_at END,
+              oauth_access_token_encrypted = CASE WHEN $10::boolean THEN $11 ELSE oauth_access_token_encrypted END,
+              oauth_refresh_token_encrypted = CASE WHEN $10::boolean THEN $12 ELSE oauth_refresh_token_encrypted END,
+              oauth_expires_at = CASE WHEN $10::boolean THEN $13::timestamptz ELSE oauth_expires_at END,
+              oauth_client_id = CASE WHEN $10::boolean THEN $14 ELSE oauth_client_id END,
+              oauth_connected_at = CASE WHEN $10::boolean AND $11::text IS NOT NULL THEN now()
+                                        WHEN $10::boolean THEN NULL ELSE oauth_connected_at END,
+              oauth_rejected_at = CASE WHEN $10::boolean THEN NULL ELSE oauth_rejected_at END,
               credentials_encryption_version = 1,
               updated_at = NOW()
         WHERE id = $8`,
@@ -406,7 +576,9 @@ export async function saveCredentials(
         input.autoSyncInterval ?? existing.auto_sync_interval ?? '1hour',
         webhookToken,
         existing.id,
-        keyChanged
+        accountMayDiffer,
+        replacesTokens,
+        ...tokenColumns
       ]
     );
 
@@ -417,8 +589,10 @@ export async function saveCredentials(
     `INSERT INTO store_integrations (
        store_id, integration_type, api_key_encrypted, api_secret_encrypted, configuration,
        is_active, auto_sync_enabled, auto_sync_interval, webhook_token,
-       credentials_encryption_version, created_at, updated_at
-     ) VALUES ($1, 'shipstation', $2, $3, $4, $5, $6, $7, $8, 1, NOW(), NOW())
+       oauth_access_token_encrypted, oauth_refresh_token_encrypted, oauth_expires_at, oauth_client_id,
+       oauth_connected_at, credentials_encryption_version, created_at, updated_at
+     ) VALUES ($1, 'shipstation', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
+               CASE WHEN $9::text IS NOT NULL THEN now() END, 1, NOW(), NOW())
      RETURNING id`,
     [
       input.storeId,
@@ -428,7 +602,8 @@ export async function saveCredentials(
       input.isActive,
       input.autoSyncEnabled ?? false,
       input.autoSyncInterval ?? '1hour',
-      webhookToken
+      webhookToken,
+      ...tokenColumns
     ]
   );
 
@@ -480,7 +655,7 @@ export async function recordSyncStatus(
 }
 
 /**
- * List stores whose ShipStation integration is active and has a stored API key.
+ * List stores whose ShipStation integration is active and has a stored credential.
  *
  * The audit's P0-4a: the previous implementation joined a nonexistent `integrations` table and
  * selected a nonexistent `s.name`, threw, was swallowed by a catch, and returned `[]` forever —
@@ -499,8 +674,7 @@ export async function getActiveShipStationStores(): Promise<
        JOIN store_integrations i ON i.store_id = s.id
       WHERE i.integration_type = 'shipstation'
         AND i.is_active = true
-        AND i.api_key_encrypted IS NOT NULL
-        AND i.api_key_encrypted <> ''
+        AND i.has_credentials
       ORDER BY s.store_name`
   );
 

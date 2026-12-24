@@ -28,3 +28,13 @@ export function shipStationBaseUrl(): string {
     return SHIPSTATION_API_BASE;
   }
 }
+
+/**
+ * ShipStation's MCP server: where a signed-in store's calls go, and what its token is for.
+ *
+ * @returns An absolute URL, on the same mock as {@link shipStationBaseUrl} in development.
+ */
+export function shipStationMcpUrl(): string {
+  const base = shipStationBaseUrl();
+  return base === SHIPSTATION_API_BASE ? 'https://mcp.shipstation.com/mcp' : `${base}/mcp`;
+}

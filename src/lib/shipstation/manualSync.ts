@@ -21,6 +21,7 @@
  * to "synced what it could, and reported it" rather than an invocation killed mid-write.
  */
 
+import type { ShipStationCredential } from './credential';
 import { getIntegration, recordSyncStatus } from './credentials';
 import { describeConflicts, type CatalogueRecord, type SkuConflict } from './skuConflicts';
 import { SYNC_OPERATIONS, runSyncPage, type SyncNetworkOptions, type SyncOperation } from './sync';
@@ -102,7 +103,7 @@ export interface ManualSyncOptions {
  * whatever landed before the error is real and the remaining operations still deserve a turn.
  *
  * @param operation - Operation to run.
- * @param apiKey - Decrypted ShipStation API key.
+ * @param credential - The store's ShipStation credential.
  * @param storeId - Store UUID.
  * @param deadline - Epoch milliseconds after which no new page is started.
  * @param network - Injected network primitives, for tests.
@@ -110,7 +111,7 @@ export interface ManualSyncOptions {
  */
 async function runOperation(
   operation: SyncOperation,
-  apiKey: string,
+  credential: ShipStationCredential,
   storeId: string,
   deadline: number,
   network: SyncNetworkOptions
@@ -137,7 +138,7 @@ async function runOperation(
         break;
       }
 
-      const result = await runSyncPage(operation, apiKey, storeId, page, network, cursor);
+      const result = await runSyncPage(operation, credential, storeId, page, network, cursor);
 
       processed += result.processed;
       added += result.added;
@@ -213,7 +214,7 @@ export async function runManualSync(
 
   const integration = await getIntegration(storeId, { activeOnly: true });
 
-  if (!integration?.apiKey) {
+  if (!integration?.credential) {
     throw new ShipStationNotConnectedError(
       'This store has no active ShipStation integration with a stored API key. Connect ShipStation ' +
         'in Integration Settings before syncing.'
@@ -225,7 +226,7 @@ export async function runManualSync(
   const results: ManualSyncOperationResult[] = [];
   for (const operation of operations) {
     // Sequential by design: `products` must land before `inventory` so stock updates find rows.
-    results.push(await runOperation(operation, integration.apiKey, storeId, deadline, network));
+    results.push(await runOperation(operation, integration.credential, storeId, deadline, network));
   }
 
   const failures = results.filter((result) => result.error !== undefined);
