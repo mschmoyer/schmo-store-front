@@ -9,12 +9,6 @@
 import fs from 'fs';
 import path from 'path';
 
-/** Addresses with no route in code nobody reaches. Delete the code, then its line here. */
-const UNREACHED = [
-  'src/hooks/useSlugGeneration.ts', // imported by nothing
-  'src/lib/shipstation/utils.ts', // serves only the leftover Custom Store settings page, which nothing links to
-];
-
 /** Where sign-in is mounted: a base path and a cookie path, never an address to call. */
 const BASE_PATHS = ['/api/auth'];
 
@@ -58,7 +52,7 @@ it('finds the routes and the calls to them', () => {
 
 it('calls only addresses that exist', () => {
   const missing = files
-    .filter((file) => /\.tsx?$/.test(file) && !/__tests__|\.test\./.test(file) && !UNREACHED.includes(file))
+    .filter((file) => /\.tsx?$/.test(file) && !/__tests__|\.test\./.test(file))
     .flatMap((file) => addressesIn(file).filter((address) => !hasRoute(address)).map((address) => `${file}: ${address}`));
 
   expect(missing).toEqual([]);

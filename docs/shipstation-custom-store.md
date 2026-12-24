@@ -599,7 +599,6 @@ its own ShipNotice example; they carry back the custom field values sent on expo
 | XML element typings | `src/lib/shipstation/xmlTypes.ts` |
 | Date parsing, CDATA, money, status mapping | `src/lib/shipstation/utils.ts` |
 | Per-store credential storage | `store_integrations` table (`shipstation_username`, `shipstation_password_hash`, `shipstation_auth_enabled`) |
-| Admin connection UI | `src/app/admin/integrations/shipstation/page.tsx` |
 | Tests | `src/lib/shipstation/__tests__/customStore.test.ts` |
 
 ### Things to know before changing it
