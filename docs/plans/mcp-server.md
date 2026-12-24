@@ -63,7 +63,7 @@ sequenceDiagram
     C->>A: authorize (PKCE, resource=/mcp, scopes)
     A->>U: Google sign-in, if signed out
     A->>U: second factor
-    A->>U: consent page: app, store, permissions
+    A->>U: consent page: app, stores, permissions
     U->>A: Connect
     A-->>C: one-time code
     C->>A: code + PKCE verifier
@@ -82,8 +82,10 @@ sequenceDiagram
    `stores`: connection live, user active, user still owns that store. Disconnecting takes effect on
    the next call. Tokens issued before `connected_at` are refused too: a reconnect reuses the row, and
    would otherwise revive a token from before the disconnect.
-3. **A connection is one user, one app, one store.** `store_id` comes from the connection row, never
-   from a tool argument. Tools have no `store_id` parameter to get wrong.
+3. **A connection is one user, one app, and the stores ticked at consent.** Tools take an optional
+   `store`, the store's address name, which can only pick from that list. With one store it is not needed;
+   with several, leaving it out returns the list instead of guessing. Every answer names its store. The
+   store open in the web admin is never consulted. See `multi-store.md` §6.
 4. **Connections end after 90 days.** The library's refresh window slides forever, so we store our own
    end date. The call that finds a connection expired deletes its refresh tokens and stored consent;
    until then the library goes on issuing tokens that every call refuses.
@@ -183,7 +185,7 @@ out both. The screen says so.
 | `create_order` | `orders:write` | Takes only the `quote_id` |
 
 **"New" needs memory the assistant does not have**, since each chat starts empty. The marker is stored
-per user and moves only when asked, so checking twice shows the same orders. The admin Orders page can
+per store and moves only when asked, so checking twice shows the same orders. The admin Orders page can
 use the same marker later.
 
 **Sync cannot run inside the call.** A manual sync may take 240 s, and Claude stops waiting at 240 s.
@@ -192,7 +194,7 @@ use the same marker later.
 
 **Every tool:**
 
-- calls a service in `src/lib/` that the admin route also calls, and takes `storeId` from the principal
+- calls a service in `src/lib/` that the admin route also calls, with the `storeId` rule 3 settled
 - returns `structuredContent` against a declared schema, with money as integer cents **and** a
   formatted string, so the assistant never does the arithmetic
 - uses the same day boundaries as the admin, and says which time zone it used. `stores.timezone` exists
@@ -257,15 +259,16 @@ src/app/mcp/          the endpoint
 src/app/oauth/consent/, src/app/.well-known/…, src/app/api/auth/oauth2/{authorize,token,revoke}/
 ```
 
-**Migrations** (expand-only, from 048):
+**Migrations** (expand-only, after those in `multi-store.md`):
 
 | Table | Purpose |
 |---|---|
 | Better Auth's OAuth tables and `jwks` | Clients, codes, refresh tokens (hashed), consents, signing keys (encrypted) |
-| `mcp_connections` | `user_id`, `store_id`, `client_id`, `scopes`, `connected_at`, `expires_at`, `last_used_at`, `revoked_at` |
+| `mcp_connections` | `user_id`, `client_id`, `scopes`, `connected_at`, `expires_at`, `last_used_at`, `revoked_at` |
+| `mcp_connection_stores` | `connection_id`, `store_id`. One row per store ticked at consent |
 | `mcp_tool_calls` | Tool, outcome, record touched, duration. No arguments and no results. Purged after 90 days |
 | `mcp_order_quotes` | Priced, unspent manual orders |
-| `orders.source`, `orders.created_via`, `users.orders_reviewed_at` | See §3 |
+| `orders.source`, `orders.created_via`, `stores.orders_reviewed_at` | See §3 |
 
 ---
 
@@ -384,8 +387,9 @@ sign-in endpoints, and the consent page.
 
 ## 8. Testing
 
-- **Tenant isolation:** two stores; every tool is run as one and must return nothing of the other's. The
-  test loops over the registry, so a new tool cannot skip it.
+- **Tenant isolation:** two merchants, one of them with two stores and only one of those ticked. Every tool
+  is run as that connection and must return nothing of the other two. The test loops over the registry,
+  so a new tool cannot skip it.
 - **Tokens:** wrong audience, wrong issuer, expired, session JWT, revoked connection, deactivated user,
   sold store, replayed refresh token, reused code, changed redirect.
 - **Consent:** no second factor, cross-site post, tampered query, framed page, look-alike app name.
@@ -429,8 +433,7 @@ Adding by URL needs none of this, so it does not block the first release.
   it and disclose it, not recall it.
 - Bearer tokens work for whoever holds them. Ten minutes and a live check limit that. Binding tokens to a
   key (DPoP) is supported by the library if clients adopt it.
-- One store per user today. The connection already names its store, so a second store will not widen an
-  existing connection.
+- A store added later is not added to existing connections. The merchant ticks it under Connected apps.
 - If a merchant has also connected an email or web tool, a tricked assistant could pass on data it was
   allowed to read here. That is why shopper details are their own permission, off by default.
 - An assistant can misreport what a tool returned. Amounts come preformatted, and writes link to the
