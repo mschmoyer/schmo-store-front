@@ -50,6 +50,12 @@ it: a logo belongs to the shop, not to a look.
       photograph clipped it and the product link covered it. Desktop is unchanged
 - [x] **Shops with quick add on gain a visible button on phones**, which makes each card about 50px taller
 
+### View Site Admin
+
+- [x] The operator's link in the merchant sidebar is named "View Site Admin" and is purple, the one exception to
+      "never a colour" there. The owner asked for it to stand out
+- [ ] Owner: the flag that shows it is set per account, by hand, with `scripts/grant-admin.js`
+
 ### Controls for every site builder setting
 
 - [x] Theme panels for surfaces, cards, label and accent fonts, dividing lines and product card details

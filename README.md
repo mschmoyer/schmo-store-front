@@ -269,8 +269,8 @@ prove the seed is idempotent.
 ### Platform operator console (`/platform`)
 
 The view for whoever runs the platform, as opposed to `/admin`, which is one merchant's view of
-one store. Reached from an **Admin** item at the bottom of the merchant sidebar, shown only to a
-user carrying `users.is_admin`.
+one store. Reached from **View Site Admin**, the purple item at the bottom of the merchant sidebar,
+shown only to a user carrying `users.is_admin`.
 
 - **Overview**: fleet health first — four cards, one per ShipStation sync state, each naming the
   stores behind its number; then merchants, buyer clicks, orders received and shipped, GMV and

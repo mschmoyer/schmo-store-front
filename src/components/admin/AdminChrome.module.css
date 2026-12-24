@@ -175,6 +175,29 @@
   box-shadow: var(--focus-ring);
 }
 
+.navOperator:global(.mantine-NavLink-root) {
+  margin-bottom: var(--space-2);
+  border-radius: var(--radius-sm);
+  /* The Mantine theme writes these inline. */
+  background-color: var(--operator) !important;
+  color: var(--operator-fg) !important;
+  transition: background-color var(--duration-micro) var(--ease-out);
+}
+
+.navOperator:global(.mantine-NavLink-root):hover {
+  background-color: var(--operator-hover) !important;
+}
+
+.navOperator:global(.mantine-NavLink-root) :global(.mantine-NavLink-label) {
+  color: var(--operator-fg);
+  font-weight: 600;
+}
+
+.navOperator:global(.mantine-NavLink-root):focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 .navFooter {
   flex: none;
   display: flex;
