@@ -58,6 +58,7 @@ import {
 } from 'chart.js';
 import { format } from 'date-fns';
 import { seriesColor, seriesFill } from '@/components/admin/chartPalette';
+import { useStoredFlag, useStoredSetting } from '@/hooks/useStoredSetting';
 
 // Register Chart.js components
 ChartJS.register(
@@ -148,18 +149,32 @@ export default function DeadStockAnalysisReport({ }: DeadStockAnalysisReportProp
   
   // Filters and controls
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortField, setSortField] = useState<keyof DeadStockItem>('risk_score');
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+  const [sortField, setSortField] = useStoredSetting<keyof DeadStockItem>({
+    page: 'report-dead-stock',
+    name: 'sort_by',
+    fallback: 'risk_score',
+    allowed: ['sku', 'name', 'total_value', 'days_since_last_sale', 'carrying_cost', 'risk_score']
+  });
+  const [sortDirection, setSortDirection] = useStoredSetting<'asc' | 'desc'>({
+    page: 'report-dead-stock',
+    name: 'sort_order',
+    fallback: 'desc',
+    allowed: ['asc', 'desc']
+  });
   /* 60 days is the default: a store trading for three months cannot have a
      90-day-dead SKU, and this report opening empty is how it stayed unnoticed
      that it was disabled at all. */
-  const [threshold60Days, setThreshold60Days] = useState(true);
-  const [threshold90Days, setThreshold90Days] = useState(false);
-  const [threshold180Days, setThreshold180Days] = useState(false);
-  const [threshold365Days, setThreshold365Days] = useState(false);
+  const [threshold60Days, setThreshold60Days] = useStoredFlag('report-dead-stock', 'over_60', true);
+  const [threshold90Days, setThreshold90Days] = useStoredFlag('report-dead-stock', 'over_90', false);
+  const [threshold180Days, setThreshold180Days] = useStoredFlag('report-dead-stock', 'over_180', false);
+  const [threshold365Days, setThreshold365Days] = useStoredFlag('report-dead-stock', 'over_365', false);
   const [customThreshold, setCustomThreshold] = useState<number | undefined>(undefined);
   const [selectedItem, setSelectedItem] = useState<DeadStockItem | null>(null);
-  const [recommendationsOpen, setRecommendationsOpen] = useState(true);
+  const [recommendationsOpen, setRecommendationsOpen] = useStoredFlag(
+    'report-dead-stock',
+    'recommendations',
+    true
+  );
 
   // Fetch dead stock data
   const fetchDeadStockData = useCallback(async (isRefresh = false) => {

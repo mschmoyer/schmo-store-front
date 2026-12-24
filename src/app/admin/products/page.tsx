@@ -93,6 +93,8 @@ interface CatalogRow {
   featured_image_url: string | null;
   base_price: number;
   sale_price: number | null;
+  /** Charged instead of the price and the sale price when set. */
+  override_price: number | null;
   cost_price: number | null;
   effective_price: number;
   margin_percent: number | null;
@@ -230,6 +232,18 @@ export default function ProductsAdminPage(): React.ReactElement {
       .catch(() => setCategories([]));
   }, [authFetch]);
 
+  /* A remembered filter can outlive the thing it names. Left alone it shows an empty list beside a
+   * control that looks unset. */
+  useEffect(() => {
+    if (
+      params.categoryId &&
+      categories.length > 0 &&
+      !categories.some((category) => category.value === params.categoryId)
+    ) {
+      update({ category_id: null }, { replace: true });
+    }
+  }, [categories, params.categoryId, update]);
+
   /* Debounced search. One timer, cleared on every keystroke, so exactly one request is made per
    * pause — the previous version raced its own debounce against an effect and fired roughly two
    * requests per character. */
@@ -315,6 +329,7 @@ export default function ProductsAdminPage(): React.ReactElement {
                   payload.data.product.sale_price === null
                     ? null
                     : Number(payload.data.product.sale_price),
+                override_price: Number(payload.data.product.override_price) || null,
                 cost_price:
                   payload.data.product.cost_price === null
                     ? null
@@ -408,6 +423,10 @@ export default function ProductsAdminPage(): React.ReactElement {
     no_cost: statistics?.uncosted,
     negative_margin: statistics?.negativeMargin
   };
+
+  /* The page opens on Active, so an empty list no longer means an empty catalogue: a store whose
+   * products are all drafts has to be told so, and shown the way to them. */
+  const catalogEmpty = !hasFilters && (params.view === 'all' || statistics?.total === 0);
 
   const showingFrom = total === 0 ? 0 : (params.page - 1) * params.limit + 1;
   const showingTo = Math.min(params.page * params.limit, total);
@@ -653,20 +672,26 @@ export default function ProductsAdminPage(): React.ReactElement {
              */
           !error && rows.length === 0 ? (
           <EmptyState
-            title={hasFilters || params.view !== 'all' ? 'Nothing matches that' : 'No products yet'}
+            title={catalogEmpty ? 'No products yet' : 'Nothing matches that'}
             description={
-              hasFilters || params.view !== 'all'
-                ? 'Try a different view, or clear the filters to see the whole catalogue.'
-                : 'Sync your ShipStation catalogue, or add a product by hand.'
+              catalogEmpty
+                ? 'Sync your ShipStation catalogue, or add a product by hand.'
+                : hasFilters
+                  ? 'Try a different view, or clear the filters.'
+                  : `There may be products outside the ${CATALOG_VIEWS[params.view].label} view.`
             }
             action={
-              hasFilters || params.view !== 'all' ? (
+              catalogEmpty ? (
+                <Button component={Link} href="/admin/products/new" leftSection={<IconPlus size={16} />}>
+                  Add product
+                </Button>
+              ) : hasFilters ? (
                 <Button variant="default" onClick={clearFilters}>
                   Clear filters
                 </Button>
               ) : (
-                <Button component={Link} href="/admin/products/new" leftSection={<IconPlus size={16} />}>
-                  Add product
+                <Button variant="default" onClick={() => setView('all')}>
+                  Show all products
                 </Button>
               )
             }
@@ -809,10 +834,16 @@ export default function ProductsAdminPage(): React.ReactElement {
                         onMoveDown={() => focusCell(index + 1, 'price')}
                         cellKey="price"
                       />
-                      {row.sale_price !== null && (
+                      {row.override_price ? (
                         <div className={table.sub}>
-                          on sale at <Price value={row.sale_price} />
+                          override <Price value={row.override_price} />
                         </div>
+                      ) : (
+                        row.sale_price !== null && (
+                          <div className={table.sub}>
+                            on sale at <Price value={row.sale_price} />
+                          </div>
+                        )
                       )}
                     </Table.Td>
 

@@ -28,7 +28,7 @@
  */
 
 import React, { Suspense, useCallback } from 'react';
-import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { IconRefresh } from '@tabler/icons-react';
 import { PanelSkeleton, StatGridSkeleton } from '@/components/admin/AdminSkeletons';
 import { Button } from '@/components/ui';
@@ -44,11 +44,20 @@ import {
   TrafficPanel,
   usePlatformFetch,
 } from '@/components/platform/customers';
+import { useStoredQuery, type StoredQueryConfig } from '@/hooks/useStoredQuery';
 import type { PlatformCustomerDetail } from '@/components/platform/customers';
 import styles from './customerDetail.module.css';
 
 /** Where the not-found and error states send the operator back to. */
 const LIST_HREF = '/platform/customers';
+
+/** What is remembered between visits, for whichever merchant is opened next. */
+const STORED: StoredQueryConfig = {
+  page: 'customer-detail',
+  remembered: ['orders'],
+  transient: [],
+  marker: { name: 'orders', whenAbsent: 'all' },
+};
 
 /**
  * The detail screen's skeleton, at the geometry of the real page.
@@ -75,10 +84,9 @@ function CustomerDetailView(): React.ReactElement {
   const params = useParams<{ storeId: string }>();
   const storeId = params?.storeId ?? '';
 
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const orderStatus = searchParams.get('orders');
+  const { query: searchParams, write } = useStoredQuery(STORED);
+  const requested = searchParams.get('orders');
+  const orderStatus = requested === 'all' ? null : requested;
 
   const { data, error, loading, refreshing, fetchedAt, reload } =
     usePlatformFetch<PlatformCustomerDetail>(
@@ -86,17 +94,8 @@ function CustomerDetailView(): React.ReactElement {
     );
 
   const setOrderStatus = useCallback(
-    (next: string | null) => {
-      const query = new URLSearchParams(searchParams.toString());
-      if (next === null) query.delete('orders');
-      else query.set('orders', next);
-
-      const search = query.toString();
-      /* `scroll: false` keeps the operator on the orders panel they are filtering rather than
-         throwing them back to the top of a long detail page. */
-      router.replace(search ? `${pathname}?${search}` : pathname, { scroll: false });
-    },
-    [pathname, router, searchParams]
+    (next: string | null) => write({ orders: next ?? 'all' }, { replace: true }),
+    [write]
   );
 
   if (error) {

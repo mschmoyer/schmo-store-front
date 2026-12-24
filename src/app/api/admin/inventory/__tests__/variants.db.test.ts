@@ -16,6 +16,7 @@ jest.mock('../../../../../lib/auth/session', () => ({
 import { randomUUID } from 'crypto';
 import { NextRequest } from 'next/server';
 
+import { GET as exportRoute } from '@/app/api/admin/inventory/export/route';
 import { GET as listRoute } from '@/app/api/admin/inventory/route';
 import { GET as detailRoute, PUT as settingsRoute } from '@/app/api/admin/inventory/[id]/route';
 import { POST as adjustRoute } from '@/app/api/admin/inventory/[id]/adjust/route';
@@ -136,6 +137,24 @@ function signIn(store: string): void {
     expect(rows.map((row: { variant_id: string; on_hand: number; unit_cost: number }) =>
       [row.variant_id, row.on_hand, row.unit_cost])).toEqual([[l.id, 3, 5], [xl.id, 4, 9]]);
     expect(rows[1].options).toEqual([{ name: 'Size', value: 'XL' }]);
+  });
+
+  it('narrows the list and the CSV to active products, or to the rest', async () => {
+    const [active, draft] = [await shirt([1, 1]), await shirt([1, 1])];
+    await db.query("UPDATE products SET status = 'draft' WHERE id = $1", [draft.productId]);
+    const [on, off] = [[active.l.sku, active.xl.sku], [draft.l.sku, draft.xl.sku]];
+
+    for (const [query, expected] of [
+      ['is_active=true', on], ['is_active=false', off], ['', [...on, ...off]], ['is_active=x', [...on, ...off]]
+    ] as const) {
+      const { body } = await call(listRoute(request(`/api/admin/inventory?limit=250&${query}`)));
+      const listed = body.data.items.map((row: { sku: string }) => row.sku);
+      const csv = await (await exportRoute(request(`/api/admin/inventory/export?${query}`))).text();
+      for (const sku of [...on, ...off]) {
+        const wanted = (expected as readonly string[]).includes(sku);
+        expect([query, sku, listed.includes(sku), csv.includes(sku)]).toEqual([query, sku, wanted, wanted]);
+      }
+    }
   });
 
   it('adjusts the named variant only, and refuses to guess', async () => {

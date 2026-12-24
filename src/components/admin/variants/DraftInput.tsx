@@ -61,7 +61,11 @@ export interface DraftInputProps<T> {
   kind: Format<T>;
   onCommit: (value: T) => void;
   invalid?: boolean;
-  showLabel?: boolean;
+  /** A short label to draw above the box. The accessible name stays `label`. */
+  visibleLabel?: string;
+  /** What is wrong, to say under the box. */
+  problem?: string;
+  size?: 'xs' | 'md';
   className?: string;
 }
 
@@ -77,7 +81,9 @@ export function DraftInput<T>({
   kind,
   onCommit,
   invalid = false,
-  showLabel = false,
+  visibleLabel,
+  problem,
+  size = 'xs',
   className,
 }: DraftInputProps<T>): React.ReactElement {
   const [text, setText] = useState(() => kind.format(value));
@@ -91,12 +97,12 @@ export function DraftInput<T>({
 
   return (
     <TextInput
-      size="xs"
+      size={size}
       className={className}
-      label={showLabel ? label : undefined}
+      label={visibleLabel}
       aria-label={label}
       aria-invalid={invalid || undefined}
-      error={invalid || undefined}
+      error={problem || invalid || undefined}
       inputMode={kind.inputMode}
       value={text}
       onChange={(event) => {

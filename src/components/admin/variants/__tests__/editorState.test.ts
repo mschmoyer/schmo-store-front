@@ -20,7 +20,7 @@ const ID = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(
 const variant = (over: Partial<AdminVariant> = {}): AdminVariant => ({
   id: ID(1), options: [], title: 'Default Title', sku: 'TEE', barcode: '123', priceCents: 1999,
   salePriceCents: null, costCents: 500, weight: 6, weightUnit: 'oz', requiresShipping: true,
-  trackInventory: true, allowBackorder: false, imageMediaId: null, imageUrl: null, isActive: true,
+  trackInventory: true, allowBackorder: false, imageMediaId: null, imageUrl: null, isActive: true, sourcingUrl: null,
   onHand: 7, available: 7, ...over,
 });
 

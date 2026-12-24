@@ -6,11 +6,11 @@
  * is ignored entirely; it never reaches {@link computeCartTotals}.
  */
 
+import { resolveUnitPriceCents } from '@/lib/catalog/shopperPrice';
 import { sellableVariantStock } from '@/lib/inventory/sellable';
 import { db } from '@/lib/database/connection';
 import { computeCartTotals, normalizeQuantity } from './cart-pricing';
 import { validateCouponForCart } from './coupons';
-import { toCents } from './money';
 import type {
   ClientCartItem,
   PricedCart,
@@ -49,29 +49,6 @@ interface VariantRow extends Record<string, unknown> {
   barcode: string | null;
   choices: VariantChoice[] | null;
   available: number;
-}
-
-/**
- * Effective selling price for a product, in cents.
- *
- * Precedence matches the storefront product API: merchant override, then sale price, then base
- * price.
- *
- * @param row - The product row.
- * @returns Unit price in cents.
- */
-export function resolveUnitPriceCents(row: {
-  override_price?: string | number | null;
-  sale_price?: string | number | null;
-  base_price?: string | number | null;
-}): number {
-  const override = toCents(row.override_price ?? null);
-  if (override > 0) return override;
-
-  const sale = toCents(row.sale_price ?? null);
-  if (sale > 0) return sale;
-
-  return toCents(row.base_price ?? null);
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

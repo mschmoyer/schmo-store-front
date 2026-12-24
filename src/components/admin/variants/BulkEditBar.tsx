@@ -7,9 +7,12 @@
 import React, { useState } from 'react';
 import { Button, Group, NativeSelect, TextInput } from '@mantine/core';
 
+import { parseSourcingUrl } from '@/lib/catalog/sourcing';
+
 import { moneyFormat, optionalMoneyFormat, stockFormat, weightFormat } from './DraftInput';
 import type { RowFields, WeightUnit } from './editorState';
 import { WEIGHT_UNITS } from './VariantRow';
+import styles from './variants.module.css';
 
 const FIELDS = [
   { value: 'priceCents', label: 'Price' },
@@ -22,6 +25,7 @@ const FIELDS = [
   { value: 'allowBackorder', label: 'Allow backorder' },
   { value: 'isActive', label: 'Visible' },
   { value: 'imageMediaId', label: 'Image' },
+  { value: 'sourcingUrl', label: 'Sourcing link' },
 ] as const;
 
 type Field = (typeof FIELDS)[number]['value'];
@@ -38,6 +42,10 @@ const FLAGS: Field[] = ['requiresShipping', 'trackInventory', 'allowBackorder', 
  */
 export function bulkPatch(field: Field, text: string, unit: WeightUnit): Partial<RowFields> | null {
   if (FLAGS.includes(field)) return { [field]: text !== 'no' };
+  if (field === 'sourcingUrl') {
+    const link = parseSourcingUrl(text);
+    return link.error === undefined ? { sourcingUrl: link.url ?? '' } : null;
+  }
   const format = {
     priceCents: moneyFormat,
     salePriceCents: optionalMoneyFormat,
@@ -69,10 +77,10 @@ export function BulkEditBar({ count, onApply, onImage }: BulkEditBarProps): Reac
   const [unit, setUnit] = useState<WeightUnit>('lb');
   const isFlag = FLAGS.includes(field);
   const patch = bulkPatch(field, text, unit);
-  const clears = field === 'salePriceCents' || field === 'costCents' || field === 'weight';
+  const clears = ['salePriceCents', 'costCents', 'weight', 'sourcingUrl'].includes(field);
 
   return (
-    <Group align="flex-end" gap="xs" role="group" aria-label="Bulk edit">
+    <Group align="flex-end" gap="xs" role="group" aria-label="Bulk edit" className={styles.bulk}>
       <NativeSelect
         size="xs"
         label={`Change for ${count} selected`}
