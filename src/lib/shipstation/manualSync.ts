@@ -21,7 +21,9 @@
  * to "synced what it could, and reported it" rather than an invocation killed mid-write.
  */
 
+import type { ShipStationCredential } from './credential';
 import { getIntegration, recordSyncStatus } from './credentials';
+import { describeConflicts, type CatalogueRecord, type SkuConflict } from './skuConflicts';
 import { SYNC_OPERATIONS, runSyncPage, type SyncNetworkOptions, type SyncOperation } from './sync';
 import { writeSyncLog } from './syncOrchestrator';
 
@@ -55,7 +57,7 @@ export interface ManualSyncOperationResult {
   durationMs: number;
   /** True when the page cap or time budget stopped this operation early. */
   truncated: boolean;
-  /** SKUs that need the merchant's attention, a sentence each. */
+  /** Items that need the merchant's attention, a sentence each. */
   warnings: string[];
   /** Present when the operation failed; the rows written before the failure still stand. */
   error?: string;
@@ -101,7 +103,7 @@ export interface ManualSyncOptions {
  * whatever landed before the error is real and the remaining operations still deserve a turn.
  *
  * @param operation - Operation to run.
- * @param apiKey - Decrypted ShipStation API key.
+ * @param credential - The store's ShipStation credential.
  * @param storeId - Store UUID.
  * @param deadline - Epoch milliseconds after which no new page is started.
  * @param network - Injected network primitives, for tests.
@@ -109,7 +111,7 @@ export interface ManualSyncOptions {
  */
 async function runOperation(
   operation: SyncOperation,
-  apiKey: string,
+  credential: ShipStationCredential,
   storeId: string,
   deadline: number,
   network: SyncNetworkOptions
@@ -120,7 +122,8 @@ async function runOperation(
   let updated = 0;
   let pages = 0;
   let truncated = false;
-  const warnings: string[] = [];
+  const records: CatalogueRecord[] = [];
+  const conflicts: SkuConflict[] = [];
 
   try {
     let page = 1;
@@ -135,12 +138,14 @@ async function runOperation(
         break;
       }
 
-      const result = await runSyncPage(operation, apiKey, storeId, page, network, cursor);
+      const result = await runSyncPage(operation, credential, storeId, page, network, cursor);
 
       processed += result.processed;
       added += result.added;
       updated += result.updated;
-      warnings.push(...(result.warnings ?? []));
+      // Not the page's own warnings: the other half of a mismatch may be on a later page.
+      records.push(...(result.catalogue?.records ?? []));
+      conflicts.push(...(result.catalogue?.conflicts ?? []));
       pages += 1;
       hasMore = result.hasMore;
       cursor = result.cursor;
@@ -167,6 +172,7 @@ async function runOperation(
       recordsProcessed: processed
     });
 
+    const warnings = describeConflicts(conflicts, records, !truncated);
     return { operation, processed, added, updated, pages, durationMs, truncated, warnings };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';
@@ -182,6 +188,7 @@ async function runOperation(
       error: message
     });
 
+    const warnings = describeConflicts(conflicts, records, false);
     return { operation, processed, added, updated, pages, durationMs, truncated, warnings, error: message };
   }
 }
@@ -207,7 +214,7 @@ export async function runManualSync(
 
   const integration = await getIntegration(storeId, { activeOnly: true });
 
-  if (!integration?.apiKey) {
+  if (!integration?.credential) {
     throw new ShipStationNotConnectedError(
       'This store has no active ShipStation integration with a stored API key. Connect ShipStation ' +
         'in Integration Settings before syncing.'
@@ -219,7 +226,7 @@ export async function runManualSync(
   const results: ManualSyncOperationResult[] = [];
   for (const operation of operations) {
     // Sequential by design: `products` must land before `inventory` so stock updates find rows.
-    results.push(await runOperation(operation, integration.apiKey, storeId, deadline, network));
+    results.push(await runOperation(operation, integration.credential, storeId, deadline, network));
   }
 
   const failures = results.filter((result) => result.error !== undefined);
@@ -275,7 +282,7 @@ export function collectErrors(result: ManualSyncResult): string[] {
  * What a finished run wants the merchant to look at. A run can succeed and still have some.
  *
  * @param result - A completed run.
- * @returns One sentence per SKU.
+ * @returns One sentence per item.
  */
 export function collectWarnings(result: ManualSyncResult): string[] {
   return result.operations.flatMap((operation) => operation.warnings);

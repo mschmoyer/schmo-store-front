@@ -255,7 +255,7 @@ export async function enqueueAwaitingTracking(): Promise<number> {
          ON si.store_id = o.store_id AND si.integration_type = 'shipstation' AND si.is_active = true
       WHERE o.status IN ('pending', 'processing')
         AND o.shipstation_shipment_id IS NOT NULL
-        AND si.api_key_encrypted <> ''
+        AND si.has_credentials
       GROUP BY o.store_id
       ORDER BY MIN(o.fulfillment_pushed_at)
       LIMIT $1`,
@@ -294,7 +294,7 @@ export async function processSyncPageJob(
   }
 
   const integration = await getIntegration(storeId, { activeOnly: true });
-  if (!integration?.apiKey) {
+  if (!integration?.credential) {
     await finishRun(runId, 'failed', 'ShipStation integration is inactive or has no API key');
     await recordSyncStatus(storeId, 'failed', 'ShipStation integration is inactive');
     return true;
@@ -303,7 +303,7 @@ export async function processSyncPageJob(
   const started = Date.now();
 
   try {
-    const result = await runSyncPage(operation, integration.apiKey, storeId, page, network, cursor);
+    const result = await runSyncPage(operation, integration.credential, storeId, page, network, cursor);
     await advanceRun(runId, page, result);
 
     const morePages = result.hasMore && PAGED_OPERATIONS.includes(operation);

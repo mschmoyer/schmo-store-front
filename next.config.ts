@@ -103,10 +103,6 @@ const nextConfig: NextConfig = {
     minimumCacheTTL: 60 * 60 * 24 * 7,
   },
 
-  experimental: {
-    optimizeCss: true,
-  },
-
   /**
    * Keeps the Postgres drivers out of the client bundle and out of the server
    * bundler entirely. This replaces the old `webpack.resolve.fallback` block:

@@ -1,8 +1,8 @@
 # ShipStation Integration
 
 Scope: `src/lib/shipstation/**`, `src/app/api/shipstation/**`, `src/app/api/admin/sync/**`,
-`src/app/api/admin/integrations/shipstation/**`, `src/app/api/cron/sync`, `src/app/api/jobs/process`,
-`src/app/api/onboarding/shipstation`, `scripts/shipstation-probe.mjs`. The scheduling side —
+`src/app/api/admin/integrations/route.ts` and `shipstation/**` beside it, `src/app/api/cron/sync`,
+`src/app/api/jobs/process`, `src/app/api/onboarding/shipstation`, `scripts/shipstation-probe.mjs`. The scheduling side —
 `src/lib/services/storeRefresh.ts` (refresh-on-visit) and `src/lib/services/afterResponse.ts`
 (post-response drains) — decides *when* this library runs; read [When sync runs](#when-sync-runs).
 
@@ -10,10 +10,19 @@ Read this before changing anything in that surface. Most of what looks like an o
 here was already tried and reverted — see `docs/audits/shipstation-audit.md` for the findings each
 rule below closes, and `docs/decision-log.md` for what changed after.
 
-## One channel: the V2 REST API
+## One integration, two ways to reach it
 
-Everything goes through ShipStation's V2 REST API under a single merchant API key. There is no
-second integration and no second credential.
+A store holds **one** credential: an API key, or the tokens from signing in to ShipStation. Never both,
+because they may be for different accounts (`store_integrations_one_credential`).
+
+| Connected by | Credential | Calls go to |
+|---|---|---|
+| Signing in (offered first) | OAuth tokens, renewed as needed | ShipStation's MCP server, `mcp.shipstation.com/mcp` |
+| API key | The key | The V2 REST API, `api.shipstation.com` |
+
+**Everything above `client.ts` is the same for both.** Callers ask for a V2 path; for a signed-in store
+`mcp.ts` answers it by calling the matching tool. Pass `integration.credential` along and never look inside
+it. A new endpoint needs an entry in `mcp.ts` too, or signed-in stores get a 400.
 
 | Direction | How | Endpoint |
 |---|---|---|
@@ -47,8 +56,24 @@ the file.
 - **`/v2/inventory*` pages by cursor and ignores `page`.** The rest page by number.
 - **`/v2/inventory?sku=` takes one parameter per SKU, 50 at most.** A comma list is a 400.
 - **Two products may share a SKU.** We keep the first and warn about the others.
+- **`product_id` is an integer** and our columns are text, so convert it before comparing in code. From
+  [ShipStation's reference](https://docs.shipstation.com/apis/openapi/products/listproducts), not observed
+  here. It does not say whether inactive products are listed when `active` is left out.
 - **Carrier codes can exceed 20 characters**, the width of `orders.carrier_code`.
 - Marking shipped cannot be undone by cancelling. When testing live, cancel shipments; never buy labels.
+
+### What the MCP server really does
+
+Observed on 2026-12-24 through a connected account. **RebelShops itself has not yet signed in to the real
+one**, so what is marked † is assumed. `scripts/mock-shipstation-mcp.mjs` copies this list.
+
+- **List tools read every page and refuse or ignore `page`.** `links.next` still names page 2. We cut the pages.
+- **Answers are summaries.** Price, weight and image are missing, and `omitted_fields` does not list them all.
+  `reveal_tool_result` gives the full record. Syncing a summary would blank those columns.
+- **There is no way to revoke a token.** Disconnecting deletes ours; the merchant removes RebelShops in ShipStation.
+- † A refresh token works once. † The full record of a very large list comes back whole. If it does not, the sync
+  fails and says so rather than importing part of it.
+- † The shape of `list_webhooks`, and of an error passed on from the V2 API.
 
 ## Rules
 
@@ -58,9 +83,10 @@ These are not style preferences. Each one closes a defect that reached productio
    `shipStationFetch` (`client.ts`). It is the only place with retry, jittered backoff,
    `Retry-After` handling and a 429 policy. A hand-rolled `fetch` reintroduces P1-1, where a 429
    aborted one loop and was read as "no more pages" by another in the same function.
+   This holds for signed-in stores: the MCP client gets its `fetch` from there.
 2. **Never read credentials from a row yourself.** `credentials.ts` is the only module that
    decrypts. No `Buffer.from(key, 'base64')`, anywhere, ever — that was P0-9.
-3. **Never log the API key, the webhook secret, or a fragment of either.** Not a prefix, not the
+3. **Never log the API key, a token, the webhook secret, or a fragment of any.** Not a prefix, not the
    last four characters. Mask with `maskApiKey` if a value must be shown to the merchant.
 4. **Every query is store-scoped.** Every function in this directory takes a `storeId` and threads
    it into the `WHERE` clause. A webhook authenticated for store A must not be able to name an
@@ -76,7 +102,7 @@ These are not style preferences. Each one closes a defect that reached productio
 7. **Never report success for work that wrote nothing.** No `catch { log(); continue; }` around a
    per-record write. `/api/admin/sync/all` used to return `success: true` unconditionally.
 8. **Never claim a connection test passed without a live call.** The test is
-   `GET /v2/warehouses` against the real key. Regex and length checks are not tests (P0-2).
+   `GET /v2/warehouses` with the real credential (`connectionTest.ts`). Regex and length checks are not tests (P0-2).
 9. **Give a reused query parameter one explicit type.** A parameter bound both to a column and to a
    bare literal gets its type deduced twice, and Postgres rejects the statement rather than picking:
    `inconsistent types deduced for parameter $1 - DETAIL: text versus character varying`. This took
@@ -87,12 +113,20 @@ These are not style preferences. Each one closes a defect that reached productio
 ## How the pieces fit
 
 ```
+Merchant signs in
+  └─ POST /api/shipstation/oauth/start      (step-up, then ShipStation's address)
+     → ShipStation → GET /api/shipstation/oauth/callback
+        └─ the attempt must be this user's, for a store they own, unused and unexpired
+        └─ code → tokens → connectionTest → saveConnection.saveConnection, as below
+
 Merchant pastes V2 API key
   └─ POST /api/onboarding/shipstation  (validates live, then saves)
+     or POST /api/admin/integrations  (the settings card)
      or POST /api/admin/integrations/shipstation
-        └─ credentials.saveCredentials  → store_integrations (AES-256-GCM)
-        └─ webhookRegistration.registerStoreWebhook
-              → POST /v2/environment/webhooks  (URL + x-rebelshops-webhook-secret header)
+        └─ saveConnection.saveConnection
+              └─ credentials.saveCredentials  → store_integrations (AES-256-GCM)
+              └─ webhookRegistration.registerStoreWebhook
+                    → POST /v2/environment/webhooks  (URL + x-rebelshops-webhook-secret header)
 
 Catalogue in ────────────────────────────────────────────────────────────────
   Storefront view → /store/[storeSlug]/layout.tsx → after(): storeRefresh.refreshStoreIfStale()
@@ -149,19 +183,27 @@ one.
 | File | Owns | Do not |
 |---|---|---|
 | `client.ts` | The only HTTP entry point. Retry, backoff, `Retry-After`, discriminated `ShipStationResult`. | Add a second fetch wrapper. Throw instead of returning a failure. |
-| `credentials.ts` | Read/write of `store_integrations`. Masking, webhook URL building, sync status. | Decrypt anywhere else. Query without a `storeId`. |
+| `credential.ts` | The type every caller passes around, and what a lapsed sign-in is called. | Branch on it outside `client.ts` and `connectionTest.ts`. |
+| `mcp.ts` | V2 requests as MCP tool calls, for signed-in stores. | Treat a list it cannot find as empty: that decides whether an order is created. |
+| `oauth.ts` | Signing in: registration, PKCE, code and refresh exchange. | Store tokens here. Read a failed request as "signed out". |
+| `connectionTest.ts` | The live connection test. | Pass a test without a call. |
+| `credentials.ts` | Read/write of `store_integrations`, and renewing tokens under a row lock. Masking, webhook URL building, sync status. | Decrypt anywhere else. Query without a `storeId`. |
+| `saveConnection.ts` | The one way a route saves a key or its settings: store, log, register webhooks. Gives up on ShipStation in seconds, because someone is waiting. | Call `saveCredentials` from a route. Fail a save because registration failed. |
 | `crypto.ts` | AES-256-GCM at rest, `ssenc:v1:` / legacy `b64v0:` formats, self-healing upgrade. | Add a third format. Make a missing key non-fatal. |
 | `sync.ts` | One page of one operation, written in one transaction. `SYNC_OPERATIONS` dependency order. | Loop pages here. Reorder operations (`products` must precede `inventory`). |
 | `syncOrchestrator.ts` | Turning "sync this store" into chained `job_queue` rows; `sync_runs` cursor. | Build a second queue. `jobQueueService` already is one. |
 | `manualSync.ts` | Operator-triggered sync that finishes in its own request. `PAGE_CAP`, `DEFAULT_BUDGET_MS`. | Remove the bounds. Fork the writers — it must call `runSyncPage`. |
 | `orderPush.ts` | Queued order push to `POST /v2/shipments`, enqueued by `billing/orders.ts::createPaidOrder` after the transaction commits. Sets `external_shipment_id` to the order number. | Push inline from a checkout path. Fail a paid checkout on a ShipStation error. |
 | `webhookSecurity.ts` | Inbound auth: path token → store, shared-secret header, optional body HMAC. | Trust anything in the payload to identify the tenant. |
-| `webhookRegistration.ts` | `POST`/`DELETE /v2/environment/webhooks`. Idempotent by URL and event. Runs on every key save. | Register without the secret header. |
+| `webhookRegistration.ts` | `POST`/`DELETE /v2/environment/webhooks`. Idempotent by URL and event. Runs on every save that leaves the integration on, with or without a new key. | Register without the secret header. |
 | `webhookPayload.ts` | V1 `ITEM_*_NOTIFY` parsing, for old queued jobs only. V2 never sends these. | Use it for V2 deliveries. |
+| `skuConflicts.ts` | Wording for catalogue mismatches, judged once the list has been read. | Word a warning where a single record is handled; it cannot tell a duplicate from an old link. |
 | `weight.ts` | Weight units, ours and theirs. | Convert weights anywhere else. |
 | `utils.ts` | Date, status-map, money and validation helpers. | Put network or DB code here. |
 
 ## Outbound API surface (ShipStation V2)
+
+The tool for each path is in `mcp.ts`.
 
 Base: `shipStationBaseUrl()` — `https://api.shipstation.com`, or `npm run dev:mock`'s in-memory stand-in
 under `next dev`. Never hard-code the host. Auth header: `api-key: <key>` (lowercase, per the OpenAPI contract).
@@ -192,9 +234,12 @@ cannot catch.
 |---|---|---|---|
 | POST | `/api/shipstation/webhook/[storeToken]` | Path token + `x-rebelshops-webhook-secret`, optional `x-shipstation-signature` HMAC | The live webhook receiver. 401 before the body is parsed. Body capped at 512 KB. |
 | POST/GET | `/api/shipstation/webhook` | none | **Retired.** Returns 410 with an explanation. Do not revive; it could not identify a tenant (P0-7). |
+| GET/POST | `/api/admin/integrations` | merchant session | What the settings card uses. A blank `apiKey` keeps the stored one. `webhookRegistration` in the answer says whether tracking events were subscribed. |
 | GET/POST/DELETE | `/api/admin/integrations/shipstation` | merchant session | Read masked config / save key + register webhook / disconnect. Returns only what the server will honour — never a credential it invented (P0-1). |
 | POST | `/api/admin/integrations/shipstation/test` | merchant session | Live `GET /v2/warehouses` against the submitted key, else the stored one. Routed through `shipStationFetch`. |
 | POST | `/api/admin/integrations/test` | merchant session | Generic tester (`{ integrationType: 'shipstation' \| 'stripe' }`). Also hits `/v2/warehouses`, but with a raw `fetch` — see Known gaps. |
+| POST | `/api/shipstation/oauth/start` | merchant or onboarding session, step-up | Returns ShipStation's sign-in address. Refuses any host but the canonical one, whose cookie the callback needs. |
+| GET | `/api/shipstation/oauth/callback` | merchant session + single-use `state` | Finishes the sign-in. Saves nothing until a live call works. Redirects with `?shipstation=<outcome>`. |
 | POST | `/api/onboarding/shipstation` | onboarding session | `{ apiKey }` validates live then saves; `{ skip: true }` records an honest skip. |
 | POST | `/api/admin/sync/all` | merchant session | All five operations in dependency order, synchronously. |
 | POST | `/api/admin/sync/{products,inventory,warehouses,inventory-warehouses,inventory-locations,shipments}` | merchant session | One operation. All six are `createSyncRoute(...)` — a name and an operation, nothing else. `shipments` is the only one that writes to `orders`; the admin orders list's Refresh button posts it. |
@@ -207,18 +252,20 @@ cannot catch.
 
 ## Credentials
 
-**Two credentials, one per channel.** They are not interchangeable and a merchant generally needs
-both:
+One per store, in `store_integrations`: `api_key_encrypted`, or `oauth_access_token_encrypted` with its refresh
+token. Saving either clears the other. **"Is it connected?" is `has_credentials`**, a generated column; do not
+test `api_key_encrypted`.
 
-| Channel | Credential | Who issues it | Stored as |
-|---|---|---|---|
-| API v2 | API key the merchant pastes in from ShipStation | ShipStation | `store_integrations.api_key_encrypted` |
+**Renewing.** Once, under `SELECT … FOR UPDATE`, because a refresh token may work only once and two callers using
+it would sign the store out. When ShipStation says the sign-in is over, `oauth_rejected_at` is set, nothing more is
+sent, and the card asks the merchant to reconnect. The store still counts as connected, so that its failed syncs
+and unsent orders are reported. Failing to *reach* ShipStation is not a sign-out.
 
-The rule P0-1 established still holds and applies to both: **never show a merchant a credential the
+The rule P0-1 established still holds: **never show a merchant a credential the
 server will not accept.** The old screen generated a pair client-side with `Math.random()` that the
 server never stored. Whatever the UI displays must be exactly what was persisted.
 
-Storage is `store_integrations.api_key_encrypted`, AES-256-GCM under `SHIPSTATION_ENCRYPTION_KEY`:
+All of them are AES-256-GCM under `SHIPSTATION_ENCRYPTION_KEY`:
 
 ```
 ssenc:v1:<iv-b64>.<tag-b64>.<ciphertext-b64>   current
@@ -313,13 +360,19 @@ only links it and fills in a missing weight; the merchant's price and name stay.
 Letter case never tells two SKUs apart: compare with `lower()` in SQL and `sameSku()` in code. Stock and
 orders go by SKU, not by ShipStation's id, so a record that disagrees with us (a SKU changed on one side,
 a second record with the same SKU, an id and SKU naming different variants) is left alone and returned in
-`warnings`, which the Sync buttons show. A background sync only logs them.
+`warnings`, one per item, which the Sync buttons show. A background sync only logs them.
+
+**An old link is normal.** Giving a synced product options keeps its ShipStation id on one variant, which
+then usually has a new SKU. Do not clear or move that link in a sync or a save: the record it frees would be
+imported as a new product. `docs/shipstation-links.md` is the repair, `npm run shipstation:relink` the tool.
 
 ## Data model
 
 | Table | Role |
 |---|---|
 | `store_integrations` | Per-store credentials, webhook token/secret/id, sync status, `configuration` JSONB. |
+| `shipstation_oauth_clients` | Our registration with ShipStation, one per redirect address. Replaced when it says it does not know us, or when a merchant tries again after a sign-in that never came back. |
+| `shipstation_oauth_attempts` | Sign-ins under way: hashed `state`, PKCE verifier, who and which store. Used once. |
 | `sync_runs` | Per-run cursor (migration 022): `last_page_completed`, counts, status. |
 | `sync_logs` | Per-run outcome, store-scoped. Backs `/api/admin/sync/status`. |
 | `job_queue` | Work. `shipstation_sync_page`, `shipstation_order_push`, plus notification types. Has `store_id` and a `dedupe_key` with a partial unique index. |
@@ -345,6 +398,10 @@ Per-store ShipStation keys are **never** environment variables — the platform 
 
 - `src/lib/shipstation/__tests__/fulfilment.test.ts` — orders out, tracking back, webhooks and product
   sync, against real Postgres and a fake that copies the live behaviour above.
+- `src/lib/shipstation/__tests__/signIn.test.ts` — signing in, renewal, and all of the above for a signed-in
+  store, through the real MCP client. `tests/e2e/shipstation-sign-in.spec.js` is the round trip in a browser.
+- `src/lib/shipstation/__tests__/skuLinks.db.test.ts` — repeated catalogue syncs, old links and their repair,
+  with integer ids. `skuConflicts.test.ts` covers the wording alone.
 - `tests/e2e/shipstation-fulfilment.spec.js` — the same trip through the screens.
 - `src/lib/shipstation/__tests__/manualSync.test.ts` — the bounded manual path.
 - `src/app/api/onboarding/_lib/__tests__/shipstation.test.ts` — live-validation behaviour.
@@ -366,13 +423,15 @@ Live at the time of writing. Confirm against `docs/decision-log.md` before actin
   old orders.
 - **Cancelling or refunding here does not cancel in ShipStation.**
 - **A multi-parcel order shows only its newest tracking number.**
+- **Replacing a key with another account's leaves the old account's webhooks in place.** They only trigger
+  an extra tracking sync, against the new account. Disconnecting first removes them.
 
 - **The queue drains only when something happens.** Since 2026-10-21 there is no frequent drain:
   sync pages chain through visits, the enqueuing request's `after()` drain, and one daily cron. A
   long catalogue sync on a store with one visit a day can take days to finish. Acceptable while
   traffic is near zero; revisit with real traffic.
-- **`src/app/api/warehouses/route.ts` and `src/app/api/inventory/route.ts` call `fetch` directly**
-  instead of `shipStationFetch`, so they have no retry or rate-limit handling.
+- **Signing in has only been proven against our stand-in**, never the real server. See the † list above.
+- **Nobody is emailed when a sign-in ends.** The Integrations card says so, and orders show as not sent.
 - **`src/app/api/admin/integrations/test/route.ts` calls `fetch` directly** (`:85`) instead of
   `shipStationFetch`, so it has no retry or rate-limit handling. It does make a real call, so it
   is honest — just not hardened. Prefer `/api/admin/integrations/shipstation/test`.

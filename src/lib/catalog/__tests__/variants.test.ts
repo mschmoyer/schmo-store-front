@@ -75,6 +75,12 @@ describe('what a save may contain', () => {
     return result.success ? [] : result.error.issues.map((issue) => issue.message);
   };
 
+  it('accepts any id Postgres can store, not only RFC 9562 ones', () => {
+    const id = '11111111-1111-1111-1111-111111111111';
+    expect(problems([SIZE], [row(['L'], { id, imageMediaId: id })])).toEqual([]);
+    expect(problems([SIZE], [row(['L'], { id: 'nope' })])).not.toEqual([]);
+  });
+
   it('accepts some of the combinations, in any order', () => {
     expect(problems([SIZE, COLOR], [row(['XL', 'White']), row(['L', 'Black'])])).toEqual([]);
   });

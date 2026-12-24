@@ -1,7 +1,9 @@
 const { test, expect } = require('@playwright/test');
 const { Secret, TOTP } = require('otpauth');
+const { Pool } = require('pg');
+const { databaseUrl } = require('../fixtures/database');
 const { ORIGIN, signIn } = require('../fixtures/sign-in');
-const { MOCK_KEY } = require('../fixtures/shipstation');
+const { MOCK_KEY, connectWithKey } = require('../fixtures/shipstation');
 
 /**
  * Accounts, second factors and the actions they guard, as a merchant meets them.
@@ -10,6 +12,9 @@ const { MOCK_KEY } = require('../fixtures/shipstation');
  */
 
 test.setTimeout(120_000);
+
+const db = new Pool({ connectionString: databaseUrl() });
+test.afterAll(() => db.end());
 
 const newEmail = () => `auth-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}@example.com`;
 const code = (secret, steps = 0) =>
@@ -27,6 +32,20 @@ async function newMerchant(page) {
   await expect(page.getByRole('heading', { name: 'Connect ShipStation' })).toBeVisible({ timeout: 30_000 });
   return email;
 }
+
+/** Connect ShipStation during signup, which needs no second step. */
+async function connectShipStation(page) {
+  await connectWithKey(page);
+  await expect(page.getByRole('heading', { name: 'Pull in your catalog' })).toBeVisible({ timeout: 30_000 });
+}
+
+/** Make a user's sign-in look too old to add a first factor with. */
+const ageSignIn = (email) =>
+  db.query(
+    `UPDATE auth_sessions SET created_at = now() - interval '1 hour'
+      WHERE user_id = (SELECT id FROM users WHERE email = $1)`,
+    [email]
+  );
 
 /** Set up an authenticator app on `/admin/security` and return its key. */
 async function setUpApp(page) {
@@ -52,9 +71,7 @@ test('replacing a ShipStation key needs a second step, and setting one up unbloc
   const email = await newMerchant(page);
 
   // Connecting for the first time is part of signing up, so it must not ask.
-  await page.getByLabel(/API key/i).first().fill(MOCK_KEY);
-  await page.getByRole('button', { name: 'Test connection' }).click();
-  await expect(page.getByRole('heading', { name: 'Pull in your catalog' })).toBeVisible({ timeout: 30_000 });
+  await connectShipStation(page);
   await page.getByRole('button', { name: 'Start sync' }).click();
   await expect(page.getByRole('heading', { name: 'Style it and publish' })).toBeVisible({ timeout: 30_000 });
 
@@ -86,6 +103,81 @@ test('replacing a ShipStation key needs a second step, and setting one up unbloc
   await prompt.getByRole('button', { name: 'Verify' }).click();
   // The original request went through without being asked for again.
   await expect(page.getByRole('heading', { name: 'Save your backup codes' })).toBeVisible({ timeout: 20_000 });
+});
+
+test('a tested ShipStation key is saved after setting up two-step verification, without typing it again', async ({ page }) => {
+  await newMerchant(page);
+  await connectShipStation(page);
+  await page.goto('/admin/integrations');
+  await expect(page.getByText('Set up two-step verification before you change your ShipStation connection')).toBeVisible({ timeout: 20_000 });
+
+  const key = page.getByLabel(/ShipStation API Key/);
+  const status = page.getByRole('status', { name: 'ShipStation key' });
+  await key.fill(MOCK_KEY);
+  await page.getByRole('button', { name: 'Test this key' }).click();
+  await expect(page.getByText(/This key works, but it isn’t saved yet/)).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Save Integration' }).click();
+
+  // Backing out keeps the key on the page, and says plainly that it went nowhere.
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText(/Your new ShipStation key isn’t saved yet/)).toBeVisible({ timeout: 20_000 });
+  await dialog.getByRole('button', { name: 'Not now' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(/Your store is still using the key you saved before/)).toBeVisible();
+  await expect(status).toContainText('New key not saved');
+  await expect(key).toHaveValue(MOCK_KEY);
+
+  await page.getByRole('button', { name: 'Save Integration' }).click();
+  await dialog.getByRole('button', { name: 'Use an authenticator app' }).click();
+  const secret = (await dialog.getByLabel('Setup key').innerText()).trim();
+  await dialog.getByLabel('Six-digit code').fill(code(secret));
+  const saved = page.waitForResponse(
+    (response) => response.url().endsWith('/api/admin/integrations') && response.request().method() === 'POST'
+  );
+  await dialog.getByRole('button', { name: 'Turn on' }).click();
+  await expect(dialog.getByRole('list', { name: 'Backup codes' }).getByRole('listitem')).not.toHaveCount(0);
+  await dialog.getByRole('button', { name: 'I’ve saved them' }).click();
+
+  expect((await saved).status()).toBe(200);
+  expect((await saved).request().postDataJSON().apiKey).toBe(MOCK_KEY);
+  await expect(status).toContainText('Saved just now');
+  // ShipStation delivers only to https, so from here it cannot be subscribed, and the card has to say so.
+  await expect(page.getByText('Saved, but tracking may be slower')).toBeVisible();
+  await expect(key).toHaveValue('');
+  await expect(page).toHaveURL(/\/admin\/integrations$/);
+  await expect(page.getByText('Set up two-step verification before you change your ShipStation connection')).toBeHidden();
+});
+
+test('an old sign-in is asked for before setup, in a dialog that can be reached', async ({ page }) => {
+  const email = await newMerchant(page);
+  await connectShipStation(page);
+  await ageSignIn(email);
+
+  await page.goto('/admin/integrations');
+  await expect(page.getByText(/do it before you type anything here/)).toBeVisible({ timeout: 20_000 });
+  await page.getByLabel(/ShipStation API Key/).fill(MOCK_KEY);
+  await page.getByRole('button', { name: 'Save Integration' }).click();
+  await expect(page.getByRole('dialog').getByText(/isn’t saved, and signing in leaves this page/)).toBeVisible();
+
+  // Google is not configured here, so what matters is where it is told to come back to.
+  const asked = page.waitForRequest(/\/api\/auth\/google$/);
+  await page.getByRole('button', { name: 'Sign in with Google' }).click();
+  expect((await asked).postDataJSON().next).toBe('/admin/integrations?two-step=setup');
+
+  // Coming back freshly signed in reopens setup. The page asks before dropping the unsaved key.
+  page.on('dialog', (prompt) => prompt.accept());
+  await signIn(page, email);
+  await page.goto('/admin/integrations?two-step=setup');
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Use an authenticator app' })).toBeVisible({ timeout: 20_000 });
+  await expect(page).toHaveURL(/\/admin\/integrations$/);
+
+  // On the security page the same question used to open behind the authenticator dialog.
+  await ageSignIn(email);
+  await page.goto('/admin/security?next=/platform');
+  await page.getByRole('button', { name: 'Set up app' }).click();
+  const again = page.waitForRequest(/\/api\/auth\/google$/);
+  await page.getByRole('button', { name: 'Sign in with Google' }).click();
+  expect((await again).postDataJSON().next).toBe('/admin/security?next=/platform');
 });
 
 test('a passkey can be added and used', async ({ page }) => {

@@ -1180,7 +1180,7 @@ function catalogSql(includeDemo: boolean): string {
  * is scanned once and no join can fan a store row out into several.
  *
  * **What counts as ShipStation connected**: a `store_integrations` row of type `shipstation` that
- * is `is_active` *and* holds an `api_key_encrypted`. The onboarding flow inserts an inactive,
+ * is `is_active` *and* has `has_credentials`. The onboarding flow inserts an inactive,
  * key-less placeholder row for every store, so a bare `EXISTS` on the table would report the whole
  * tenancy as connected.
  *
@@ -1207,7 +1207,7 @@ function integrationsSql(includeDemo: boolean): string {
   FROM stores s
   LEFT JOIN (
     SELECT DISTINCT store_id FROM store_integrations
-     WHERE integration_type = 'shipstation' AND is_active IS TRUE AND api_key_encrypted IS NOT NULL
+     WHERE integration_type = 'shipstation' AND is_active IS TRUE AND has_credentials
   ) ss ON ss.store_id = s.id
   LEFT JOIN (
     SELECT DISTINCT store_id FROM payment_accounts WHERE charges_enabled IS TRUE
@@ -1363,7 +1363,7 @@ function storeHealthSql(includeDemo: boolean): string {
     ON si.store_id = s.id
    AND si.integration_type = 'shipstation'
    AND si.is_active IS TRUE
-   AND si.api_key_encrypted IS NOT NULL
+   AND si.has_credentials
   WHERE ${realStorePredicate('s', includeDemo)}
   ORDER BY
     CASE

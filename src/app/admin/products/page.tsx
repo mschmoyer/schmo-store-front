@@ -64,6 +64,7 @@ import {
   IconPlus,
   IconSearch,
   IconTicket,
+  IconWorldDownload,
   IconTrash,
   IconX
 } from '@tabler/icons-react';
@@ -450,6 +451,13 @@ export default function ProductsAdminPage(): React.ReactElement {
                 </Menu.Item>
                 <Menu.Item leftSection={<IconFileImport size={14} />} onClick={() => setImportOpen(true)}>
                   Import from CSV
+                </Menu.Item>
+                <Menu.Item
+                  leftSection={<IconWorldDownload size={14} />}
+                  component={Link}
+                  href="/admin/products/from-page"
+                >
+                  Import from a web page
                 </Menu.Item>
                 <Menu.Divider />
                 {/* Coupons is merged into the catalogue rather than carrying its own nav slot, so

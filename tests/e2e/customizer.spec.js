@@ -44,6 +44,25 @@ async function openCustomizer(page) {
     .toBe(true);
 }
 
+/**
+ * The width the storefront is laid out at, once the preview has stopped resizing.
+ *
+ * Switching viewport animates the frame, so a reading taken straight after the click is some width in
+ * between. Polling for the expected one is no better: a frame on its way to a wrong width passes through it.
+ *
+ * @param {import('@playwright/test').Page} page - A page with the customizer open
+ * @param {'desktop' | 'tablet' | 'mobile'} viewport - The viewport that was chosen
+ * @returns {Promise<number>} `innerWidth` inside the preview
+ */
+const settledWidth = (page, viewport) =>
+  page.locator(`[data-viewport="${viewport}"]`).evaluate(async (shell) => {
+    // `allSettled`, because re-fitting the frame cancels one animation to start another.
+    while (shell.getAnimations().length > 0) {
+      await Promise.allSettled(shell.getAnimations().map((animation) => animation.finished));
+    }
+    return shell.querySelector('iframe').contentWindow.innerWidth;
+  });
+
 /** Section ids in rendered order. */
 const sectionOrder = (page) =>
   page.$$eval('[data-section-row]', (rows) =>
@@ -156,21 +175,15 @@ test.describe('the viewport switcher', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openCustomizer(page);
 
-    const measure = () =>
-      page.evaluate(() => document.querySelector('iframe').contentWindow.innerWidth);
-
-    const desktop = await measure();
+    const desktop = await settledWidth(page, 'desktop');
     await page.getByRole('button', { name: /tablet preview/i }).click();
-    await expect
-      .poll(measure, { timeout: 10_000 })
-      .toBeLessThan(desktop);
-
-    const tablet = await measure();
+    const tablet = await settledWidth(page, 'tablet');
+    expect(tablet).toBeLessThan(desktop);
     expect(tablet).toBeGreaterThan(800);
     expect(tablet).toBeLessThan(860);
 
     await page.getByRole('button', { name: /mobile preview/i }).click();
-    await expect.poll(measure, { timeout: 10_000 }).toBeLessThan(500);
+    expect(await settledWidth(page, 'mobile')).toBeLessThan(500);
   });
 });
 

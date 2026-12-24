@@ -1,5 +1,131 @@
 # Decision Log
 
+## 2026-12-24
+
+### The homepage no longer tracks visits (3.25.1)
+
+**Problem**: every homepage visit sent a request to `/api/analytics/landing`, which was never written. Nothing
+was saved, the error was swallowed, and visitors were given lasting IDs even with Do Not Track on.
+
+- [x] Tracker removed, with `ENABLE_ANALYTICS`, which only it read
+- [x] Stores sent nothing under Do Not Track but still saved the IDs. Now they save none
+- [x] `/privacy` and `docs/privacy-data-map.md` match
+- [x] A test fails when `src` names an `/api` address with no route
+- [x] Deleted the two leftovers it found: the Custom Store settings page, whose address now opens Integrations,
+      and `useSlugGeneration`, which nothing used
+- [ ] `GET` and `POST /api/admin/integrations/shipstation` lost their only screen. The card saves through
+      `/api/admin/integrations`. Retire them, and move the sign-in test that posts there
+
+**Removed, not built.** No screen reads homepage visits, and `page_analytics` needs a `store_id` they do not have.
+Counting them means a new table, a retention period to publish, and a screen: start from the question it should answer.
+
+### Plan: one account, many stores
+
+Written, not built: `docs/plans/multi-store.md`. The MCP plan is amended to match, since both assumed one
+store per user and neither exists yet.
+
+**Extra stores are free for now.** The prices are a sketch for later: $1 in total for three months, then
+Basic $9.99 or Pro $39.99, and $20 for each store after the first.
+
+- [ ] Phase 1, switch and add, before MCP phase 2
+- [ ] Phase 2, reuse an integration
+- [ ] Before charging: the three questions in §10, then new prices, paid extra stores and closing a store
+- [ ] The pricing page and Terms say three months cost $1 in total. Stripe charges $1 a month, $3 in all
+
+### Connect ShipStation by signing in (3.25.0)
+
+**Problem**: connecting meant finding an API key in ShipStation's settings and pasting it. ShipStation now has an
+MCP server that merchants can sign in to.
+
+- [x] **Connect with ShipStation** is the main way in, in setup and on Integrations. The API key is one click behind it
+- [x] Import, sync, orders out, tracking back and webhooks work the same for both
+- [x] Tokens renew themselves. When ShipStation ends a sign-in, the card asks the merchant to reconnect
+- [x] `/api/warehouses` and `/api/inventory` go through `shipStationFetch`, so they retry
+- [ ] **Sign in to the real ShipStation once, and send one order, before relying on this.** Everything so far ran
+      against a stand-in. Unknown: whether it accepts our registration, how long tokens last, the shape of the
+      webhook list, and whether a very large catalogue comes back whole
+- [ ] Then change the public pages, which still say to paste an API key (`HowItWorksSteps`, `faq.ts`,
+      `FaqSection`, `/how-it-works`)
+- [ ] Email the merchant when a sign-in ends
+
+**The token works for the MCP server, not the V2 API**, as far as its published details say. So signed-in stores
+use its tools, behind the one function that already made every call (`mcp.ts` under `client.ts`). Writing a second
+integration would have meant two order pushes to keep right.
+
+**One credential per store, and no falling back from one to the other.** They could be for different accounts, and
+an order would go to whichever answered.
+
+**A partial list fails the sync.** The tools hand over whole lists with no way to ask for page 2. If one ever comes
+back short, importing it would look like success with products missing.
+
+### ShipStation SKU warnings that were not true
+
+**Problem**: a store got 7 SKU issues from a sync and 13 from the next, with nothing changed. ShipStation
+sends `product_id` as an integer; `linkVariant` compared it to our text with `===`, so from its second sync
+on every linked size was called a duplicate. Every fake sent strings, so no test could see it.
+
+- [x] Ids are converted once, where the product list is read
+- [x] Warnings are worded after the whole list has been read: a real duplicate, an old link and a changed SKU
+      are now different sentences, one per item
+- [x] The Sync message lists every warning instead of five
+- [x] `npm run shipstation:relink` moves one old link; `docs/shipstation-links.md` says when to
+- [ ] Owner: after deploy, sync Schmo Store once and act on what is left, per that document
+- [ ] Let a merchant move an old link from the admin, and set a ShipStation product aside so it is not imported
+
+**Links are never moved automatically.** The record a link leaves behind is imported as a new product by the
+next sync, and published if it is active. Stock and orders go by SKU, so an old link can wait for a person.
+
+### Dependencies with known vulnerabilities (3.22.2)
+
+**Problem**: `npm audit` listed 33 packages, nine of them reaching production. The one the app relies on is
+zod below 4.6.6, which can be made to use unbounded memory checking an oversized list
+(GHSA-mrhx-c7xc-m3w5). Theme, page, menu, product option and store settings saves all pass through it.
+
+- [x] zod 4 and `openai` 7. `openai` had no flaw of its own; its old version only accepted zod 3
+- [x] `critters` removed. It is unmaintained and never ran: `optimizeCss` applies to the Pages Router only
+- [x] Tailwind, Jest and Playwright updated. **Production dependencies now have no known vulnerabilities**
+- [ ] Two test-only packages, `minimatch` and `parse5`, wait on Jest and jsdom. They read only our own files
+- [ ] Turn on Dependabot alerts for the repository. They are off, so nothing told us about any of this
+
+**How zod 4 was checked**: 20,881 altered inputs went through every exported schema under both versions.
+Six gave a different answer, all because `z.uuid()` now refuses ids Postgres accepts, so product options use `z.guid()`.
+zod's own error text also changed, so the limits a merchant can hit in menus and page addresses now have
+our wording.
+
+**Playwright stays at 1.63** until session containers ship a newer browser: 1.64 and later want a video helper
+that is not installed there, and every spec fails.
+
+### Plan: run your store from Claude or ChatGPT
+
+**Problem**: merchants want to check orders and sales, run a sync, and add products or orders from the
+assistant they already use. Nothing is built; the plan is `docs/plans/mcp-server.md`.
+
+- [ ] Owner decisions (§10): second factor for every connection, unpaid manual orders, reviewer sign-in,
+      plugin repository, publishing from an assistant
+- [x] Phase 0a, spike: prove sign-in locally with the real Claude Code and Codex command-line apps
+- [ ] Phase 0b, spike: the same with hosted Claude and ChatGPT, on a project with its own database
+- [x] Upgrade zod to 4 and `openai` to 6 or later; the MCP library will not install without it
+- [ ] Phase 1: move orders, products and reports logic out of route handlers into shared services
+- [ ] Phase 2: sign-in for apps, consent page, and Connected apps on `/admin/security`
+- [ ] Phase 3: read-only tools, the `/docs` pages, and the ways into them from the admin: a section on
+      Integrations, **Documentation** in the left navigation, and links from Security. First release
+- [ ] Phase 4: sync, draft products, and manual orders with **Add order** and **Cancel** in the admin
+- [ ] Phase 5: plugin and skills
+- [ ] Phase 6: directory listings, blocked on published privacy and terms pages
+
+**RebelShops becomes its own authorization server**, through Better Auth's MCP plugin. The alternatives
+were pasted keys, which ChatGPT refuses, or passing Google's token through, which the MCP spec forbids.
+
+**Every call checks the database.** The plugin's access tokens stay valid until they expire, so each call
+also looks up its connection. Otherwise **Disconnect** would take up to ten minutes to mean anything.
+
+**Phase 0a held up the design.** The results are in §7 of the plan. It changed three things: tokens from before
+a reconnect must be refused, sign-in errors need a real page, and Codex asks for every permission we list,
+so the change permissions must start switched off on the consent page.
+
+**Found while planning:** the admin cannot create or cancel an order, and no report uses the store's time
+zone. Both are gaps with or without this feature.
+
 ## 2026-12-23
 
 ### Heroes that are more than a rectangle
@@ -46,7 +172,8 @@ sync failed on every run, and stock past the first page never loaded.
       links existing SKUs, and survives duplicate SKUs
 - [x] Inventory pages by cursor; onboarding asks for stock in the form ShipStation accepts
 - [x] The mock and test fakes copy the observed behaviour, listed in `src/lib/shipstation/CLAUDE.md`
-- [ ] After deploy: confirm a real webhook arrives. Stores connected earlier must save their key again
+- [ ] After deploy: confirm a real webhook arrives. Stores connected earlier must press Save Integration
+      once; the key can stay blank
 - [x] Email shoppers when an order ships
 - [ ] Cancel in ShipStation when an order is cancelled or refunded here
 
@@ -116,8 +243,7 @@ second step before money or credentials move. See `docs/authentication.md`.
       Fixed, with unpublished products and private stores being publicly readable; pinned in
       `src/lib/auth/__tests__/tenant-boundaries.test.ts`
 - [x] Next.js 16.4.6, sharp 0.35.6 and other vulnerable dependencies upgraded
-- [ ] Dependency advisories left: zod 4, openai 7 and critters need major upgrades; Playwright is
-      development-only
+- [x] Dependency advisories left: zod 4, openai 7 and critters. Done in 3.22.2
 - [ ] About 30 admin routes still return raw `error.message` in a 500; move them to `adminErrorResponse`
 - [x] Development sign-in, local operator account and mock ShipStation (`npm run dev:mock`)
 - [ ] Set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in Vercel **before** deploying
@@ -2381,7 +2507,7 @@ Open:
 - [ ] The two ShipStation cards are rendered by different components (`CustomStoreCard` and the
       generic `IntegrationSettings`), so their internal layouts differ slightly — icon placement
       and header alignment. Cosmetic, but they sit adjacent and read as two design languages
-- [ ] `/admin/integrations/shipstation` (695 lines) is still reachable by URL, linked from nowhere,
+- [x] `/admin/integrations/shipstation` (695 lines) is still reachable by URL, linked from nowhere,
       and still generates credentials **client-side** before POSTing them. It is a second, divergent
       credential path that can overwrite the real one. PR #5 planned to delete it and did not
 - [ ] Onboarding never verifies the Custom Store connection actually works — it cannot, since
@@ -2645,7 +2771,7 @@ Open, in rough order of how much they matter:
 - [ ] The ShipStation webhook is never registered upstream, so it only ever fires if a merchant
       wires it by hand
 - [ ] Onboarding's import path base64-decodes what is actually an AES ciphertext
-- [ ] The retired `/admin/integrations/shipstation` page is still routable
+- [x] The retired `/admin/integrations/shipstation` page is still routable. Redirects since 3.25.1
 
 ### Product images now have somewhere to live
 
@@ -4551,6 +4677,42 @@ failure inside it cannot abort an order somebody has paid for.
 
 ---
 
+## Setting up two-step verification no longer loses a ShipStation key (2026-12-24)
+
+- [x] The first factor is set up inside the dialog that asks for it, and the paused save then goes through
+- [x] The ShipStation card says two-step verification is needed before a key is typed
+- [x] The card shows which key is stored, marks a typed one "New key not saved", and keeps a failed save on
+      screen. A passed test says the key is not saved yet
+- [x] A blank key field keeps the stored key, so sync settings can be saved without finding it again
+- [x] Saving from the card registers ShipStation's webhooks, as onboarding did, and says when it could not
+
+**Why**: a merchant tested a key, pressed Save and met "Set up two-step verification". Their steps were in
+the right order. The dialog's only button opened the Security page and the dialog came along, covering it.
+Closing it reported "Failed to update", and the key had been lost with the page. With a Google sign-in over
+15 minutes old, "Sign in again" opened *behind* the authenticator dialog, where nobody could press it.
+
+### Decisions
+
+**The key lives in the page and nowhere else.** Keeping it in browser storage would have made the trip to
+Google painless too, at the price of a credential sitting where any injected script can read it.
+
+**The rules for when a second step is needed did not change.** Saving settings without a key needs one too.
+
+**A lost answer is not reported as "not saved".** If the server never replied, the save may have happened.
+
+**One function saves a connection.** Three routes repeated the steps and the card's had missed the webhooks,
+so a store told to "save its key again" to get them never did. Every save registers, not only one with a new
+key, which is how those stores catch up. A different key also clears the recorded subscription: it belonged
+to the old account.
+
+### TODO
+
+- [ ] Replacing a key with another account's leaves the old account's webhooks behind. Harmless extra syncs.
+- [x] `/admin/integrations/shipstation` is linked from nowhere and describes the removed Custom Store.
+- [ ] Square and PayPal still show Connect and a key form, and the server refuses both.
+
+---
+
 ## Migration 047 failed its first deploy, and why no check saw it (2026-12-23)
 
 **Problem**: the variants deploy stopped on `cannot drop index product_options_product_position_key because
@@ -4630,7 +4792,7 @@ is not supported.
 
 ## Where a product is ordered from, and lists that stay as they were left (2026-12-24)
 
-- [x] A sourcing link on products, and optionally on a variant (migration 048, `src/lib/catalog/sourcing.ts`)
+- [x] A sourcing link on products, and optionally on a variant (migration 050, `src/lib/catalog/sourcing.ts`)
 - [x] Supplier and link are edited on the product page; "Purchase more" there
 - [x] Product names on an order link to the product
 - [x] Products opens on active products
@@ -4738,3 +4900,36 @@ those two back. A bulk price change still changes the column it names, with or w
 
 **It is a filter, not the starting view.** Products opens on active products; Inventory still opens on everything,
 because a draft can have stock on the shelf. The counts on the views stay store-wide, as they do for a category.
+
+## A product can start from a web page (2026-12-24)
+
+- [x] Products → More → "Import from a web page": a link, a review with every field editable, then a draft
+- [x] `src/lib/net/public-fetch.ts`, the way to fetch any address a user supplied
+- [x] Name, description, brand, type, SKU, barcode, weight, price, images and options from published data
+- [x] Images copied into the store's library
+
+**Why**: moving products from a supplier or an old shop meant copying each field and image by hand.
+
+### Decisions
+
+**No AI.** Shops publish this data for search engines, and an exact copy beats a guess. A model would help
+only on pages without it, and it can invent a price. `docs/product-page-import.md` has the comparison and
+how one would be added.
+
+**The importer cannot publish.** The save body has no status, so this is not a rule somebody can forget.
+
+**The page's price is a question.** It may be what the merchant charges or what they pay.
+
+**A site that refuses is left alone.** An early version let a merchant upload a saved copy of the page
+instead. It was removed: that treats a refusal as a detour. The way on is the ordinary "Add product" form.
+
+**`htmlparser2` 12 is declared, not a new package.** `sanitize-html` already brought it in. `sanitize-html`
+itself cannot do this job: it hides what is inside scripts, which is where shops publish product data.
+
+**No migration and no source address.** PR 25 adds `products.sourcing_url`, so storing it waits for that.
+
+### TODO
+
+- [ ] After PR 25 merges, offer to keep the page as the product's sourcing link.
+- [ ] Read WooCommerce's variants, which are only in its own page script.
+- [ ] Decide whether pages without product data come up often enough to justify an AI fallback.

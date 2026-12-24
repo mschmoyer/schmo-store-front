@@ -2,7 +2,7 @@ const { randomUUID } = require('node:crypto');
 const { test, expect } = require('@playwright/test');
 const { Pool } = require('pg');
 const { databaseUrl } = require('../fixtures/database');
-const { MOCK_KEY } = require('../fixtures/shipstation');
+const { MOCK_KEY, connectWithKey } = require('../fixtures/shipstation');
 const { ORIGIN, signIn } = require('../fixtures/sign-in');
 
 /**
@@ -44,8 +44,7 @@ test('an unsent order is flagged, sent, and comes back shipped with tracking', a
   await page.getByLabel('Store name').fill(`Ship Shop ${email.slice(5, 13)}`);
   await expect(page.getByLabel('Store address')).not.toHaveValue('', { timeout: 20_000 });
   await page.getByRole('button', { name: /^Continue$/ }).click();
-  await page.getByLabel(/API key/i).first().fill(MOCK_KEY);
-  await page.getByRole('button', { name: 'Test connection' }).click();
+  await connectWithKey(page);
   await expect(page.getByRole('heading', { name: 'Pull in your catalog' })).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Start sync' }).click();
   await expect(page.getByRole('heading', { name: 'Style it and publish' })).toBeVisible({ timeout: 30_000 });

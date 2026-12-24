@@ -276,8 +276,7 @@ async function readSyncEligibility(
           WHERE store_id = $1::uuid
             AND integration_type = 'shipstation'
             AND is_active = true
-            AND api_key_encrypted IS NOT NULL
-            AND api_key_encrypted <> ''
+            AND has_credentials
        ) AS has_integration,
        COALESCE(
          (SELECT MAX(started_at) FROM sync_runs WHERE store_id = $1::uuid AND operation <> 'shipments')

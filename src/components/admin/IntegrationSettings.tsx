@@ -1,6 +1,8 @@
 'use client';
 
+import { SecondStepNotice } from '@/components/auth/SecondStepNotice';
 import { fetchWithStepUp } from '@/components/auth/step-up';
+import { useUnsavedChangesWarning } from '@/components/admin/variants/useUnsavedChangesWarning';
 import React, { useState } from 'react';
 import { 
   Card, 
@@ -23,6 +25,8 @@ import {
 import { useForm } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
 import { showSyncWarnings } from '@/components/admin/sync-warnings';
+import { ShipStationSignInPanel } from '@/components/shipstation/ShipStationSignInPanel';
+import type { SignInResult } from '@/components/shipstation/outcomes';
 import { 
   IconPlug, 
   IconCheck, 
@@ -40,33 +44,64 @@ export interface Integration {
   integrationType: 'shipstation' | 'stripe' | 'square' | 'paypal';
   isActive: boolean;
   hasApiKey: boolean;
+  /** Connected by signing in, so there is no key. ShipStation only. */
+  signedIn?: boolean;
+  /** Signed in once, but the provider has since ended it. */
+  needsReconnect?: boolean;
   hasApiSecret?: boolean;
   configuration: IntegrationConfiguration;
   autoSyncEnabled?: boolean;
   autoSyncInterval?: '10min' | '1hour' | '1day';
 }
 
-interface IntegrationUpdateData extends Partial<Integration> {
+export interface IntegrationUpdateData extends Partial<Integration> {
+  /** Omitted when the merchant left the field blank, which keeps the stored key. */
   apiKey?: string;
   apiSecret?: string;
 }
 
+/** What a completed save has to add to "Saved". */
+export interface SaveResult {
+  /** Stored, but subscribing to tracking events failed. An earlier subscription may still be working. */
+  trackingUnconfirmed: boolean;
+}
+
+/** The server turned a save down and stored nothing. Its message is shown to the merchant. */
+export class SaveRefused extends Error {}
+
 interface IntegrationSettingsProps {
   integration: Integration;
-  onUpdate: (integrationType: string, data: IntegrationUpdateData) => Promise<void>;
+  /** Saves. Rejects with {@link SaveRefused} only when nothing was stored; anything else means "unknown". */
+  onUpdate: (integrationType: string, data: IntegrationUpdateData) => Promise<SaveResult>;
   /** Called after a successful disconnect so the page can refetch its list. */
   onDisconnected?: () => void;
   loading?: boolean;
+  /** How a sign-in the merchant has just come back from went. */
+  signInResult?: SignInResult | null;
 }
 
-export function IntegrationSettings({ integration, onUpdate, onDisconnected, loading = false }: IntegrationSettingsProps) {
+export function IntegrationSettings({
+  integration,
+  onUpdate,
+  onDisconnected,
+  loading = false,
+  signInResult = null,
+}: IntegrationSettingsProps) {
+  const signedIn = integration.signedIn === true;
+  const hasCredential = integration.hasApiKey || signedIn;
+  /** ShipStation is connected by signing in. Its key field is a fallback, shown to whoever uses one or asks. */
+  const [showKey, setShowKey] = useState(integration.integrationType !== 'shipstation' || integration.hasApiKey);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
+  /** How the last save ended. Cleared by the next edit, so it never describes what is on screen now. */
+  const [outcome, setOutcome] = useState<
+    { saved: true; trackingUnconfirmed: boolean } | { saved: false; title: string; text: string } | null
+  >(null);
   const [syncing, setSyncing] = useState({ products: false, inventory: false });
-  const [showSyncModal, setShowSyncModal] = useState(false);
+  const [showSyncModal, setShowSyncModal] = useState(signInResult?.outcome === 'connected');
   const [testingStored, setTestingStored] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(integration.isActive); // Start expanded if active, collapsed if inactive
+  const [isExpanded, setIsExpanded] = useState(integration.isActive || signInResult !== null); // Start expanded if active, collapsed if inactive
   
   const form = useForm({
     initialValues: {
@@ -81,12 +116,26 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
       autoSyncInterval: integration.autoSyncInterval || '1hour',
     },
     validate: {
-      apiKey: (value) => (!value ? 'API key is required' : null),
+      apiKey: (value) => (!value.trim() && !hasCredential ? 'API key is required' : null),
       apiSecret: () => {
         return null;
       },
     },
+    onValuesChange: (values, previous) => {
+      setOutcome(null);
+      if (values.apiKey !== previous.apiKey) setTestResult(null);
+    },
   });
+
+  // The field starts empty and is emptied by a save, so anything in it is a key we do not have.
+  const typedKey = form.values.apiKey.trim() !== '';
+  const unsaved = typedKey ? 'New key not saved' : form.isDirty() ? 'Changes not saved' : null;
+  const storedKey = integration.configuration?.apiKeyMasked;
+
+  useUnsavedChangesWarning(
+    typedKey,
+    'The new key isn’t saved, and leaving this page clears it. Leave anyway?'
+  );
   
   const integrationConfig = {
     shipstation: {
@@ -176,6 +225,13 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
     );
   }
   
+  /** Replaces the last word on this key, so "not saved" never sits beside "saved". */
+  const announce = (notice: Parameters<typeof notifications.show>[0]): void => {
+    const id = `${integration.integrationType}-key`;
+    notifications.hide(id);
+    notifications.show({ ...notice, id });
+  };
+
   const handleTest = async () => {
     if (!form.values.apiKey) {
       notifications.show({
@@ -206,11 +262,17 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
       if (data.success) {
         setTestResult({
           success: true,
-          message: data.data?.message || 'Connection successful'
+          message: `This key works, but it isn’t saved yet. Choose Save Integration to start using it.${
+            integration.hasApiKey
+              ? ' Until then your store keeps using the key you saved before.'
+              : signedIn
+                ? ' Until then your store stays connected by your ShipStation sign-in.'
+                : ''
+          }`
         });
-        notifications.show({
-          title: 'Success',
-          message: data.data?.message || 'Connection test successful',
+        announce({
+          title: 'This key works',
+          message: 'It isn’t saved yet.',
           color: 'green',
           icon: <IconCheck style={{ width: rem(18), height: rem(18) }} />,
         });
@@ -249,7 +311,7 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
    * test would report a failure the merchant cannot act on.
    */
   const endpoints = config as { connectedTest?: string; disconnect?: string };
-  const isConnected = integration.isActive && integration.hasApiKey;
+  const isConnected = integration.isActive && hasCredential;
 
   /**
    * Verify the credential that is actually stored.
@@ -336,7 +398,7 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
   };
 
   const handleSync = async (type: 'products' | 'inventory' | 'all') => {
-    if (!integration.isActive || !integration.hasApiKey) {
+    if (!isConnected) {
       notifications.show({
         title: 'Error',
         message: 'Integration must be active and configured before syncing',
@@ -439,16 +501,18 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
     }
   };
 
-  const handleSubmit = async (values: Record<string, unknown>) => {
+  const handleSubmit = async (values: typeof form.values) => {
+    const apiKey = values.apiKey.trim();
+    setOutcome(null);
     try {
       // Check if integration is being enabled for the first time
       const wasInactive = !integration.isActive;
       const willBeActive = values.isActive;
-      const hasApiKey = values.apiKey;
+      const willHaveCredential = apiKey || hasCredential;
       const supportsSync = config.supportsSyncing;
       
-      await onUpdate(integration.integrationType, {
-        apiKey: String(values.apiKey || ''),
+      const { trackingUnconfirmed } = await onUpdate(integration.integrationType, {
+        apiKey: apiKey || undefined,
         apiSecret: String(values.apiSecret || ''),
         configuration: {
           webhook_url: String(values.webhookUrl || ''),
@@ -463,24 +527,38 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
         autoSyncInterval: values.autoSyncInterval as '10min' | '1hour' | '1day',
       });
       
-      notifications.show({
-        title: 'Success',
-        message: `${config.name} integration updated successfully`,
+      // A stored key has no reason to stay in the page, and an empty field is what "saved" looks like.
+      form.setFieldValue('apiKey', '');
+      form.resetDirty({ ...values, apiKey: '' });
+      setOutcome({ saved: true, trackingUnconfirmed });
+      announce({
+        title: 'Saved',
+        message: apiKey ? `${config.name} is now using your new key.` : `${config.name} settings saved.`,
         color: 'green',
         icon: <IconCheck style={{ width: rem(18), height: rem(18) }} />,
       });
       
       // If integration was just enabled and supports syncing, ask about initial sync
-      if (wasInactive && willBeActive && hasApiKey && supportsSync) {
+      if (wasInactive && willBeActive && willHaveCredential && supportsSync) {
         setShowSyncModal(true);
       }
     } catch (error) {
-      notifications.show({
-        title: 'Error',
-        message: `Failed to update ${config.name} integration`,
+      const refused = error instanceof SaveRefused;
+      const title = refused ? 'Not saved' : 'We couldn’t confirm the save';
+      const text = !refused
+        ? 'We didn’t get a clear answer from the server, so this may or may not be stored. Choose Save Integration again.'
+        : [
+            error.message,
+            apiKey ? 'Your new key is still in the box above, but we have not stored it.' : 'Nothing was changed.',
+            apiKey && integration.hasApiKey ? 'Your store is still using the key you saved before.' : '',
+            apiKey && signedIn ? 'Your store is still connected by your ShipStation sign-in.' : '',
+          ].join(' ').trim();
+      setOutcome({ saved: false, title, text });
+      announce({
+        title,
+        message: refused && apiKey ? `Your store is not using the new ${config.name} key.` : `Check your ${config.name} settings.`,
         color: 'red',
       });
-      console.error('Update integration error:', error);
     }
   };
   
@@ -498,16 +576,21 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
                   {config.name}
                 </Text>
                 <Badge 
-                  color={integration.isActive ? 'green' : 'gray'} 
+                  color={integration.needsReconnect ? 'red' : integration.isActive ? 'green' : 'gray'} 
                   variant="light"
                   leftSection={
-                    integration.isActive 
+                    integration.isActive && !integration.needsReconnect
                       ? <IconCheck style={{ width: rem(12), height: rem(12) }} />
                       : <IconX style={{ width: rem(12), height: rem(12) }} />
                   }
                 >
-                  {integration.isActive ? 'Active' : 'Inactive'}
+                  {integration.needsReconnect ? 'Reconnect needed' : integration.isActive ? 'Active' : 'Inactive'}
                 </Badge>
+                {unsaved && (
+                  <Badge color="yellow" variant="light">
+                    {unsaved}
+                  </Badge>
+                )}
               </Group>
               <Text size="sm" c="dimmed">
                 {config.description}
@@ -582,6 +665,24 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
         {/* Collapsible configuration section */}
         {isExpanded && (
           <>
+            {integration.integrationType === 'shipstation' && (
+              <SecondStepNotice
+                before={hasCredential ? 'change your ShipStation connection' : 'connect ShipStation'}
+                reason="Your orders go to whichever account you connect, so changing it needs a second step."
+              />
+            )}
+
+            {integration.integrationType === 'shipstation' && (
+              <ShipStationSignInPanel
+                hasApiKey={integration.hasApiKey}
+                signedIn={signedIn}
+                needsReconnect={integration.needsReconnect === true}
+                result={signInResult}
+                keyShown={showKey}
+                onShowKey={() => setShowKey(true)}
+              />
+            )}
+
             {testResult && (
               <Alert
                 color={testResult.success ? 'green' : 'red'}
@@ -596,16 +697,27 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
               </Alert>
             )}
             
+            {(showKey || hasCredential) && (
             <form onSubmit={form.onSubmit(handleSubmit)}>
               <Stack gap="md">
-                <Group grow>
+                {showKey && <Group grow align="flex-end">
                   <PasswordInput
                     label={config.apiKeyLabel}
                     placeholder={config.apiKeyPlaceholder}
-                    required
+                    description={
+                      integration.hasApiKey
+                        ? 'Leave blank to keep the key you have saved.'
+                        : signedIn
+                          ? 'Saving a key replaces your ShipStation sign-in.'
+                          : undefined
+                    }
+                    required={!hasCredential}
+                    // A key typed over one being saved would be cleared with it.
+                    readOnly={loading}
+                    autoComplete="off"
                     {...form.getInputProps('apiKey')}
                   />
-                  <Box pt="xl">
+                  <Box>
                     <Button
                       variant="light"
                       onClick={handleTest}
@@ -617,7 +729,7 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
                       Test this key
                     </Button>
                   </Box>
-                </Group>
+                </Group>}
                 
                 <Switch
                   label={`Enable ${config.name} integration`}
@@ -643,7 +755,7 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
                 })}
                 
                 
-                {config.supportsSyncing && integration.isActive && integration.hasApiKey && (
+                {config.supportsSyncing && isConnected && (
                   <>
                     <Divider label="Data Synchronization" labelPosition="center" />
                     
@@ -689,17 +801,43 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
                   </>
                 )}
                 
+                {outcome?.saved === false && (
+                  <Alert color="red" variant="light" title={outcome.title} icon={<IconAlertCircle size="1rem" />}>
+                    {outcome.text}
+                  </Alert>
+                )}
+
+                {outcome?.saved && outcome.trackingUnconfirmed && (
+                  <Alert
+                    color="yellow"
+                    variant="light"
+                    title="Saved, but tracking may be slower"
+                    icon={<IconAlertCircle size="1rem" />}
+                  >
+                    We couldn’t confirm that {config.name} will tell us when orders ship, so tracking numbers may
+                    wait for a sync. Choose Save Integration to try again. You don’t need to connect again.
+                  </Alert>
+                )}
+
                 <Group justify="space-between">
-                  <Group>
+                  <Group gap="xs" role="status" aria-label={`${config.name} key`}>
                     <Text size="sm" c="dimmed">
-                      Status:
+                      {signedIn ? 'Connected by:' : 'Saved key:'}
                     </Text>
                     <Badge 
-                      color={integration.hasApiKey ? 'green' : 'gray'} 
+                      color={hasCredential ? 'green' : 'gray'} 
                       variant="light"
+                      tt="none"
                     >
-                      {integration.hasApiKey ? 'Configured' : 'Not Configured'}
+                      {signedIn ? `${config.name} sign-in` : integration.hasApiKey ? (storedKey ?? 'Configured') : 'None'}
                     </Badge>
+                    {unsaved ? (
+                      <Badge color="yellow" variant="light">
+                        {unsaved}
+                      </Badge>
+                    ) : outcome?.saved ? (
+                      <Text size="sm">Saved just now</Text>
+                    ) : null}
                   </Group>
                   
                   <Button
@@ -712,6 +850,7 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
                 </Group>
               </Stack>
             </form>
+            )}
           </>
         )}
       </Stack>

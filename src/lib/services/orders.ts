@@ -88,7 +88,7 @@ export const NOT_IN_SHIPSTATION_SQL = `(
      WHERE si.store_id = o.store_id
        AND si.integration_type = 'shipstation'
        AND si.is_active = true
-       AND si.api_key_encrypted <> ''
+       AND si.has_credentials
   )
 )`;
 

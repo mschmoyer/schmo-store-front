@@ -1,0 +1,59 @@
+const { randomUUID } = require('node:crypto');
+const { test, expect } = require('@playwright/test');
+const { Pool } = require('pg');
+const { databaseUrl } = require('../fixtures/database');
+const { ORIGIN, signIn } = require('../fixtures/sign-in');
+
+/**
+ * Connecting ShipStation by signing in, through a stand-in for ShipStation's own page. The rules are
+ * pinned in `src/lib/shipstation/__tests__/signIn.test.ts`; this proves the round trip works in a browser,
+ * session cookie included.
+ */
+
+test.setTimeout(120_000);
+
+const db = new Pool({ connectionString: databaseUrl() });
+test.afterAll(() => db.end());
+
+test('a merchant connects by signing in, imports, and is asked to reconnect when it ends', async ({ page }) => {
+  const email = `connect-${randomUUID().slice(0, 8)}@example.com`;
+  await signIn(page, email);
+  await page.request.get(`${ORIGIN}/api/onboarding/account`);
+  await page.goto('/create-store');
+  await page.getByLabel('Store name').fill(`Connect Shop ${email.slice(8, 16)}`);
+  await expect(page.getByLabel('Store address')).not.toHaveValue('', { timeout: 20_000 });
+  await page.getByRole('button', { name: /^Continue$/ }).click();
+
+  const connect = page.getByRole('button', { name: 'Connect with ShipStation' });
+  await expect(connect).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel(/API key/i)).toHaveCount(0);
+
+  await connect.click();
+  await page.getByRole('link', { name: 'Deny' }).click();
+  await expect(page.getByText('You chose not to approve RebelShops')).toBeVisible({ timeout: 30_000 });
+
+  await connect.click();
+  await page.getByRole('link', { name: 'Approve' }).click();
+  await expect(page.getByRole('heading', { name: 'Pull in your catalog' })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Start sync' }).click();
+  await expect(page.getByRole('heading', { name: 'Style it and publish' })).toBeVisible({ timeout: 30_000 });
+
+  const { rows } = await db.query(
+    `SELECT s.id, i.api_key_encrypted, i.oauth_connected_at,
+            (SELECT count(*)::int FROM products p WHERE p.store_id = s.id AND p.base_price > 0) AS priced
+       FROM stores s JOIN users u ON u.id = s.owner_id JOIN store_integrations i ON i.store_id = s.id
+      WHERE u.email = $1`,
+    [email]
+  );
+  expect(rows[0]).toMatchObject({ api_key_encrypted: null, oauth_connected_at: expect.any(Date), priced: 5 });
+
+  await page.goto('/admin/integrations');
+  const status = page.getByRole('status', { name: 'ShipStation key' });
+  await expect(status).toContainText('ShipStation sign-in', { timeout: 30_000 });
+  await expect(page.getByLabel(/ShipStation API Key/)).toHaveCount(0);
+
+  await db.query('UPDATE store_integrations SET oauth_rejected_at = now() WHERE store_id = $1', [rows[0].id]);
+  await page.reload();
+  await expect(page.getByText('ShipStation has signed you out')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Reconnect ShipStation' })).toBeVisible();
+});

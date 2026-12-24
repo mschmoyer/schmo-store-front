@@ -7,15 +7,15 @@ Owner decisions live in `src/components/marketing/data/legal.ts`.
 |---|---|
 | Account details, password hash | `api/onboarding/account`, `users` |
 | Google profile, no tokens kept; sign-in and security records | **PR 18 only**: `lib/auth/auth.ts`, `lib/auth/events.ts`, migration 044 |
-| ShipStation key; deleted on disconnect | `lib/shipstation/credentials.ts` (`deleteIntegration`) |
+| ShipStation key or sign-in tokens; deleted on disconnect. No password reaches us | `lib/shipstation/credentials.ts` (`deleteIntegration`) |
 | Shopper details saved before payment | `api/checkout/session` → `checkout_sessions` |
 | Full card number never reaches us | Stripe-hosted Checkout, `api/checkout/session`, `api/billing/checkout` |
 | Stripe's payment records are kept whole | `lib/billing/webhook-events.ts` (`webhook_events.payload`) |
 | Order sent to ShipStation | `lib/shipstation/orderPush.ts` |
 | Order and security emails sent through Resend | `lib/email/**`, `lib/auth/events.ts` |
-| Store visits, hashed IP, DNT and GPC honoured | `lib/analytics/storefront-clicks.ts`, `hooks/useStorefrontClickTracking.ts` |
-| Home page creates visit IDs regardless of DNT | `lib/analytics.ts` |
+| Store visits and visit IDs, hashed IP, DNT and GPC honoured | `lib/analytics/storefront-clicks.ts`, `hooks/useStorefrontClickTracking.ts` |
 | AI tools send store and product text, no orders | `api/admin/ai/**`, `lib/prompts/**` |
+| Not in the policy: importing a web page contacts that site from our server, and its images load in the merchant's browser without a referrer. Nothing about the merchant is sent | `lib/net/public-fetch.ts`, `components/admin/catalog/from-page/PageImages.tsx` |
 | Application servers in the US | `vercel.json` (`iad1`) |
 
 ## Gaps between the code and any policy
@@ -27,8 +27,8 @@ Owner decisions live in `src/components/marketing/data/legal.ts`.
       IP can be confirmed by anyone with the table and a guess.
 - [ ] **`visitors` stores raw IPs.** No page calls `POST /api/visitors` any more, but the route still
       accepts writes and old rows may remain. Remove the route and clear the table, or disclose it.
-- [ ] **The home page tracker posts to `/api/analytics/landing`, which does not exist.** It creates
-      IDs and stores nothing. Remove it, or fix it and honour DNT.
+- [x] The home page tracker is gone. It created IDs whatever the browser asked, and saved nothing.
+      Stores no longer create IDs either when the browser asks not to be tracked.
 - [x] A store that had not connected Stripe charged on the platform's own account. Checkout now
       refuses instead (`billing/payment-readiness.ts`).
 - [ ] **Connected charges are destination charges**, so refunds, disputes and Stripe fees fall on the

@@ -81,6 +81,11 @@ describe('page slugs', () => {
     }
   });
 
+  it('names the slug it refused, as the merchant will read it', () => {
+    const result = pageSlugSchema.safeParse(' cart ');
+    expect(result.error?.issues[0].message).toBe('"cart" is reserved by the storefront');
+  });
+
   it('reserves the routes that become ambiguous on a custom domain', () => {
     // Today pages live at /store/<store>/pages/<slug>, so these cannot collide.
     // They are reserved for the day the storefront moves to a domain root —

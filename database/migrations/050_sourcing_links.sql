@@ -1,4 +1,4 @@
--- 048 — where a product is ordered or made
+-- 050 — where a product is ordered or made
 --
 -- A merchant who fulfils through Printify, or reorders from a wholesaler's site, had nowhere to keep
 -- the page each product was set up on. `products.supplier_id` says who; this says where.

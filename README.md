@@ -43,7 +43,7 @@ their own instruction files at [`src/lib/shipstation/CLAUDE.md`](src/lib/shipsta
 - **Accessibility**: ARIA labels and semantic HTML
 
 ### Integrations
-- **ShipStation**: Per-store V2 API key, catalogue and inventory sync, webhooks, order push —
+- **ShipStation**: Merchants sign in to ShipStation, or paste a V2 API key; catalogue and inventory sync, webhooks, order push —
   see [`src/lib/shipstation/CLAUDE.md`](src/lib/shipstation/CLAUDE.md)
 - **Stripe**: Platform subscription billing and storefront checkout via Connect —
   see [`src/lib/stripe/CLAUDE.md`](src/lib/stripe/CLAUDE.md) and [`docs/payments.md`](docs/payments.md)
@@ -296,6 +296,8 @@ node scripts/grant-admin.js you@example.com --revoke
   uploads, and a ShipStation sync that respects fields the merchant has edited
 - **Options and Variants**: Up to 2,048 combinations per product, each with its own SKU, barcode, price,
   stock, weight and image, with bulk editing and Shopify-style CSV
+- **Import from a web page**: Give a link to a product page and get an editable draft with its details,
+  options and images. Never published for you, and sites that refuse automated reading are left alone
 - **Held Orders**: A paid order that came up short is kept, flagged and not sent to ShipStation until
   released
 - **Inventory**: On hand, committed, available, on order and days of cover shown apart from one
@@ -397,6 +399,8 @@ Agent instructions live beside the code they govern: `CLAUDE.md` at the root,
 - `/api/admin/products` - Catalogue list and create; `[productId]` for read, update and archive
 - `/api/admin/products/bulk` - Bulk actions over a selection or a whole filter
 - `/api/admin/products/{export,import}` - CSV round trip; import previews before it writes
+- `/api/admin/products/from-page` - Save a reviewed page as a draft; `preview` reads a page and writes
+  nothing, `image` copies one image
 - `/api/admin/categories` - Category tree: create, rename, re-nest, delete
 - `/api/admin/media` - Upload product images; `[mediaId]` for alt text and delete
 - `/api/admin/inventory` - Stock grid with the five quantities and cover
@@ -415,6 +419,7 @@ Agent instructions live beside the code they govern: `CLAUDE.md` at the root,
   shipment status back, and is what the orders list's Refresh button posts.
 - `/api/admin/sync/status` - Sync history and aggregate statistics
 - `/api/admin/integrations/shipstation` - Save, test and disconnect a store's ShipStation key
+- `/api/shipstation/oauth/{start,callback}` - Connect a store by signing in to ShipStation
 - `/api/admin/ai/*` - AI content generation
 
 ### Public APIs

@@ -14,24 +14,28 @@
  *   mistaken header cannot pin a serverless invocation open.
  * - Never retries `4xx` other than `429` — those are our bug, not ShipStation's weather.
  * - Returns a discriminated result rather than throwing, so callers must handle failure.
- * - Never logs the API key, not even a prefix (audit P1-7).
+ * - Never logs a credential, not even a prefix (audit P1-7).
+ *
+ * A store that signed in is reached through ShipStation's MCP server instead (`mcp.ts`). That choice is
+ * made here and nowhere else.
  *
  * The network boundary is injectable (`fetchImpl`, `sleepImpl`) so the retry/backoff logic can be
  * unit-tested for real instead of being mocked away.
  */
 
 import { shipStationBaseUrl } from './baseUrl';
-
+import type { ShipStationCredential } from './credential';
+import { MCP_TIMEOUT_MS, mcpFetch } from './mcp';
 
 /** Options accepted by {@link shipStationFetch}. */
 export interface ShipStationFetchOptions {
-  /** ShipStation V2 API key. Sent as the `api-key` header, per the OpenAPI contract. */
-  apiKey: string;
+  /** From `getIntegration`. */
+  credential: ShipStationCredential;
   /** HTTP method. Defaults to `GET`. */
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   /** JSON request body. Serialised by this helper. */
   body?: unknown;
-  /** Extra headers. Cannot override `api-key`. */
+  /** Extra headers. Cannot override the credential. */
   headers?: Record<string, string>;
   /** Attempts *including* the first. Defaults to 4. */
   maxAttempts?: number;
@@ -39,7 +43,7 @@ export interface ShipStationFetchOptions {
   baseDelayMs?: number;
   /** Ceiling for any single backoff wait. Defaults to 20000. */
   maxDelayMs?: number;
-  /** Per-attempt timeout in milliseconds. Defaults to 20000. */
+  /** Per-attempt timeout in milliseconds. Defaults to 20000, or longer for a signed-in store. */
   timeoutMs?: number;
   /** Injected fetch, for tests. Defaults to the global. */
   fetchImpl?: typeof fetch;
@@ -161,6 +165,38 @@ export function isRetryableStatus(status: number): boolean {
 }
 
 /**
+ * How to reach ShipStation with a credential.
+ *
+ * @param credential - The store's API key or sign-in.
+ * @param fetchImpl - Reaches the network.
+ * @returns The `fetch` to send V2 requests with, and the headers they need. An API key becomes the
+ *   `api-key` header, per the OpenAPI contract.
+ */
+export function transportFor(
+  credential: ShipStationCredential,
+  fetchImpl: typeof fetch = fetch
+): { fetchImpl: typeof fetch; headers: Record<string, string> } {
+  return typeof credential === 'string'
+    ? { fetchImpl, headers: { 'api-key': credential } }
+    : { fetchImpl: mcpFetch(credential, fetchImpl), headers: {} };
+}
+
+/**
+ * Read the sentence `mcp.ts` words for the merchant, when a failure has one.
+ *
+ * @param text - Response body.
+ * @returns The sentence, or null.
+ */
+function merchantMessage(text: string): string | null {
+  try {
+    const { message } = JSON.parse(text) as { message?: unknown };
+    return typeof message === 'string' ? message : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Call the ShipStation V2 API with retry, backoff and rate-limit handling.
  *
  * @param path - Path beginning with `/v2/...`, or an absolute ShipStation URL.
@@ -172,25 +208,25 @@ export async function shipStationFetch<T = unknown>(
   options: ShipStationFetchOptions
 ): Promise<ShipStationResult<T>> {
   const {
-    apiKey,
+    credential,
     method = 'GET',
     body,
     headers = {},
     maxAttempts = DEFAULT_MAX_ATTEMPTS,
     baseDelayMs = DEFAULT_BASE_DELAY_MS,
     maxDelayMs = DEFAULT_MAX_DELAY_MS,
-    timeoutMs = DEFAULT_TIMEOUT_MS,
+    timeoutMs = typeof credential === 'string' ? DEFAULT_TIMEOUT_MS : MCP_TIMEOUT_MS,
     fetchImpl = fetch,
     sleepImpl = defaultSleep,
     randomImpl = Math.random,
     operation
   } = options;
 
-  if (!apiKey) {
+  if (!credential) {
     return {
       ok: false,
       status: 0,
-      error: 'No ShipStation API key supplied',
+      error: 'No ShipStation credential supplied',
       retryable: false,
       attempts: 0
     };
@@ -198,6 +234,7 @@ export async function shipStationFetch<T = unknown>(
 
   const url = path.startsWith('http') ? path : `${shipStationBaseUrl()}${path}`;
   const label = operation ?? `${method} ${path}`;
+  const transport = transportFor(credential, fetchImpl);
 
   let lastFailure: ShipStationFailure = {
     ok: false,
@@ -212,11 +249,11 @@ export async function shipStationFetch<T = unknown>(
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      const response = await fetchImpl(url, {
+      const response = await transport.fetchImpl(url, {
         method,
         headers: {
           ...headers,
-          'api-key': apiKey,
+          ...transport.headers,
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' })
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -247,7 +284,9 @@ export async function shipStationFetch<T = unknown>(
       lastFailure = {
         ok: false,
         status: response.status,
-        error: `ShipStation ${label} failed: HTTP ${response.status}`,
+        error:
+          (typeof credential === 'string' ? null : merchantMessage(text)) ??
+          `ShipStation ${label} failed: HTTP ${response.status}`,
         retryable,
         attempts: attempt,
         body: text.slice(0, MAX_BODY_LOG_CHARS)

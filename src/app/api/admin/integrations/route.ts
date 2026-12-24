@@ -2,16 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { z } from 'zod';
-import { recordAuthEvent, sourceOf } from '@/lib/auth/events';
 import { requireStepUp } from '@/lib/auth/mfa/policy';
-import { saveCredentials } from '@/lib/shipstation/credentials';
+import { getIntegration } from '@/lib/shipstation/credentials';
 import { ShipStationKeyError } from '@/lib/shipstation/crypto';
+import { saveConnection } from '@/lib/shipstation/saveConnection';
+import { webhookBaseUrl } from '@/lib/shipstation/webhookRegistration';
 
 const ShipStationUpdateSchema = z.object({
   integrationType: z.literal('shipstation'),
-  apiKey: z.string().trim().min(1, 'API key is required'),
+  /** Blank keeps the stored key, so settings can be saved without the merchant finding it again. */
+  apiKey: z.string().trim().optional(),
   apiSecret: z.string().trim().optional(),
-  configuration: z.record(z.unknown()).optional(),
+  configuration: z.record(z.string(), z.unknown()).optional(),
   isActive: z.boolean().optional(),
   autoSyncEnabled: z.boolean().optional(),
   autoSyncInterval: z.enum(['10min', '15min', '30min', '1hour', '4hour', '1day', '24hour']).optional(),
@@ -29,7 +31,8 @@ export async function GET(request: NextRequest) {
     
     // Get all integrations for the store
     const result = await db.query(`
-      SELECT id, integration_type, is_active, configuration, auto_sync_enabled, auto_sync_interval, api_key_encrypted, api_secret_encrypted, created_at, updated_at
+      SELECT id, integration_type, is_active, configuration, auto_sync_enabled, auto_sync_interval, api_key_encrypted, api_secret_encrypted,
+             oauth_connected_at, oauth_rejected_at, created_at, updated_at
       FROM store_integrations 
       WHERE store_id = $1
       ORDER BY integration_type
@@ -41,6 +44,8 @@ export async function GET(request: NextRequest) {
       isActive: row.is_active,
       configuration: row.configuration || {},
       hasApiKey: !!row.api_key_encrypted,
+      signedIn: row.oauth_connected_at !== null,
+      needsReconnect: row.oauth_rejected_at !== null,
       hasApiSecret: !!row.api_secret_encrypted,
       autoSyncEnabled: row.auto_sync_enabled || false,
       autoSyncInterval: row.auto_sync_interval || '1hour',
@@ -71,13 +76,15 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * Save a ShipStation API key.
+ * Save a ShipStation API key, or the settings around whatever connects the store now. Signing in does not
+ * come through here: see `/api/shipstation/oauth`.
  *
  * ShipStation is the only integration with a key to save: Stripe uses Connect, and Square and PayPal
  * are not built. This route used to accept keys for all four and store them base64-encoded.
  *
  * @param request - JSON body matching {@link ShipStationUpdateSchema}.
- * @returns The integration as the settings card renders it.
+ * @returns The integration as the settings card renders it, and how registering its webhooks went (null
+ *   when it is switched off).
  */
 export async function POST(request: NextRequest) {
   try {
@@ -91,26 +98,36 @@ export async function POST(request: NextRequest) {
     const parsed = ShipStationUpdateSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
       return NextResponse.json(
-        { success: false, error: 'Invalid request data', details: parsed.error.errors },
+        { success: false, error: 'Invalid request data', details: parsed.error.issues },
         { status: 400 }
       );
     }
     const input = parsed.data;
+    if (!input.apiKey && !(await getIntegration(user.storeId))?.credential) {
+      return NextResponse.json(
+        { success: false, error: 'Connect with ShipStation, or enter an API key.' },
+        { status: 400 }
+      );
+    }
 
-    await saveCredentials({
-      storeId: user.storeId,
-      apiKey: input.apiKey,
-      apiSecret: input.apiSecret || undefined,
-      isActive: input.isActive ?? true,
-      autoSyncEnabled: input.autoSyncEnabled ?? false,
-      autoSyncInterval: input.autoSyncInterval ?? '1hour',
-      configuration: input.configuration,
-    });
-    await recordAuthEvent(user.userId, 'shipstation_credentials_changed', sourceOf(request.headers));
+    const registration = await saveConnection(
+      {
+        storeId: user.storeId,
+        apiKey: input.apiKey || undefined,
+        apiSecret: input.apiSecret || undefined,
+        isActive: input.isActive ?? true,
+        autoSyncEnabled: input.autoSyncEnabled ?? false,
+        autoSyncInterval: input.autoSyncInterval ?? '1hour',
+        configuration: input.configuration,
+      },
+      { userId: user.userId, headers: request.headers, baseUrl: webhookBaseUrl(request) }
+    );
 
     const saved = await db.query(
       `SELECT id, integration_type, is_active, configuration, auto_sync_enabled, auto_sync_interval,
-              api_secret_encrypted IS NOT NULL AS has_secret, created_at, updated_at
+              api_secret_encrypted IS NOT NULL AS has_secret, api_key_encrypted IS NOT NULL AS has_key,
+              oauth_connected_at IS NOT NULL AS signed_in, oauth_rejected_at IS NOT NULL AS needs_reconnect,
+              created_at, updated_at
          FROM store_integrations WHERE store_id = $1 AND integration_type = 'shipstation'`,
       [user.storeId]
     );
@@ -123,13 +140,17 @@ export async function POST(request: NextRequest) {
           integrationType: row.integration_type,
           isActive: row.is_active,
           configuration: row.configuration || {},
-          hasApiKey: true,
+          hasApiKey: row.has_key,
+          signedIn: row.signed_in,
+          needsReconnect: row.needs_reconnect,
           hasApiSecret: row.has_secret,
           autoSyncEnabled: row.auto_sync_enabled,
           autoSyncInterval: row.auto_sync_interval,
           createdAt: row.created_at,
           updatedAt: row.updated_at,
         },
+        // Without the URL: the token in it is half of what authenticates a delivery.
+        webhookRegistration: registration && { ok: registration.ok, error: registration.error },
       },
       message: 'ShipStation settings saved.',
     });

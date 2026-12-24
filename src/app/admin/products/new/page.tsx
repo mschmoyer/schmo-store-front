@@ -252,7 +252,11 @@ export default function NewProductPage(): React.ReactElement {
             <Anchor component={Link} href="/admin/products?import=1" size="xs">
               Or import a spreadsheet
             </Anchor>{' '}
-            if you are adding many at once.
+            if you are adding many at once, or{' '}
+            <Anchor component={Link} href="/admin/products/from-page" size="xs">
+              start from a web page
+            </Anchor>
+            .
           </Text>
 
           <Group justify="flex-end">

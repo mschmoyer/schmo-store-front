@@ -12,9 +12,12 @@ import { MAX_OPTIONS, MAX_VARIANTS, combinationKey } from './variants';
 
 const cents = z.number().int().min(0).max(100_000_000);
 
+/** `guid`, not `uuid`: Postgres stores any UUID shape, and `uuid` refuses the ones outside RFC 9562. */
+const rowId = z.guid();
+
 const optionValueSchema = z
   .object({
-    id: z.string().uuid().optional(),
+    id: rowId.optional(),
     value: z.string().trim().min(1, 'A value cannot be blank').max(120),
     swatch: z
       .string()
@@ -26,7 +29,7 @@ const optionValueSchema = z
 
 const optionSchema = z
   .object({
-    id: z.string().uuid().optional(),
+    id: rowId.optional(),
     name: z.string().trim().min(1, 'An option needs a name').max(60),
     values: z.array(optionValueSchema).min(1, 'An option needs at least one value').max(MAX_VARIANTS),
   })
@@ -35,7 +38,7 @@ const optionSchema = z
 const variantSchema = z
   .object({
     /** Present for a variant that already exists. Keeping it is what keeps its stock and history. */
-    id: z.string().uuid().optional(),
+    id: rowId.optional(),
     /** One value per option, in option order. */
     options: z.array(z.string().trim().min(1).max(120)).max(MAX_OPTIONS),
     sku: z.string().trim().min(1, 'Every variant needs a SKU').max(255),
@@ -48,7 +51,7 @@ const variantSchema = z
     requiresShipping: z.boolean(),
     trackInventory: z.boolean(),
     allowBackorder: z.boolean(),
-    imageMediaId: z.string().uuid().nullable(),
+    imageMediaId: rowId.nullable(),
     isActive: z.boolean(),
     /** The variant's own supplier page. Null uses the product's; left out keeps what is stored. */
     sourcingUrl: z

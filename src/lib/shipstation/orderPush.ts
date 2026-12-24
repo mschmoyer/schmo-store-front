@@ -24,6 +24,7 @@ import { db } from '@/lib/database/connection';
 import { jobQueueService } from '@/lib/services/jobQueueService';
 import { shipStationFetch, type ShipStationFetchOptions } from './client';
 import { SHIPPING_OPTIONS } from '@/lib/billing/cart-pricing';
+import type { ShipStationCredential } from './credential';
 import { getIntegration } from './credentials';
 import { syncWarehousesPage } from './sync';
 import { toOunces } from './weight';
@@ -188,7 +189,7 @@ export async function enqueueOrderPush(input: {
 
     const integration = await getIntegration(storeId, { activeOnly: true });
 
-    if (!integration?.apiKey) {
+    if (!integration?.credential) {
       await setFulfillmentSyncStatus(orderId, storeId, 'not_applicable', {
         error: 'No active ShipStation integration for this store'
       });
@@ -368,17 +369,17 @@ export async function pushOrderToShipStation(
   }
 
   const integration = await getIntegration(storeId, { activeOnly: true });
-  if (!integration?.apiKey) {
+  if (!integration?.credential) {
     return { ok: false, error: 'No active ShipStation integration', retryable: false };
   }
 
-  const { apiKey } = integration;
+  const { credential } = integration;
   const configured = integration.configuration.shipFromAddress;
   let shipFrom = await resolveShipFrom(storeId, configured);
   if (!shipFrom) {
     // A store can take its first order before its first sync. Fetch the address rather than fail.
     try {
-      await syncWarehousesPage(apiKey, storeId, network);
+      await syncWarehousesPage(credential, storeId, network);
       shipFrom = await resolveShipFrom(storeId, configured);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'unknown error';
@@ -466,9 +467,9 @@ export async function pushOrderToShipStation(
     network.sleepImpl ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
   for (let attempt = 1; ; attempt++) {
-    let outcome = await findExistingShipment(apiKey, order, network);
+    let outcome = await findExistingShipment(credential, order, network);
     if (outcome === null) {
-      outcome = await createShipment(apiKey, order.order_number, payload, network);
+      outcome = await createShipment(credential, order.order_number, payload, network);
     }
     if (outcome.ok) return { ...outcome, warning };
     if (!outcome.retryable || attempt >= PUSH_ATTEMPTS) return outcome;
@@ -510,13 +511,13 @@ export function parcelWeight(
  * `external_shipment_id` alone is not proof: the merchant's other sales channels share the account.
  * The line ids are ours, so they are what confirms it.
  *
- * @param apiKey - Merchant's V2 API key.
+ * @param credential - The store's ShipStation credential.
  * @param order - The order being pushed.
  * @param network - Injected network primitives.
  * @returns The existing shipment, null when there is none, or a failure when ShipStation did not say.
  */
 async function findExistingShipment(
-  apiKey: string,
+  credential: ShipStationCredential,
   order: Pick<OrderRowForPush, 'order_number'>,
   network: OrderPushNetworkOptions
 ): Promise<OrderPushResult | null> {
@@ -528,7 +529,7 @@ async function findExistingShipment(
     }>;
   }>(
     `/v2/shipments?page_size=25&external_shipment_id=${encodeURIComponent(order.order_number)}`,
-    { apiKey, operation: `look up order ${order.order_number}`, ...network }
+    { credential, operation: `look up order ${order.order_number}`, ...network }
   );
 
   if (!response.ok) {
@@ -549,14 +550,14 @@ async function findExistingShipment(
 /**
  * Create the shipment and its sales order. One attempt; see the file header for why.
  *
- * @param apiKey - Merchant's V2 API key.
+ * @param credential - The store's ShipStation credential.
  * @param orderNumber - For the log label.
  * @param payload - Request body.
  * @param network - Injected network primitives.
  * @returns The outcome.
  */
 async function createShipment(
-  apiKey: string,
+  credential: ShipStationCredential,
   orderNumber: string,
   payload: unknown,
   network: OrderPushNetworkOptions
@@ -565,7 +566,7 @@ async function createShipment(
     has_errors?: boolean;
     shipments?: Array<{ shipment_id?: string; errors?: string[] }>;
   }>('/v2/shipments', {
-    apiKey,
+    credential,
     method: 'POST',
     body: payload,
     operation: `create shipment ${orderNumber}`,

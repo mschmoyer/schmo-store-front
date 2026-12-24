@@ -18,13 +18,9 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { recordAuthEvent, sourceOf } from '@/lib/auth/events';
-import { requireStepUp } from '@/lib/auth/mfa/policy';
-import { db } from '@/lib/database/connection';
-import { getIntegration, saveCredentials } from '@/lib/shipstation/credentials';
 import { ShipStationKeyError } from '@/lib/shipstation/crypto';
-import { registerStoreWebhook } from '@/lib/shipstation/webhookRegistration';
-import { buildState, originOf, persist, requireOnboarding } from '../_lib/state';
+import { saveConnection } from '@/lib/shipstation/saveConnection';
+import { buildState, originOf, persist, requireOnboarding, requireStepUpToConnect } from '../_lib/state';
 import { maskKey, validateShipStationKey, type FetchLike } from '../_lib/shipstation';
 
 interface ShipStationRequest {
@@ -38,22 +34,6 @@ interface ShipStationRequest {
  * hook exists for route-level integration tests.
  */
 export const __testHooks: { fetchImpl?: FetchLike } = {};
-
-/**
- * Whether a store is past signing up: it has a key, has gone live, or has taken an order.
- *
- * @param storeId - The caller's own store.
- * @returns True when connecting ShipStation should need a second step.
- */
-async function isEstablished(storeId: string): Promise<boolean> {
-  if ((await getIntegration(storeId))?.apiKey) return true;
-  const result = await db.query<{ live: boolean }>(
-    `SELECT is_public OR EXISTS (SELECT 1 FROM orders WHERE store_id = stores.id) AS live
-       FROM stores WHERE id = $1`,
-    [storeId]
-  );
-  return result.rows[0]?.live !== false;
-}
 
 /**
  * Validate and store the merchant's ShipStation key, or record a deliberate skip.
@@ -108,12 +88,8 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // The first key, during signup, needs no second step. Anything later is the same act as doing it
-    // from the admin, and must not be a way around the check there: orders go to whoever's key this is.
-    if (context.row.status === 'completed' || (await isEstablished(context.row.store_id))) {
-      const denied = await requireStepUp(context.session);
-      if (denied) return denied;
-    }
+    const denied = await requireStepUpToConnect(context);
+    if (denied) return denied;
 
     const apiKey = (body.apiKey ?? '').trim();
     const result = await validateShipStationKey(apiKey, { fetchImpl: __testHooks.fetchImpl });
@@ -137,31 +113,24 @@ export async function POST(request: NextRequest) {
     const masked = maskKey(apiKey);
     const checkedAt = new Date().toISOString();
 
-    await saveCredentials({
-      storeId: context.row.store_id,
-      apiKey,
-      isActive: true,
-      autoSyncEnabled: true,
-      autoSyncInterval: '1hour',
-      configuration: {
-        connectedVia: 'onboarding',
-        verifiedAt: checkedAt,
-        verifiedAgainst: 'GET https://api.shipstation.com/v2/warehouses',
-        planLimited: result.status === 'plan_limited',
-        warehouseCount: result.warehouseCount ?? null,
+    // Whether webhooks registered is not shown here: the key works, and tracking still arrives by sync.
+    await saveConnection(
+      {
+        storeId: context.row.store_id,
+        apiKey,
+        isActive: true,
+        autoSyncEnabled: true,
+        autoSyncInterval: '1hour',
+        configuration: {
+          connectedVia: 'onboarding',
+          verifiedAt: checkedAt,
+          verifiedAgainst: 'GET https://api.shipstation.com/v2/warehouses',
+          planLimited: result.status === 'plan_limited',
+          warehouseCount: result.warehouseCount ?? null,
+        },
       },
-    });
-    await recordAuthEvent(
-      context.session.userId,
-      'shipstation_credentials_changed',
-      sourceOf(request.headers)
+      { userId: context.session.userId, headers: request.headers, baseUrl: originOf(request) }
     );
-
-    // The key works either way; without this, tracking waits for the next sync instead of arriving.
-    const webhooks = await registerStoreWebhook(context.row.store_id, originOf(request));
-    if (!webhooks.ok) {
-      console.warn('[onboarding/shipstation] webhook not registered:', webhooks.error);
-    }
 
     const row = await persist(context.row, {
       complete: 'shipstation',

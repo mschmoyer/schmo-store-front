@@ -9,9 +9,16 @@ import {
   Alert
 } from '@mantine/core';
 import { IconAlertCircle } from '@tabler/icons-react';
-import { IntegrationSettings, type Integration } from '@/components/admin/IntegrationSettings';
+import {
+  IntegrationSettings,
+  SaveRefused,
+  type Integration,
+  type IntegrationUpdateData,
+  type SaveResult,
+} from '@/components/admin/IntegrationSettings';
 import { IntegrationConfiguration } from '@/types/database';
 import { StripeConnectCard } from '@/components/admin/StripeConnectCard';
+import { readSignInResult, type SignInResult } from '@/components/shipstation/outcomes';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { PanelSkeleton } from '@/components/admin/AdminSkeletons';
 
@@ -26,6 +33,8 @@ interface StoredIntegration {
   integrationType: string;
   isActive: boolean;
   hasApiKey: boolean;
+  signedIn?: boolean;
+  needsReconnect?: boolean;
   configuration: IntegrationConfiguration;
   autoSyncEnabled?: boolean;
   autoSyncInterval?: '10min' | '1hour' | '1day';
@@ -36,6 +45,7 @@ export default function IntegrationsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [signInResult, setSignInResult] = useState<SignInResult | null>(null);
 
   /**
    * Load the integration list.
@@ -106,6 +116,8 @@ export default function IntegrationsPage() {
                   id: existing.id,
                   isActive: existing.isActive,
                   hasApiKey: existing.hasApiKey,
+                  signedIn: existing.signedIn,
+                  needsReconnect: existing.needsReconnect,
                   configuration: existing.configuration || {},
                   autoSyncEnabled: existing.autoSyncEnabled || false,
                   autoSyncInterval: existing.autoSyncInterval || '1hour'
@@ -132,13 +144,22 @@ export default function IntegrationsPage() {
     // Awaited inside the effect rather than called from its body: the state this
     // sets lands after the request resolves, not synchronously on mount.
     void (async () => {
+      const returned = readSignInResult(window.location.search);
+      if (returned) {
+        setSignInResult(returned);
+        // Said once. A reload is not another sign-in.
+        window.history.replaceState(window.history.state, '', window.location.pathname);
+      }
       await fetchIntegrations();
     })();
   }, [fetchIntegrations]);
   
-  const handleUpdateIntegration = async (integrationType: string, data: Partial<Integration>) => {
+  /** Saves, or rejects as the card's `onUpdate` describes; the card shows why beside its Save button. */
+  const handleUpdateIntegration = async (
+    integrationType: string,
+    data: IntegrationUpdateData
+  ): Promise<SaveResult> => {
     setSaving(true);
-    setError(null);
     
     try {
       
@@ -151,7 +172,7 @@ export default function IntegrationsPage() {
           integrationType,
           ...data
         })
-      });
+      }, { unsaved: integrationType === 'shipstation' && data.apiKey ? 'Your new ShipStation key' : 'This change' });
       
       if (response.ok) {
         const responseData = await response.json();
@@ -166,17 +187,16 @@ export default function IntegrationsPage() {
                 }
               : integration
           ));
+          return { trackingUnconfirmed: responseData.data.webhookRegistration?.ok === false };
         } else {
-          throw new Error(responseData.error || 'Failed to update integration');
+          throw new SaveRefused(responseData.error || 'The server refused the change.');
         }
       } else {
         const failure = await response.json().catch(() => null);
-        throw new Error(failure?.error ?? 'Failed to update integration');
+        // A 500 can follow the write, and a gateway's reply has no body of ours: neither is a "no".
+        if (!failure?.error || response.status === 500) throw new Error(`Save answered ${response.status}`);
+        throw new SaveRefused(failure.error);
       }
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'An error occurred while updating integration';
-      setError(errorMessage);
-      throw err;
     } finally {
       setSaving(false);
     }
@@ -226,8 +246,12 @@ export default function IntegrationsPage() {
                 key={integration.integrationType}
                 integration={integration}
                 onUpdate={handleUpdateIntegration}
-                onDisconnected={fetchIntegrations}
+                onDisconnected={() => {
+                  setSignInResult(null);
+                  void fetchIntegrations();
+                }}
                 loading={saving}
+                signInResult={signInResult}
               />
             ))}
         </Stack>

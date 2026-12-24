@@ -22,6 +22,8 @@ import { sameSku } from '@/lib/catalog/variants';
 import { enqueueOrderEmail } from '@/lib/email/order-emails';
 import { isDeadImage } from '@/lib/media/references';
 import { shipStationFetch, type ShipStationFetchOptions } from './client';
+import type { ShipStationCredential } from './credential';
+import { describeConflicts, type CatalogueRecord, type SkuConflict } from './skuConflicts';
 import { toStoredWeight, type ShipStationWeight } from './weight';
 
 /** Result of syncing a single page. */
@@ -36,8 +38,10 @@ export interface PageSyncResult {
   hasMore: boolean;
   /** Where the next page starts, for the collections that page by cursor. Pass it back. */
   cursor?: string;
-  /** SKUs the merchant has to look at, a sentence each. Nothing failed, but something is not matched. */
+  /** What did not match, a sentence per item, judged from this page alone. Nothing failed. */
   warnings?: string[];
+  /** The same before judging, for a caller that reads every page. */
+  catalogue?: { records: CatalogueRecord[]; conflicts: SkuConflict[] };
 }
 
 /** The paging part of a V2 list response. */
@@ -176,20 +180,20 @@ interface ShipStationInventoryLocation {
  * `GET /v2/warehouses` is not paginated in the contract, so this is a single call and always
  * reports `hasMore: false`.
  *
- * @param apiKey - Decrypted ShipStation API key.
+ * @param credential - The store's ShipStation credential.
  * @param storeId - Store UUID that owns the rows.
  * @param network - Injected network primitives, for tests.
  * @returns Counts for this page.
  * @throws {Error} When ShipStation refuses the call after retries.
  */
 export async function syncWarehousesPage(
-  apiKey: string,
+  credential: ShipStationCredential,
   storeId: string,
   network: SyncNetworkOptions = {}
 ): Promise<PageSyncResult> {
   const response = await shipStationFetch<{ warehouses?: ShipStationWarehouse[] }>(
     '/v2/warehouses',
-    { apiKey, operation: 'list warehouses', ...network }
+    { credential, operation: 'list warehouses', ...network }
   );
 
   if (!response.ok) {
@@ -311,7 +315,7 @@ async function upsertWarehouse(
 /**
  * Sync one page of `GET /v2/inventory` into `inventory` and `products.stock_quantity`.
  *
- * @param apiKey - Decrypted ShipStation API key.
+ * @param credential - The store's ShipStation credential.
  * @param storeId - Store UUID.
  * @param page - 1-based page number.
  * @param network - Injected network primitives, for tests.
@@ -320,7 +324,7 @@ async function upsertWarehouse(
  * @throws {Error} When ShipStation refuses the call after retries.
  */
 export async function syncInventoryPage(
-  apiKey: string,
+  credential: ShipStationCredential,
   storeId: string,
   page: number,
   network: SyncNetworkOptions = {},
@@ -328,7 +332,7 @@ export async function syncInventoryPage(
 ): Promise<PageSyncResult> {
   const response = await shipStationFetch<ListLinks & { inventory?: ShipStationInventoryLevel[] }>(
     `/v2/inventory?${cursorQuery(cursor)}`,
-    { apiKey, operation: `list inventory page ${page}`, ...network }
+    { credential, operation: `list inventory page ${page}`, ...network }
   );
 
   if (!response.ok) {
@@ -497,7 +501,7 @@ export async function syncInventoryPage(
 /**
  * Sync one page of `GET /v2/inventory_warehouses`.
  *
- * @param apiKey - Decrypted ShipStation API key.
+ * @param credential - The store's ShipStation credential.
  * @param storeId - Store UUID.
  * @param page - 1-based page number.
  * @param network - Injected network primitives, for tests.
@@ -506,7 +510,7 @@ export async function syncInventoryPage(
  * @throws {Error} When ShipStation refuses the call after retries.
  */
 export async function syncInventoryWarehousesPage(
-  apiKey: string,
+  credential: ShipStationCredential,
   storeId: string,
   page: number,
   network: SyncNetworkOptions = {},
@@ -515,7 +519,7 @@ export async function syncInventoryWarehousesPage(
   const response = await shipStationFetch<ListLinks & {
     inventory_warehouses?: ShipStationInventoryWarehouse[];
   }>(`/v2/inventory_warehouses?${cursorQuery(cursor)}`, {
-    apiKey,
+    credential,
     operation: `list inventory warehouses page ${page}`,
     ...network
   });
@@ -563,7 +567,7 @@ export async function syncInventoryWarehousesPage(
 /**
  * Sync one page of `GET /v2/inventory_locations`.
  *
- * @param apiKey - Decrypted ShipStation API key.
+ * @param credential - The store's ShipStation credential.
  * @param storeId - Store UUID.
  * @param page - 1-based page number.
  * @param network - Injected network primitives, for tests.
@@ -572,7 +576,7 @@ export async function syncInventoryWarehousesPage(
  * @throws {Error} When ShipStation refuses the call after retries.
  */
 export async function syncInventoryLocationsPage(
-  apiKey: string,
+  credential: ShipStationCredential,
   storeId: string,
   page: number,
   network: SyncNetworkOptions = {},
@@ -581,7 +585,7 @@ export async function syncInventoryLocationsPage(
   const response = await shipStationFetch<ListLinks & {
     inventory_locations?: ShipStationInventoryLocation[];
   }>(`/v2/inventory_locations?${cursorQuery(cursor)}`, {
-    apiKey,
+    credential,
     operation: `list inventory locations page ${page}`,
     ...network
   });
@@ -629,7 +633,8 @@ export async function syncInventoryLocationsPage(
 
 /** A ShipStation catalogue product, as the (undocumented) `/v2/products` feed returns it. */
 interface ShipStationProduct {
-  product_id: string;
+  /** An integer on the wire and text in our tables. Convert before comparing: `'1' === 1` is false. */
+  product_id: number | string;
   sku?: string;
   name?: string;
   description?: string;
@@ -724,8 +729,8 @@ async function resolveCategoryId(
   return id;
 }
 
-/** What became of a ShipStation record: no variant here, linked, or matched with something to report. */
-export type VariantLink = { outcome: 'none' | 'linked' } | { outcome: 'check'; warning: string };
+/** What became of a ShipStation record: no variant here, linked, or left alone as a contradiction. */
+export type VariantLink = { outcome: 'none' | 'linked' } | { outcome: 'check'; conflict: SkuConflict };
 
 /**
  * Match a ShipStation product to a variant of a product that has options.
@@ -741,7 +746,7 @@ export type VariantLink = { outcome: 'none' | 'linked' } | { outcome: 'check'; w
  * @param shipStationId - ShipStation's product id, or null when the record has none.
  * @param sku - ShipStation's SKU.
  * @param weight - ShipStation's weight, if any.
- * @returns What happened, with the merchant's warning when the two sides disagree.
+ * @returns What happened, with what disagreed when the record was left alone.
  */
 export async function linkVariant(
   client: PoolClient,
@@ -750,30 +755,40 @@ export async function linkVariant(
   sku: string,
   weight: ShipStationWeight | null | undefined
 ): Promise<VariantLink> {
-  const { rows } = await client.query<{ id: string; sku: string; shipstation_product_id: string | null }>(
-    `SELECT v.id, v.sku, v.shipstation_product_id FROM product_variants v
-      WHERE v.store_id = $1 AND (v.shipstation_product_id = $2::text OR lower(v.sku) = lower($3))
-        AND EXISTS (SELECT 1 FROM product_options o
-                     WHERE o.product_id = v.product_id AND o.store_id = v.store_id)`,
+  // Includes products without options, whose one variant mirrors their SKU: the record's SKU may
+  // belong to one of those while its id is linked to a size.
+  const { rows } = await client.query<{
+    id: string;
+    sku: string;
+    shipstation_product_id: string | null;
+    has_options: boolean;
+  }>(
+    `SELECT v.id, v.sku, v.shipstation_product_id,
+            EXISTS (SELECT 1 FROM product_options o
+                     WHERE o.product_id = v.product_id AND o.store_id = v.store_id) AS has_options
+       FROM product_variants v
+      WHERE v.store_id = $1 AND (v.shipstation_product_id = $2::text OR lower(v.sku) = lower($3))`,
     [storeId, shipStationId, sku]
   );
-  if (rows.length === 0) return { outcome: 'none' };
+  if (!rows.some((row) => row.has_options)) return { outcome: 'none' };
 
-  const byId = rows.find((row) => shipStationId !== null && row.shipstation_product_id === shipStationId);
-  const bySku = rows.find((row) => sameSku(row.sku, sku));
-  if (!bySku) return { outcome: 'check', warning: changedSku(byId?.sku ?? '', sku) };
-  if (byId && byId !== bySku) {
-    return {
-      outcome: 'check',
-      warning: `ShipStation's ${sku} was linked to ${byId.sku} here. Check which is right.`
-    };
+  const holder = rows.find((row) => sameSku(row.sku, sku));
+  if (shipStationId !== null && holder?.shipstation_product_id !== shipStationId) {
+    const linked = rows.find(
+      (row) => row.has_options && row !== holder && row.shipstation_product_id === shipStationId
+    );
+    if (linked || holder?.shipstation_product_id) {
+      return {
+        outcome: 'check',
+        conflict: {
+          record: { id: shipStationId, sku },
+          linkedSku: linked?.sku ?? null,
+          holder: holder ? { sku: holder.sku, linkId: holder.shipstation_product_id } : null
+        }
+      };
+    }
   }
-  if (!byId && shipStationId !== null && bySku.shipstation_product_id) {
-    return {
-      outcome: 'check',
-      warning: `More than one ShipStation product has used SKU ${sku}. The first one stays linked.`
-    };
-  }
+  if (!holder?.has_options) return { outcome: 'none' };
 
   const stored = toStoredWeight(weight);
   await client.query(
@@ -786,26 +801,15 @@ export async function linkVariant(
       WHERE id = $1 AND store_id = $2
         AND (shipstation_product_id IS DISTINCT FROM COALESCE($3::text, shipstation_product_id)
              OR (weight IS NULL AND $4::numeric IS NOT NULL))`,
-    [bySku.id, storeId, shipStationId, stored?.value ?? null, stored?.unit ?? 'lb']
+    [holder.id, storeId, shipStationId, stored?.value ?? null, stored?.unit ?? 'lb']
   );
   return { outcome: 'linked' };
 }
 
 /**
- * The warning for one item that has a different SKU on each side.
- *
- * @param ours - The SKU here.
- * @param theirs - The SKU in ShipStation.
- * @returns A sentence for the merchant.
- */
-function changedSku(ours: string, theirs: string): string {
-  return `${ours} here is ${theirs} in ShipStation, so its stock is not updating. Make them match.`;
-}
-
-/**
  * Sync one page of the ShipStation product catalogue.
  *
- * @param apiKey - Decrypted ShipStation API key.
+ * @param credential - The store's ShipStation credential.
  * @param storeId - Store UUID.
  * @param page - 1-based page number.
  * @param network - Injected network primitives, for tests.
@@ -814,37 +818,42 @@ function changedSku(ours: string, theirs: string): string {
  *   {@link PRODUCTS_ENDPOINT_UNAVAILABLE} so the merchant sees an explanation, not a status code.
  */
 export async function syncProductsPage(
-  apiKey: string,
+  credential: ShipStationCredential,
   storeId: string,
   page: number,
   network: SyncNetworkOptions = {}
 ): Promise<PageSyncResult> {
   const response = await shipStationFetch<{ products?: ShipStationProduct[] }>(
     `/v2/products?page=${page}&page_size=${PAGE_SIZE}`,
-    { apiKey, operation: `list products page ${page}`, ...network }
+    { credential, operation: `list products page ${page}`, ...network }
   );
 
   if (!response.ok) {
     throw new Error(response.status === 404 ? PRODUCTS_ENDPOINT_UNAVAILABLE : response.error);
   }
 
-  const products = response.data.products ?? [];
+  const products = (response.data.products ?? []).map((product) => {
+    const id = String(product.product_id);
+    return { ...product, product_id: id, sku: product.sku?.trim() || id };
+  });
+  const records = products.map(({ product_id: id, sku }) => ({ id, sku }));
+  const hasMore = products.length === PAGE_SIZE;
 
   const counts = await db.transaction(async (client) => {
     const categoryCache = new Map<string, string>();
     let added = 0;
     let updated = 0;
     let deadImages = 0;
-    const warnings: string[] = [];
+    const conflicts: SkuConflict[] = [];
 
     for (const product of products) {
-      const sku = product.sku?.trim() || product.product_id;
+      const { sku } = product;
 
       // A size or colour of something already here. Importing it would make a second product
       // competing for the variant's SKU.
       const link = await linkVariant(client, storeId, product.product_id, sku, product.weight);
       if (link.outcome === 'check') {
-        warnings.push(link.warning);
+        conflicts.push(link.conflict);
         continue;
       }
       if (link.outcome === 'linked') {
@@ -873,19 +882,24 @@ export async function syncProductsPage(
 
       // ShipStation allows two products to share a SKU; a store here does not. The first one linked
       // keeps it, and the other is reported rather than allowed to abort the page.
-      const clash = await client.query<{ sku_taken: boolean | null; slug_taken: boolean | null }>(
-        `SELECT bool_or(lower(sku) = lower($3)) AS sku_taken, bool_or(slug = $4) AS slug_taken
-           FROM products
-          WHERE store_id = $1 AND (lower(sku) = lower($3) OR slug = $4)
-            AND shipstation_product_id IS DISTINCT FROM $2`,
+      const near = await client.query<{ sku: string; slug: string; link: string | null }>(
+        `SELECT sku, slug, shipstation_product_id AS link FROM products
+          WHERE store_id = $1
+            AND (lower(sku) = lower($3) OR slug = $4 OR shipstation_product_id = $2)`,
         [storeId, product.product_id, sku, baseSlug]
       );
-      if (clash.rows[0]?.sku_taken) {
-        warnings.push(`More than one ShipStation product has used SKU ${sku}. The first one stays linked.`);
+      const others = near.rows.filter((row) => row.link !== product.product_id);
+      const holder = others.find((row) => sameSku(row.sku, sku));
+      if (holder) {
+        conflicts.push({
+          record: { id: product.product_id, sku },
+          linkedSku: near.rows.find((row) => row.link === product.product_id)?.sku ?? null,
+          holder: { sku: holder.sku, linkId: holder.link }
+        });
         continue;
       }
       // "A 1" and "A-1" are different SKUs that make the same slug.
-      const slug = clash.rows[0]?.slug_taken ? `${baseSlug}-${product.product_id}` : baseSlug;
+      const slug = others.some((row) => row.slug === baseSlug) ? `${baseSlug}-${product.product_id}` : baseSlug;
 
       /*
        * FIELD OWNERSHIP.
@@ -968,7 +982,14 @@ export async function syncProductsPage(
         continue;
       }
 
-      if (!sameSku(result.rows[0].sku, sku)) warnings.push(changedSku(result.rows[0].sku, sku));
+      // The merchant owns this product's SKU, so the upsert kept it.
+      if (!sameSku(result.rows[0].sku, sku)) {
+        conflicts.push({
+          record: { id: product.product_id, sku },
+          linkedSku: result.rows[0].sku,
+          holder: null
+        });
+      }
 
       if (result.rows[0]?.was_update) {
         updated++;
@@ -977,6 +998,7 @@ export async function syncProductsPage(
       }
     }
 
+    const warnings = describeConflicts(conflicts, records, page === 1 && !hasMore);
     if (warnings.length > 0) {
       console.warn(
         `ShipStation products page ${page} for store ${storeId}: ${warnings.length} to check. ` +
@@ -990,15 +1012,16 @@ export async function syncProductsPage(
       );
     }
 
-    return { added, updated, warnings };
+    return { added, updated, warnings, conflicts };
   });
 
   return {
     processed: products.length,
     added: counts.added,
     updated: counts.updated,
-    hasMore: products.length === PAGE_SIZE,
-    warnings: counts.warnings
+    hasMore,
+    warnings: counts.warnings,
+    catalogue: { records, conflicts: counts.conflicts }
   };
 }
 
@@ -1054,14 +1077,14 @@ interface Dispatch {
  * Re-reading the window is safe: a parcel already recorded updates nothing, so the count returned is
  * orders that really changed.
  *
- * @param apiKey - Merchant's V2 API key
+ * @param credential - The store's ShipStation credential.
  * @param storeId - Store UUID; every write below is scoped to it
  * @param page - 1-based page number
  * @param network - Injectable network seam for tests
  * @returns Page result for the orchestrator
  */
 export async function syncShipmentsPage(
-  apiKey: string,
+  credential: ShipStationCredential,
   storeId: string,
   page: number,
   network: SyncNetworkOptions = {}
@@ -1073,7 +1096,7 @@ export async function syncShipmentsPage(
 
   const labelPage = await shipStationFetch<{ labels?: ShipStationLabel[] }>(
     `/v2/labels?${paging}&created_at_start=${since}`,
-    { apiKey, operation: `list labels page ${page}`, ...network }
+    { credential, operation: `list labels page ${page}`, ...network }
   );
   if (!labelPage.ok) throw new Error(labelPage.error);
 
@@ -1099,7 +1122,7 @@ export async function syncShipmentsPage(
   // This collection spells its date filter differently, and silently ignores the other spelling.
   const fulfillmentPage = await shipStationFetch<{ fulfillments?: ShipStationFulfillment[] }>(
     `/v2/fulfillments?${paging}&create_date_start=${since}`,
-    { apiKey, operation: `list fulfillments page ${page}`, ...network }
+    { credential, operation: `list fulfillments page ${page}`, ...network }
   );
   if (!fulfillmentPage.ok) throw new Error(fulfillmentPage.error);
 
@@ -1225,7 +1248,7 @@ async function recordDispatches(storeId: string, dispatches: readonly Dispatch[]
  * Run one page of whichever operation was requested.
  *
  * @param operation - Sync operation.
- * @param apiKey - Decrypted ShipStation API key.
+ * @param credential - The store's ShipStation credential.
  * @param storeId - Store UUID.
  * @param page - 1-based page number.
  * @param network - Injected network primitives, for tests.
@@ -1235,7 +1258,7 @@ async function recordDispatches(storeId: string, dispatches: readonly Dispatch[]
  */
 export async function runSyncPage(
   operation: SyncOperation,
-  apiKey: string,
+  credential: ShipStationCredential,
   storeId: string,
   page: number,
   network: SyncNetworkOptions = {},
@@ -1243,17 +1266,17 @@ export async function runSyncPage(
 ): Promise<PageSyncResult> {
   switch (operation) {
     case 'warehouses':
-      return syncWarehousesPage(apiKey, storeId, network);
+      return syncWarehousesPage(credential, storeId, network);
     case 'products':
-      return syncProductsPage(apiKey, storeId, page, network);
+      return syncProductsPage(credential, storeId, page, network);
     case 'inventory':
-      return syncInventoryPage(apiKey, storeId, page, network, cursor);
+      return syncInventoryPage(credential, storeId, page, network, cursor);
     case 'inventory-warehouses':
-      return syncInventoryWarehousesPage(apiKey, storeId, page, network, cursor);
+      return syncInventoryWarehousesPage(credential, storeId, page, network, cursor);
     case 'inventory-locations':
-      return syncInventoryLocationsPage(apiKey, storeId, page, network, cursor);
+      return syncInventoryLocationsPage(credential, storeId, page, network, cursor);
     case 'shipments':
-      return syncShipmentsPage(apiKey, storeId, page, network);
+      return syncShipmentsPage(credential, storeId, page, network);
     default: {
       const exhaustive: never = operation;
       throw new Error(`Unknown sync operation: ${String(exhaustive)}`);
