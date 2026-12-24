@@ -16,6 +16,7 @@ import {
   IconPalette,
   IconPlug,
   IconSettings,
+  IconShare,
   IconShieldLock,
   IconShoppingCart,
   IconTicket,
@@ -103,6 +104,7 @@ const NAV_GROUPS: NavGroup[] = [
     heading: 'Selling',
     items: [
       { label: 'Page Design', icon: IconPalette, href: '/admin/design', enabled: true },
+      { label: 'Link Preview', icon: IconShare, href: '/admin/social-preview', enabled: true },
       { label: 'Pages', icon: IconFileText, href: '/admin/pages', enabled: true },
       { label: 'Blog', icon: IconArticle, href: '/admin/blog', enabled: true },
       /* Three working generators behind four "Coming Soon" cards. Not a destination. */
