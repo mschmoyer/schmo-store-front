@@ -52,8 +52,8 @@ describe('a card with its own ink', () => {
     expect(surfaceTokens(resolveTheme(NAVY_PAGE_PAPER_CARDS), 'card')!.text).toBe('#0b2c63');
   });
 
-  it('is not used by any preset, so their cards keep the page inks', () => {
-    for (const preset of PRESET_IDS) {
+  it('is not used by the presets live shops were built on, so their cards keep the page inks', () => {
+    for (const preset of ['studio', 'voltage', 'bloom', 'depot', 'marquee', 'fresh']) {
       const theme = resolveTheme({ preset });
       expect(cardHasOwnInk(theme)).toBe(false);
       expect(surfaceTokens(theme, 'card')).toEqual(deriveTokens(theme));

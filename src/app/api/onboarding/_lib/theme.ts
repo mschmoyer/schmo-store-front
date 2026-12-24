@@ -3,9 +3,9 @@
  *
  * ## The theme-engine dependency, handled honestly
  *
- * `src/lib/storefront-theme/presets.ts` exists and exports six real presets, so
+ * `src/lib/storefront-theme/presets.ts` exists and exports real presets, so
  * the wizard renders real thumbnails from `PRESETS[id].thumbnail` rather than
- * six coloured rectangles.
+ * coloured rectangles.
  *
  * Its persistence layer (`storefront_themes`, migration
  * `019_storefront_themes.sql`, owned by the theme-engine track) landed while
@@ -23,10 +23,9 @@
  */
 
 import { db } from '@/lib/database/connection';
-import { getPreset } from '@/lib/storefront-theme/presets';
+import { getPreset, starterSections } from '@/lib/storefront-theme/presets';
 import { legacyNameForPreset } from '@/components/onboarding/lib/theme-mapping';
 import { publishDraft, saveDraft } from '@/lib/storefront-theme/db';
-import { defaultSections } from '@/lib/storefront-theme/sections';
 
 export type ThemeTarget = 'storefront_themes' | 'legacy_theme_name';
 
@@ -51,7 +50,7 @@ export async function tableExists(): Promise<boolean> {
 /**
  * Save the merchant's chosen look as their draft theme.
  *
- * The draft carries the preset's full theme *and* the shipped default section
+ * The draft carries the preset's full theme *and* a starter section
  * list — a theme with an empty `sections` array renders a blank storefront,
  * which would make "View my store" a broken promise.
  *
@@ -65,7 +64,7 @@ export async function persistTheme(storeId: string, presetId: string): Promise<T
 
   if (await tableExists()) {
     try {
-      await saveDraft(storeId, preset.theme, defaultSections());
+      await saveDraft(storeId, preset.theme, starterSections(preset.id));
       return 'storefront_themes';
     } catch (error) {
       console.warn('[onboarding/theme] draft save failed, falling back to legacy:', error);

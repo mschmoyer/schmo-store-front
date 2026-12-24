@@ -1,11 +1,11 @@
 /**
- * The six shipped storefront presets (spec section 6).
+ * The shipped storefront presets (spec section 6).
  *
  * A preset is a complete `StorefrontTheme`, not a hue rotation. Each one varies
  * *every* structural axis the contract exposes — font pairing, type scale,
  * corner radius, border weight, elevation, density, button treatment, product
- * card geometry, header layout and footer layout — so the six read as six
- * different shops rather than one shop painted six colors.
+ * card geometry, header layout and footer layout — so they read as different
+ * shops rather than one shop repainted.
  *
  * Axis matrix (kept honest by `presets.test.ts`):
  *
@@ -17,6 +17,9 @@
  * | Depot    | Archivo / Inter           | compact  | square | 1      | none   | compact | solid UPPER      | landscape · contain     | logo-left-nav-below  |
  * | Marquee  | Bricolage / Archivo       | spacious | square | 0      | none   | default | outline UPPER    | portrait · cover · left | logo-center          |
  * | Fresh    | Plus Jakarta / Plus Jak.  | default  | pill   | 1      | lifted | roomy   | solid            | square · cover · center | logo-left (sticky)   |
+ * | Corkboard| Bricolage / DM Sans       | default  | soft   | 1      | subtle | default | solid            | paper, taped, tilted    | logo-left            |
+ * | Plinth   | Instrument Serif / Inter  | spacious | square | 1      | none   | roomy   | outline          | mounted, no frame       | logo-center          |
+ * | Matinee  | Bebas Neue / Archivo      | spacious | square | 2      | none   | default | solid UPPER      | ticket                  | logo-left-nav-below  |
  *
  * Each preset also ships its **own home page composition** — see the section
  * block below. Tokens make a shop look different; composition and copy make it
@@ -34,6 +37,14 @@
  */
 
 import { RADIUS_PX } from './defaults';
+import {
+  corkboard,
+  corkboardSections,
+  matinee,
+  matineeSections,
+  plinth,
+  plinthSections,
+} from './dressed-presets';
 import { createSection, defaultSections } from './sections';
 import type { PresetDefinition, Section, SectionType, StorefrontTheme } from './types';
 
@@ -738,6 +749,15 @@ function thumbnailFor(theme: StorefrontTheme, onBrand: string): PresetDefinition
     buttonStyle: theme.buttons.style,
     imageRatio: theme.productCard.imageRatio,
     headerLayout: theme.header.layout,
+    header:
+      theme.header.surface === 'one' || theme.header.surface === 'two'
+        ? theme.surfaces?.[theme.header.surface]?.background
+        : undefined,
+    cardText: theme.surfaces?.card?.text,
+    cardBrand: theme.surfaces?.card?.accent,
+    cardStyle: theme.cards?.style,
+    cardDecoration: theme.cards?.decoration,
+    mat: theme.productCard.imageFrame === 'mat',
   };
 }
 
@@ -803,6 +823,39 @@ export const PRESETS: Record<string, PresetDefinition> = {
     theme: fresh,
     sections: freshSections(),
   },
+  corkboard: {
+    id: 'corkboard',
+    name: 'Corkboard',
+    description:
+      'Paper cards taped to a dark wall, a little crooked, with stamps and handwriting. Made by someone.',
+    register: 'Makers, prints, toys, games',
+    thumbnail: thumbnailFor(corkboard, '#2b1a08'),
+    theme: corkboard,
+    sections: corkboardSections(),
+    startWithSections: true,
+  },
+  plinth: {
+    id: 'plinth',
+    name: 'Plinth',
+    description:
+      'A white room with every picture in a mount, thin rules and a serif that keeps its voice down.',
+    register: 'Art, design objects, jewellery',
+    thumbnail: thumbnailFor(plinth, '#ffffff'),
+    theme: plinth,
+    sections: plinthSections(),
+    startWithSections: true,
+  },
+  matinee: {
+    id: 'matinee',
+    name: 'Matinee',
+    description:
+      'Ticket-stub cards, zigzag edges and poster type in three colors. For shops with something on.',
+    register: 'Events, merch, drops, gifts',
+    thumbnail: thumbnailFor(matinee, '#ffffff'),
+    theme: matinee,
+    sections: matineeSections(),
+    startWithSections: true,
+  },
 };
 
 /** Preset ids in customizer display order. */
@@ -813,6 +866,9 @@ export const PRESET_IDS: readonly string[] = [
   'depot',
   'marquee',
   'fresh',
+  'corkboard',
+  'plinth',
+  'matinee',
 ];
 
 /** The presets as an array, in display order. */
@@ -849,6 +905,19 @@ export function presetSections(id: string | undefined): Section[] {
     ...section,
     settings: JSON.parse(JSON.stringify(section.settings)) as Record<string, unknown>,
   }));
+}
+
+/**
+ * The page to save into a shop that has just picked a preset.
+ *
+ * Only presets whose copy is all prompts bring their own. The others illustrate a voice with
+ * invented facts, which is fine in a preview and not in someone's shop.
+ *
+ * @param id - Preset id
+ * @returns A fresh, ordered section list
+ */
+export function starterSections(id: string): Section[] {
+  return getPreset(id)?.startWithSections ? presetSections(id) : defaultSections();
 }
 
 /**

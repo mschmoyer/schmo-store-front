@@ -14,9 +14,8 @@ import { z } from 'zod';
 
 import { requireAuth } from '@/lib/auth/session';
 import { resetDraft, saveDraft } from '@/lib/storefront-theme/db';
-import { getPreset } from '@/lib/storefront-theme/presets';
+import { getPreset, starterSections } from '@/lib/storefront-theme/presets';
 import { auditContrast } from '@/lib/storefront-theme/resolve';
-import { defaultSections } from '@/lib/storefront-theme/sections';
 
 import { badRequest, resolveStoreId, unauthorized, zodFieldErrors } from '../auth';
 
@@ -66,7 +65,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           preset: ['Not one of the available presets.'],
         });
       }
-      draft = await saveDraft(storeId, { preset: preset.id }, defaultSections());
+      draft = await saveDraft(storeId, { preset: preset.id }, starterSections(preset.id));
     } else {
       draft = await resetDraft(storeId);
     }
