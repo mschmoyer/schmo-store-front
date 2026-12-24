@@ -10,7 +10,7 @@ import { randomBytes } from 'crypto';
 import sharp from 'sharp';
 import { isAnimated, probeImage } from '../image';
 import { MAX_STORED_BYTES, formatSize } from '../limits';
-import { optimizeImage } from '../optimize';
+import { iconPng, optimizeImage } from '../optimize';
 
 /** A picture with photographic detail: noise, softened so that it is not incompressible. */
 const picture = (width: number, height: number, channels: 3 | 4 = 3) =>
@@ -127,5 +127,26 @@ describe('optimizeImage', () => {
     const image = await picture(1400, 1400).png().toBuffer();
     const damaged = Buffer.concat([image.subarray(0, 60), Buffer.alloc(1_500_000, 7)]);
     await expect(optimizeImage(damaged, 'bad.png')).rejects.toMatchObject({ status: 415 });
+  });
+});
+
+describe('iconPng', () => {
+  const wide = () =>
+    sharp({ create: { width: 400, height: 200, channels: 4, background: '#ff0000' } }).webp().toBuffer();
+  const pixel = async (png: Buffer, x: number, y: number) => {
+    const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    return [...data.subarray((y * info.width + x) * 4, (y * info.width + x) * 4 + 4)];
+  };
+
+  it('fits the whole picture into a square PNG, see-through around it', async () => {
+    const png = await iconPng(await wide(), 32, null);
+    expect(await sharp(png).metadata()).toMatchObject({ format: 'png', width: 32, height: 32 });
+    expect((await pixel(png, 16, 1))[3]).toBe(0);
+    expect((await pixel(png, 1, 16))[3]).toBe(255);
+  });
+
+  it('lays it on a colour when asked, leaving nothing see-through', async () => {
+    const png = await iconPng(await wide(), 180, '00ff00');
+    expect(await pixel(png, 90, 5)).toEqual([0, 255, 0, 255]);
   });
 });

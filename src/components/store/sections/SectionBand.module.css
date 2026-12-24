@@ -1,0 +1,226 @@
+/* The frame every section shares. Tokens only; see SectionBand.tsx.
+   `section.` outranks the band's own padding whichever stylesheet loads first. */
+
+section.surface {
+  background-color: var(--st-surface);
+}
+
+section.topNone { padding-top: 0; }
+section.topSmall { padding-top: var(--st-space-6); }
+section.topMedium { padding-top: var(--st-space-10); }
+section.topLarge { padding-top: calc(var(--st-space-10) * 1.75); }
+section.bottomNone { padding-bottom: 0; }
+section.bottomSmall { padding-bottom: var(--st-space-6); }
+section.bottomMedium { padding-bottom: var(--st-space-10); }
+section.bottomLarge { padding-bottom: calc(var(--st-space-10) * 1.75); }
+
+div.full {
+  max-width: none;
+}
+
+section.withImage {
+  position: relative;
+  isolation: isolate;
+  background-color: var(--st-surface);
+  color: var(--st-text);
+}
+
+.image {
+  position: absolute;
+  /* Out over the strips an edge adds, which are borders. */
+  inset: calc(-1 * var(--_head-h, 0px)) 0 calc(-1 * var(--_foot-h, 0px));
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.image img {
+  object-fit: cover;
+  object-position: var(--_focus, 50% 50%);
+}
+
+.veil {
+  position: absolute;
+  inset: 0;
+  background-color: var(--st-surface);
+  opacity: var(--_veil);
+}
+
+.pattern {
+  background: var(--_pattern);
+}
+
+/* The veil keeps text at 4.5:1. Someone who asked for more gets the plain colour. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .image {
+    display: none;
+  }
+}
+
+.hidePhone,
+.hideDesktop {
+  display: contents;
+}
+
+@media (max-width: 767.98px) {
+  .hidePhone {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) {
+  .hideDesktop {
+    display: none;
+  }
+}
+
+/* -- Bottom edge ---------------------------------------------------------- */
+
+section.edge {
+  position: relative;
+}
+
+section.edge[data-edge='line']::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: min(100% - 2 * var(--st-space-5), var(--st-container) - 2 * var(--st-space-5));
+  translate: -50% 0;
+  border-bottom: 1px var(--stx-rule-style, solid) var(--st-border-strong);
+  pointer-events: none;
+}
+
+/*
+ * A shaped edge is one strip that two sections share.
+ *
+ * The section grows a strip at its foot; the next one is pulled up over that strip and masked to the
+ * other half of the shape. So each paints its own colour, picture or nothing at all, and neither has
+ * to know what the other is. The strips are transparent borders: a background runs under a border
+ * and content does not, whatever padding the merchant chose.
+ */
+section.edge:not([data-edge='line']) {
+  border-bottom: var(--_foot-h) solid transparent;
+}
+
+:has(> .edge:not([data-edge='line'])) + div > section {
+  position: relative;
+  margin-top: calc(-1 * var(--_head-h));
+  border-top: var(--_head-h) solid transparent;
+}
+
+/* Next to something see-through, or to nothing, the section has to be cut itself. */
+:has(+ div > .clear) > .edge:not([data-edge='line']),
+:last-child > .edge:not([data-edge='line']) {
+  --_cut: var(--_foot);
+}
+
+:has(> .edge:not([data-edge='line'])) + div > section,
+:has(+ div > .clear) > .edge:not([data-edge='line']),
+:last-child > .edge:not([data-edge='line']) {
+  mask:
+    var(--_head, linear-gradient(black, black)) var(--_head-x, 0) 0 / var(--_head-w, 100%) var(--_head-h, 0px) repeat-x,
+    /* Just into each strip, or a hairline shows where they meet. */
+    linear-gradient(black, black) 0 calc(var(--_head-h, 0px) - 1.5px) / 100%
+      calc(100% - var(--_head-h, 0px) - var(--_foot-h, 0px) + 3px) no-repeat,
+    var(--_cut, linear-gradient(black, black)) var(--_foot-x, 0) 100% / var(--_foot-w, 100%) var(--_foot-h, 0px) repeat-x;
+}
+
+section.edge[data-edge='slant'] {
+  --_foot-h: clamp(28px, 5vw, 76px);
+  --_foot-w: 100%;
+  --_foot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0H100V6L0 94Z'/%3E%3C/svg%3E");
+}
+
+:has(> .edge[data-edge='slant']) + div > section {
+  --_head-h: clamp(28px, 5vw, 76px);
+  --_head-w: 100%;
+  --_head: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 100V94L100 6V100Z'/%3E%3C/svg%3E");
+}
+
+section.edge[data-edge='wave'] {
+  --_foot-h: clamp(22px, 3.6vw, 56px);
+  --_foot-w: max(100%, 760px);
+  --_foot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0V60C130 8 290 2 450 40S760 104 930 78S1110 44 1200 60V0Z'/%3E%3C/svg%3E");
+}
+
+:has(> .edge[data-edge='wave']) + div > section {
+  --_head-h: clamp(22px, 3.6vw, 56px);
+  --_head-w: max(100%, 760px);
+  --_head: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 100' preserveAspectRatio='none'%3E%3Cpath d='M0 100V60C130 8 290 2 450 40S760 104 930 78S1110 44 1200 60V100Z'/%3E%3C/svg%3E");
+}
+
+section.edge[data-edge='zigzag'] {
+  --_foot-h: clamp(11px, 1.5vw, 20px);
+  --_foot-w: clamp(20px, 2.6vw, 34px);
+  --_foot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 1' preserveAspectRatio='none'%3E%3Cpath d='M0 0H2L1 1Z'/%3E%3C/svg%3E");
+}
+
+:has(> .edge[data-edge='zigzag']) + div > section {
+  --_head-h: clamp(11px, 1.5vw, 20px);
+  --_head-w: clamp(20px, 2.6vw, 34px);
+  --_head: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 1' preserveAspectRatio='none'%3E%3Cpath d='M0 0L1 1H0ZM2 0V1H1Z'/%3E%3C/svg%3E");
+}
+
+section.edge[data-edge='torn'] {
+  --_foot-h: clamp(14px, 1.8vw, 26px);
+  --_foot-w: 1200px;
+  --_foot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 100' preserveAspectRatio='none'%3E%3Cpath d='M0 0L0 53L7 48L11 36L23 14L30 17L42 6L49 11L58 5L67 15L71 6L76 20L85 21L88 6L93 20L96 7L100 14L109 6L114 27L126 14L129 18L136 19L140 8L143 15L150 10L154 13L161 9L170 23L182 6L189 20L193 20L202 52L206 72L215 61L219 82L228 92L231 88L243 96L248 83L257 87L264 83L268 68L272 80L281 89L288 70L291 79L296 88L301 87L308 74L320 59L327 48L336 42L340 27L347 24L351 25L355 16L362 13L374 19L383 16L388 4L391 12L394 7L397 19L409 23L421 20L426 55L429 45L432 51L441 64L444 75L456 84L463 77L475 78L482 82L491 86L498 89L501 86L508 87L513 95L522 96L534 82L538 96L542 75L546 79L555 83L559 86L562 59L567 63L574 63L581 55L593 51L602 23L605 25L617 4L622 6L634 21L637 8L641 4L644 21L656 8L659 9L666 27L673 14L677 21L689 11L693 28L697 26L709 32L713 18L720 23L729 4L736 34L739 4L751 12L755 4L760 21L765 37L768 27L775 30L780 21L783 19L792 27L796 20L808 13L815 11L827 17L836 9L845 7L854 26L863 29L872 12L876 16L879 13L882 13L891 16L895 18L902 7L909 32L913 45L920 31L927 18L931 4L934 19L946 27L950 11L962 6L971 19L980 13L992 19L996 10L1005 6L1014 4L1018 8L1023 10L1028 11L1032 11L1036 18L1043 29L1050 30L1054 44L1057 39L1062 26L1065 41L1070 63L1074 56L1077 69L1086 70L1090 91L1094 85L1097 84L1109 89L1114 91L1119 87L1122 69L1126 67L1138 65L1147 45L1150 31L1162 7L1169 20L1178 20L1183 36L1195 27L1200 53V0Z'/%3E%3C/svg%3E");
+}
+
+:has(> .edge[data-edge='torn']) + div > section {
+  --_head-h: clamp(14px, 1.8vw, 26px);
+  --_head-w: 1200px;
+  --_head: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1200 100' preserveAspectRatio='none'%3E%3Cpath d='M0 100L0 53L7 48L11 36L23 14L30 17L42 6L49 11L58 5L67 15L71 6L76 20L85 21L88 6L93 20L96 7L100 14L109 6L114 27L126 14L129 18L136 19L140 8L143 15L150 10L154 13L161 9L170 23L182 6L189 20L193 20L202 52L206 72L215 61L219 82L228 92L231 88L243 96L248 83L257 87L264 83L268 68L272 80L281 89L288 70L291 79L296 88L301 87L308 74L320 59L327 48L336 42L340 27L347 24L351 25L355 16L362 13L374 19L383 16L388 4L391 12L394 7L397 19L409 23L421 20L426 55L429 45L432 51L441 64L444 75L456 84L463 77L475 78L482 82L491 86L498 89L501 86L508 87L513 95L522 96L534 82L538 96L542 75L546 79L555 83L559 86L562 59L567 63L574 63L581 55L593 51L602 23L605 25L617 4L622 6L634 21L637 8L641 4L644 21L656 8L659 9L666 27L673 14L677 21L689 11L693 28L697 26L709 32L713 18L720 23L729 4L736 34L739 4L751 12L755 4L760 21L765 37L768 27L775 30L780 21L783 19L792 27L796 20L808 13L815 11L827 17L836 9L845 7L854 26L863 29L872 12L876 16L879 13L882 13L891 16L895 18L902 7L909 32L913 45L920 31L927 18L931 4L934 19L946 27L950 11L962 6L971 19L980 13L992 19L996 10L1005 6L1014 4L1018 8L1023 10L1028 11L1032 11L1036 18L1043 29L1050 30L1054 44L1057 39L1062 26L1065 41L1070 63L1074 56L1077 69L1086 70L1090 91L1094 85L1097 84L1109 89L1114 91L1119 87L1122 69L1126 67L1138 65L1147 45L1150 31L1162 7L1169 20L1178 20L1183 36L1195 27L1200 53V100Z'/%3E%3C/svg%3E");
+}
+
+/* Two torn edges in a row must not be the same tear. */
+:nth-child(2n) > .edge[data-edge='torn'] {
+  --_foot-x: -430px;
+}
+
+:nth-child(2n):has(> .edge[data-edge='torn']) + div > section {
+  --_head-x: -430px;
+}
+
+/* -- Sticker -------------------------------------------------------------- */
+
+section.stickered {
+  position: relative;
+  isolation: isolate;
+}
+
+/*
+ * `--_room` is the empty margin beside the content. A picture takes that and no more, and the last
+ * line of the sum folds it to nothing when there is less than 72px: a sliver looks like a mistake.
+ */
+.sticker {
+  --_room: calc((100% - min(100%, var(--_measure))) / 2 + var(--st-space-5) - 28px);
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  translate: 0 -50%;
+  width: min(var(--_size), var(--_room));
+  max-width: max(0px, calc((var(--_room) - 72px) * 999));
+  max-height: calc(100% - 2 * var(--st-space-5));
+  height: auto;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.stickerLeft {
+  /* Against the content, not the window: on a wide screen it belongs to the words. */
+  right: calc(100% - var(--_room) - 14px);
+  rotate: -4deg;
+}
+
+.stickerRight {
+  left: calc(100% - var(--_room) - 14px);
+  rotate: 4deg;
+}
+
+@media (max-width: 767.98px) {
+  .sticker {
+    display: none;
+  }
+}

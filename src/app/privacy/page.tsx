@@ -158,6 +158,12 @@ export default function PrivacyPage() {
             address, IP address and browser for security alerts.
           </li>
           <li>
+            <strong>YouTube</strong> or <strong>Vimeo</strong>, when a shopper presses play on a
+            video a store has added from one of them. Nothing is loaded from either before that. Once
+            it is, that company receives the shopper’s IP address, browser details and the store’s
+            web address, and may set its own cookies.
+          </li>
+          <li>
             <strong>Vercel</strong> hosts the site and <strong>Neon</strong> hosts the database, so
             the information on this page passes through or is stored with them.
           </li>

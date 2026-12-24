@@ -14,6 +14,7 @@ import { z } from 'zod';
 
 import { AdminApiError } from '@/lib/api/AdminApiError';
 import { requireAuth } from '@/lib/auth/session';
+import { db } from '@/lib/database/connection';
 import { getDraftTheme, getPublishedTheme, saveDraft } from '@/lib/storefront-theme/db';
 import { mintPreviewToken } from '@/lib/storefront-theme/preview';
 import { PRESET_LIST } from '@/lib/storefront-theme/presets';
@@ -56,6 +57,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     // The published row is what the customizer diffs the draft against in its
     // publish confirmation, so the merchant sees what is about to change.
     const published = await getPublishedTheme(storeId);
+    const titled = await db.query<{ meta_title: string | null }>(
+      'SELECT meta_title FROM stores WHERE id = $1',
+      [storeId],
+    );
 
     return NextResponse.json({
       success: true,
@@ -63,6 +68,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         storeId,
         storeSlug,
         storeName,
+        // The home page's title for as long as the theme has none of its own.
+        defaultTitle: titled.rows[0]?.meta_title || storeName,
         theme: draft?.raw ?? {},
         resolvedTheme: draft?.theme ?? null,
         sections: draft?.sections ?? [],

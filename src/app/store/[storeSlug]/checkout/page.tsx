@@ -4,6 +4,7 @@ import { StorefrontClickTracker } from '@/components/store/StorefrontClickTracke
 import { StorefrontShell } from '@/components/store/StorefrontShell';
 import { CheckoutView } from '@/components/store/checkout/CheckoutView';
 import { SectionHeading, StoreBand, StoreContainer } from '@/components/store/ui';
+import { cardLook } from '@/components/store/ui/cards';
 import { isMerchantSelfView } from '@/lib/analytics/storefront-clicks';
 
 import { loadStorefront, type SearchParams } from '../../_lib/load';
@@ -42,7 +43,7 @@ export default async function CheckoutPage({ params, searchParams }: CheckoutPag
   const result = await loadStorefront(storeSlug, search);
   if (!result.ok) return result.fallback;
 
-  const { store } = result.data;
+  const { store, theme } = result.data;
   const wasCancelled = search.checkout === 'cancelled';
   const ownerViewing = await isMerchantSelfView(store.id);
 
@@ -60,8 +61,9 @@ export default async function CheckoutPage({ params, searchParams }: CheckoutPag
       />
       <StoreBand>
         <StoreContainer>
-          <SectionHeading heading="Checkout" level={2} />
+          <SectionHeading heading="Checkout" level={1} />
           <CheckoutView
+            cardSurface={cardLook(theme)['data-surface']}
             storeId={store.id}
             storeSlug={store.storeSlug}
             storeName={store.storeName}

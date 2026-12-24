@@ -98,6 +98,8 @@ export interface OrderConfirmationProps {
   storeName: string;
   /** The Stripe session id from the query string, if present. */
   sessionId: string | null;
+  /** The ground of the shop's cards, so these panels match them. */
+  cardSurface?: string;
 }
 
 /**
@@ -106,7 +108,12 @@ export interface OrderConfirmationProps {
  * @param props - {@link OrderConfirmationProps}
  * @returns The confirmation screen
  */
-export function OrderConfirmation({ storeSlug, storeName, sessionId }: OrderConfirmationProps) {
+export function OrderConfirmation({
+  storeSlug,
+  storeName,
+  sessionId,
+  cardSurface = 'card',
+}: OrderConfirmationProps) {
   const { clear } = useCart();
   const { width, height } = useViewport();
 
@@ -214,7 +221,7 @@ export function OrderConfirmation({ storeSlug, storeName, sessionId }: OrderConf
 
   if (!sessionId) {
     return (
-      <div className={styles.confirm}>
+      <div data-surface={cardSurface} className={styles.confirm}>
         <span className={cx(styles.confirmMark, styles.confirmMarkQuiet)} aria-hidden="true">
           <IconAlertTriangle size={34} />
         </span>
@@ -230,8 +237,9 @@ export function OrderConfirmation({ storeSlug, storeName, sessionId }: OrderConf
 
   if (status === 'loading') {
     return (
-      <div className={styles.confirm} role="status">
+      <div data-surface={cardSurface} className={styles.confirm} role="status">
         <span className={styles.spinner} aria-hidden="true" />
+        <h1 className={storeUi.srOnly}>Order confirmation</h1>
         <p className={styles.confirmLead}>Confirming your order…</p>
       </div>
     );
@@ -239,7 +247,7 @@ export function OrderConfirmation({ storeSlug, storeName, sessionId }: OrderConf
 
   if (status === 'processing' || status === 'open') {
     return (
-      <div className={styles.confirm} role="status">
+      <div data-surface={cardSurface} className={styles.confirm} role="status">
         <span className={cx(styles.confirmMark, styles.confirmMarkQuiet)} aria-hidden="true">
           <IconClock size={34} />
         </span>
@@ -257,7 +265,7 @@ export function OrderConfirmation({ storeSlug, storeName, sessionId }: OrderConf
 
   if (status === 'expired' || status === 'not_found') {
     return (
-      <div className={styles.confirm}>
+      <div data-surface={cardSurface} className={styles.confirm}>
         <span className={cx(styles.confirmMark, styles.confirmMarkQuiet)} aria-hidden="true">
           <IconAlertTriangle size={34} />
         </span>
@@ -281,7 +289,7 @@ export function OrderConfirmation({ storeSlug, storeName, sessionId }: OrderConf
   }
 
   return (
-    <div className={styles.confirm}>
+    <div data-surface={cardSurface} className={styles.confirm}>
       {showConfetti && !reducedMotion && width > 0 ? (
         <Confetti width={width} height={height} recycle={false} numberOfPieces={200} gravity={0.3} />
       ) : null}

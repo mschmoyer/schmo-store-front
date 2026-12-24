@@ -16,7 +16,9 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { iconPng } from '@/lib/media/optimize';
 import { readMedia } from '@/lib/media/store';
+import { isIconSize } from '@/lib/storefront-theme/identity';
 
 /**
  * GET /api/media/[mediaId]
@@ -24,7 +26,7 @@ import { readMedia } from '@/lib/media/store';
  * @param request - The incoming request.
  * @param context - Route parameters. The id may carry a file extension, which is ignored — it is
  *   there so a URL pasted into another system looks like the image it is.
- * @returns The image bytes, or 404.
+ * @returns The image bytes, or 404. With `?icon=<size>`, a square PNG of it, on `&on=<hex>` if given.
  */
 export async function GET(
   request: NextRequest,
@@ -43,18 +45,27 @@ export async function GET(
     return new NextResponse('Not found', { status: 404 });
   }
 
+  const query = request.nextUrl.searchParams;
+  const icon = query.has('icon') ? Number(query.get('icon')) : null;
+  const on = query.get('on');
+  if (icon !== null && (!isIconSize(icon) || (on !== null && !/^[0-9a-f]{6}$/.test(on)))) {
+    return new NextResponse('Bad request', { status: 400 });
+  }
+
   /* The checksum is already a strong validator, so a returning browser revalidates with one
    * round trip and no body. */
-  const etag = `"${media.checksum}"`;
+  const etag = icon === null ? `"${media.checksum}"` : `"${media.checksum}-${icon}-${on ?? ''}"`;
   if (request.headers.get('if-none-match') === etag) {
     return new NextResponse(null, { status: 304, headers: { ETag: etag } });
   }
 
-  return new NextResponse(new Uint8Array(media.bytes), {
+  const bytes = icon === null ? media.bytes : await iconPng(media.bytes, icon, on);
+
+  return new NextResponse(new Uint8Array(bytes), {
     status: 200,
     headers: {
-      'Content-Type': media.content_type,
-      'Content-Length': String(media.bytes.length),
+      'Content-Type': icon === null ? media.content_type : 'image/png',
+      'Content-Length': String(bytes.length),
       'Cache-Control': 'public, max-age=31536000, immutable',
       'X-Content-Type-Options': 'nosniff',
       ETag: etag

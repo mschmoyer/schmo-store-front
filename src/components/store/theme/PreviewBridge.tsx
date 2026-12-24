@@ -69,7 +69,12 @@ export function PreviewBridge({ storeId }: PreviewBridgeProps) {
     if (!refreshed.current) return;
     refreshed.current = false;
     window.parent.postMessage(
-      { source: 'rebelshops-storefront', type: 'ready', storeId },
+      {
+        source: 'rebelshops-storefront',
+        type: 'ready',
+        storeId,
+        path: window.location.pathname,
+      },
       window.location.origin,
     );
   }, [refreshing, storeId]);
@@ -168,7 +173,12 @@ export function PreviewBridge({ storeId }: PreviewBridgeProps) {
       if (!(section instanceof HTMLElement)) return;
 
       parentWindow.postMessage(
-        { source: 'rebelshops-storefront', type: 'section:click', id: section.dataset.sectionId },
+        {
+          source: 'rebelshops-storefront',
+          type: 'section:click',
+          id: section.dataset.sectionId,
+          path: window.location.pathname,
+        },
         selfOrigin,
       );
     };
@@ -177,7 +187,7 @@ export function PreviewBridge({ storeId }: PreviewBridgeProps) {
     document.addEventListener('click', onClick);
 
     parentWindow.postMessage(
-      { source: 'rebelshops-storefront', type: 'ready', storeId },
+      { source: 'rebelshops-storefront', type: 'ready', storeId, path: window.location.pathname },
       selfOrigin,
     );
 

@@ -13,10 +13,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { requireAuth } from '@/lib/auth/session';
-import { resetDraft, saveDraft } from '@/lib/storefront-theme/db';
-import { getPreset } from '@/lib/storefront-theme/presets';
+import { getDraftTheme, resetDraft, saveDraft } from '@/lib/storefront-theme/db';
+import { getPreset, presetSections } from '@/lib/storefront-theme/presets';
 import { auditContrast } from '@/lib/storefront-theme/resolve';
-import { defaultSections } from '@/lib/storefront-theme/sections';
 
 import { badRequest, resolveStoreId, unauthorized, zodFieldErrors } from '../auth';
 
@@ -66,7 +65,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           preset: ['Not one of the available presets.'],
         });
       }
-      draft = await saveDraft(storeId, { preset: preset.id }, defaultSections());
+      // The logo, title and icons are the shop's, not the look's.
+      const identity = (await getDraftTheme(storeId))?.raw.identity;
+      draft = await saveDraft(
+        storeId,
+        { preset: preset.id, ...(identity ? { identity } : {}) },
+        presetSections(preset.id),
+      );
     } else {
       draft = await resetDraft(storeId);
     }
@@ -78,6 +83,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         theme: draft.raw,
         resolvedTheme: draft.theme,
         sections: draft.sections,
+        navigation: draft.navigation,
         version: draft.version,
         contrast: auditContrast(draft.theme),
       },

@@ -144,9 +144,10 @@ Two variables fail closed rather than degrading:
 ## Working rules
 
 - **Store scope.** Every query touching tenant data carries `store_id`. No exceptions.
-- **Starter copy.** Presets, default sections and page templates may not state anything a customer
-  could hold a merchant to — delivery times, returns windows, warranties, discount rates, payment
-  terms. Those are visible bracketed prompts. Brand voice is fine. Enforced by
+- **Starter copy.** Sign-up publishes it as the merchant's own word, so presets and default sections
+  may not state anything about the shop: no promise, no fact, no popularity, no review. Headings are
+  true of any shop; everything longer is a `[prompt]`. Shoppers never see an unfilled prompt on a home
+  page (`storefront-theme/samples.ts`). Page templates may not promise. Enforced by
   `storefront-theme/__tests__/no-promises-on-their-behalf.test.ts`.
 - **Money.** Integer cents everywhere in application code; convert at the boundary with
   `src/lib/billing/money.ts`. Never float arithmetic on money. (ShipStation V2 is the exception —

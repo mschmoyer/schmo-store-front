@@ -341,6 +341,12 @@
   --accent-text: var(--text);
   --accent-fg: #ffffff;
 
+  /* The one door out of a merchant's admin into the whole platform's. Used nowhere else, so that
+     nobody mistakes which side they are on. White on these: 5.70:1 and 7.10:1. */
+  --operator: #7c3aed;
+  --operator-hover: #6d28d9;
+  --operator-fg: #ffffff;
+
   /* Status. `-solid` shades are the ones that carry white labels.
      `success` is the signal green — the palette's one permitted chroma. */
   --success: var(--signal); /* 5.31:1 on white */

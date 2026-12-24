@@ -32,7 +32,7 @@ const IS_PRODUCTION_DEPLOYMENT = process.env.VERCEL_ENV === "production";
  * Enforced everywhere. `CSP_REPORT_ONLY=true` is the escape hatch if a deployment turns out to need
  * a host that is missing here.
  */
-function buildContentSecurityPolicy(): string {
+function buildContentSecurityPolicy({ storefront = false } = {}): string {
   const scriptSrc = [
     "'self'",
     "'unsafe-inline'",
@@ -61,7 +61,13 @@ function buildContentSecurityPolicy(): string {
       "https://*.vercel-insights.com",
       "https://va.vercel-scripts.com",
     ].join(" "),
-    "frame-src 'self' https://js.stripe.com https://hooks.stripe.com",
+    // Storefronts also get the video section's two players, loaded when a shopper presses play, and
+    // video files a merchant links to. Without `media-src` those fall back to `default-src 'self'`.
+    [
+      "frame-src 'self' https://js.stripe.com https://hooks.stripe.com",
+      ...(storefront ? ["https://www.youtube-nocookie.com", "https://player.vimeo.com"] : []),
+    ].join(" "),
+    ...(storefront ? ["media-src 'self' https:"] : []),
     "worker-src 'self' blob:",
     ...(process.env.VERCEL ? ["upgrade-insecure-requests"] : []),
   ].join("; ");
@@ -186,7 +192,7 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: cspHeaderName, value: buildContentSecurityPolicy() },
+          { key: cspHeaderName, value: buildContentSecurityPolicy({ storefront: true }) },
         ],
       },
       {

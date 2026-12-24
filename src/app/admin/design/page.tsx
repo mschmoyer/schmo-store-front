@@ -1,5 +1,5 @@
 /**
- * `/admin/design` — the storefront customizer.
+ * `/admin/design` — the storefront customizer. `?page=about` opens a custom page in it.
  *
  * A server component whose only job is to bring the curated storefront font
  * faces into scope before handing over to the client shell. `next/font/google`
@@ -13,6 +13,7 @@
  * is the boundary the spec asks for.
  */
 
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 
 import { Customizer } from '@/components/admin/customizer';
@@ -28,5 +29,10 @@ export const metadata: Metadata = {
  * @returns The two-panel storefront customizer
  */
 export default function DesignPage() {
-  return <Customizer fontScopeClassName={storefrontFontVariables} />;
+  return (
+    // The open page comes from `?page=`, which is only known in the browser on a prerendered route.
+    <Suspense>
+      <Customizer fontScopeClassName={storefrontFontVariables} />
+    </Suspense>
+  );
 }

@@ -301,7 +301,11 @@ test.describe('auto-contrast survives the tag a button is written with', () => {
  * ------------------------------------------------------------------ */
 
 test.describe('the demo stores are three shops, not one page three colours', () => {
-  test('each store renders its own section composition and copy', async ({ page }) => {
+  /*
+   * By structure, not by the order of sections: nobody has edited these shops, and what shoppers get of
+   * an unedited page is the same four sections. `presets.test.ts` holds the full pages apart.
+   */
+  test('each store renders its own design and copy', async ({ page }) => {
     const seen = [];
 
     for (const store of STORES) {
@@ -312,16 +316,32 @@ test.describe('the demo stores are three shops, not one page three colours', () 
       const headline = (await page.locator('h1').first().textContent()).trim();
 
       expect(composition.length, `${store.slug} should render sections`).toBeGreaterThan(3);
-      seen.push({ slug: store.slug, sequence: composition.join('>'), headline });
+      const design = await page.evaluate(() => {
+        const style = getComputedStyle(document.querySelector('h1'));
+        return ['--st-font-heading', '--st-font-body', '--st-radius-card', '--st-radius-button']
+          .map((name) => style.getPropertyValue(name).trim())
+          .join(' | ');
+      });
+      seen.push({ slug: store.slug, design, headline });
     }
 
-    const sequences = new Set(seen.map((s) => s.sequence));
-    expect(sequences.size, `compositions were ${JSON.stringify(seen.map((s) => s.sequence))}`).toBe(
+    const designs = new Set(seen.map((s) => s.design));
+    expect(designs.size, `designs were ${JSON.stringify(seen.map((s) => s.design))}`).toBe(
       STORES.length,
     );
 
     const headlines = new Set(seen.map((s) => s.headline));
     expect(headlines.size, `headlines were ${JSON.stringify([...headlines])}`).toBe(STORES.length);
+  });
+
+  test('a shop nobody has edited says nothing its owner did not write', async ({ page }) => {
+    for (const { slug } of STORES.filter((store) => store.slug !== 'demo-electronics')) {
+      await page.goto(`/store/${slug}`);
+      await expect(page.locator('[data-section-type="featured-collection"] article').first()).toBeVisible();
+      const shown = await page.locator('main').innerText();
+      expect(shown, `${slug} shows a prompt`).not.toMatch(/\[[A-Z][^\]]*\]/);
+      await expect(page.locator('[data-section-type="testimonials"]')).toHaveCount(0);
+    }
   });
 
   test('every store renders its hero photograph', async ({ page }) => {

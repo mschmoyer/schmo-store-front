@@ -48,6 +48,19 @@
   font-weight: 700;
 }
 
+/** A column of controls. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.inlineIcon {
+  display: inline-block;
+  vertical-align: -4px;
+  margin-right: 6px;
+}
+
 /* -- Range --------------------------------------------------------------- */
 
 .rangeRow {
@@ -475,6 +488,17 @@
   gap: 6px;
 }
 
+.fontList[hidden] {
+  display: none;
+}
+
+.fontCurrent {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+}
+
 .fontCard {
   display: block;
   width: 100%;
@@ -518,6 +542,7 @@
 }
 
 .fontCardCategory {
+  margin-top: 4px;
   font-size: 11px;
   color: var(--text-tertiary);
 }
@@ -590,6 +615,9 @@
 }
 
 .findingAction {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   align-self: flex-start;
   margin-top: 2px;
   height: 26px;
@@ -616,8 +644,8 @@
 
 .imageUploadRow {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
-  margin-top: var(--space-2);
 }
 
 .uploadButton {

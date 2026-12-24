@@ -4,9 +4,9 @@
  * The preset gallery.
  *
  * Thumbnails are drawn from each preset's own `thumbnail` block by the shared
- * `PresetThumbnail` component, so the six previews differ structurally — header
+ * `PresetThumbnail` component, so the previews differ structurally — header
  * layout, corner radius, button treatment, card ratio — rather than being one
- * rectangle in six colours.
+ * rectangle in several colours.
  *
  * Switching preset discards the merchant's theme overrides, so it always asks
  * first when there is something to lose. Sections and custom CSS survive.

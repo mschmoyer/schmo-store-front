@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { formatMoney, savingsPercent, stockLabel } from '@/app/store/_lib/present';
 import type { StockState } from '@/app/store/_lib/types';
 
+import type { BadgeStyle } from '@/lib/storefront-theme';
+
 import styles from './StoreUI.module.css';
 
 /**
@@ -106,7 +108,53 @@ export interface SectionHeadingProps {
   /** Rendered opposite the heading — typically a "view all" link. */
   action?: React.ReactNode;
   /** Heading level. Home-page sections are `h2` under the page's single `h1`. */
-  level?: 2 | 3;
+  level?: 1 | 2 | 3;
+  size?: TitleSize;
+  /** Draw a line from the heading to the side, or to both sides of a centred one. */
+  rule?: boolean;
+}
+
+/** Heading sizes a merchant can choose for a section. */
+export type TitleSize = 'default' | 'small' | 'large' | 'display';
+
+/**
+ * The class for a heading size.
+ * @param size - The chosen size
+ * @returns A class name, or undefined for the theme's own size
+ */
+export function titleSizeClass(size: TitleSize): string | undefined {
+  return {
+    default: undefined,
+    small: styles.titleSmall,
+    large: styles.titleLarge,
+    display: styles.titleDisplay,
+  }[size];
+}
+
+/**
+ * A heading with a dividing line filling the space beside it: after a left-aligned one, on both
+ * sides of a centred one.
+ *
+ * @param props.rule - Draw the line. Without it this adds nothing to the page
+ * @param props.align - How the heading is aligned
+ * @param props.children - The heading element
+ * @returns The heading
+ */
+export function TitleLine({
+  rule,
+  align,
+  children,
+}: {
+  rule: boolean;
+  align: 'left' | 'center';
+  children: React.ReactNode;
+}) {
+  if (!rule) return children;
+  return (
+    <div className={cx(styles.titleLine, align === 'center' && styles.titleLineCenter)}>
+      {children}
+    </div>
+  );
 }
 
 /**
@@ -126,15 +174,21 @@ export function SectionHeading({
   align = 'left',
   action,
   level = 2,
+  size = 'default',
+  rule = false,
 }: SectionHeadingProps) {
   if (!heading && !subheading && !action && !eyebrow) return null;
-  const Tag = level === 2 ? 'h2' : 'h3';
+  const Tag = `h${level}` as const;
 
   return (
     <div className={cx(styles.sectionHead, align === 'center' && styles.sectionHeadCenter)}>
       <div className={styles.sectionHeadText}>
         {eyebrow ? <span className={styles.eyebrow}>{eyebrow}</span> : null}
-        {heading ? <Tag>{heading}</Tag> : null}
+        {heading ? (
+          <TitleLine rule={rule} align={align}>
+            <Tag className={cx(level === 1 && styles.pageTitle, titleSizeClass(size))}>{heading}</Tag>
+          </TitleLine>
+        ) : null}
         {subheading ? <p className={styles.sectionSub}>{subheading}</p> : null}
       </div>
       {action}
@@ -312,6 +366,8 @@ export function StockIndicator({ state, quantity = 0, className }: StockIndicato
 export interface PillProps extends React.HTMLAttributes<HTMLSpanElement> {
   /** Fill with the brand color. Use for the one thing that matters most. */
   brand?: boolean;
+  /** How badges look in this shop. @default 'pill' */
+  look?: BadgeStyle;
 }
 
 /**
@@ -319,8 +375,14 @@ export interface PillProps extends React.HTMLAttributes<HTMLSpanElement> {
  * @param props - {@link PillProps}
  * @returns An inline pill
  */
-export function Pill({ brand = false, className, ...rest }: PillProps) {
-  return <span className={cx(styles.pill, brand && styles.pillBrand, className)} {...rest} />;
+export function Pill({ brand = false, look = 'pill', className, ...rest }: PillProps) {
+  return (
+    <span
+      className={cx(styles.pill, brand && styles.pillBrand, className)}
+      data-look={look === 'pill' ? undefined : look}
+      {...rest}
+    />
+  );
 }
 
 /* ------------------------------------------------------------------ *

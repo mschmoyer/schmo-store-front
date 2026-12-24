@@ -354,7 +354,7 @@ export function SectionList({
       onDragCancel={() => setActiveId(null)}
     >
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
-        <ul className={styles.sectionList} aria-label="Home page sections" data-dragging={activeId ?? undefined}>
+        <ul className={styles.sectionList} aria-label="Page sections" data-dragging={activeId ?? undefined}>
           {sections.map((section, index) => (
             <SortableSectionRow
               key={section.id}

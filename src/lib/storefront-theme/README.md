@@ -238,12 +238,16 @@ themeFromLegacyName(name: string | null | undefined):
 | **Depot** | Archivo / Inter | compact | square 0 | 1 | none | compact | solid UPPER | landscape · contain · left · no hover | logo-left-nav-below, sticky |
 | **Marquee** | Bricolage / Archivo | spacious | square 0 | 0 | none | default | outline UPPER | portrait · cover · left · image swap | logo-center |
 | **Fresh** | Plus Jakarta ×2 | default | pill 999 | 1 | lifted | roomy | solid | square · cover · centered · zoom | logo-left, sticky |
+| **Corkboard** | Bricolage / DM Sans | default | soft 8 | 1 | subtle | default | solid | square · cover · paper, taped, tilted | logo-left |
+| **Plinth** | Instrument Serif / Inter | spacious | square 0 | 1 | none | roomy | outline | portrait · contain · mounted | logo-center |
+| **Matinee** | Bebas Neue / Archivo | spacious | square 0 | 2 | none | default | solid UPPER | landscape · cover · ticket | logo-left-nav-below |
 
-Voltage is the only dark-ground preset. `presets.test.ts` asserts that every one
+Voltage and Corkboard are the dark-ground presets. The last three live in
+`dressed-presets.ts`. `presets.test.ts` asserts that every one
 of those axes actually varies across the set.
 
 Each preset also carries its own **home page composition** in `sections`, because
-a preset is a design and half of a design is what the page is made of. The six
+a preset is a design and half of a design is what the page is made of. They
 differ in which section types they use, in what order, and in the copy those
 sections carry — Depot opens on a category grid, Marquee on a full-bleed hero and
 four oversized tiles, Studio on the maker's story. `presets.test.ts` fails if any
@@ -336,6 +340,50 @@ usability bug rather than a style.
 
 ---
 
+## `surfaces.ts`
+
+```ts
+surfaceTokens(theme: ResolvedTheme, id: GroundId, image?): SurfaceTokens | null   // null: not set up
+usableGround(theme, id: GroundId, fallback): GroundId     // what to paint when it is not set up
+availableSurfaces(theme): SurfaceId[]
+cardHasOwnInk(theme): boolean                             // from `resolve.ts`
+```
+
+A surface is a ground with its own full set of inks. `surfaceTokens` derives them the way `deriveTokens` does
+for the page, moving any ink that would measure under 4.5:1. The renderer writes one rule per surface that
+re-points the `--st-*` tokens, so a component inside it needs no code. Until a shop gives its cards an ink,
+`cardHasOwnInk` is false and no rule is written: stored themes render as before.
+
+---
+
+## `page-background.ts`
+
+```ts
+pageBackgroundSrc(value: unknown): string          // same-origin path or https URL, else ''
+pageBackground(theme: StorefrontTheme): PageBackground | null
+ensureOverImage(color, grounds, image, target?): string
+```
+
+An image can hold any colour, so text over it is checked against the lightest and darkest pixel the veil
+can leave. `pageBackground` finds the smallest veil at which the theme's text can pass and uses the
+larger of that and the merchant's own. `ensureOverImage` then adjusts one ink; without an image it is
+`ensureContrast`.
+
+---
+
+## `identity.ts`
+
+```ts
+shopLogo(theme: ResolvedTheme): string                       // same-origin path or https URL, else ''
+shopTitle(theme: ResolvedTheme, fallback: string): string
+shopIcons(theme: ResolvedTheme, name: string): { tab, home, android }   // one URL per use
+```
+
+A shop with no icon gets its initial on its brand colour, so no shop shows the platform's. The editor's sample
+tab and the shop's `<head>` both read these.
+
+---
+
 ## `sanitize.ts`
 
 ```ts
@@ -392,6 +440,13 @@ isFieldVisible(field, values, schema): boolean       // evaluates `visibleWhen`
 `normalizeSections` backfills missing settings from the defaults, so a new
 option's default must be the look the section already had.
 
+The settings every section shares come from `section-style.ts` and are appended by
+the registry. Their defaults mean "as this section has always looked": stored
+sections are backfilled from them, so changing one restyles live shops.
+
+A `list` field declares `itemFields`, and its items are edited with the same
+controls as everything else. Any section can hold typed lists with no editor code.
+
 Each definition carries `label`, `icon` (a `@tabler/icons-react` export *name* —
 the registry stays React-free), `description`, `defaultSettings`, `maxPerPage`,
 and a `settingsSchema` the customizer renders generically. Adding a section type
@@ -407,6 +462,19 @@ instead, which is what the renderer and `saveDraft` do.
 dropped and reported, never thrown. One bad section must not blank a storefront.
 
 ---
+
+## `samples.ts`
+
+```ts
+shopperSections(sections: Section[]): Section[]      // a home page for shoppers: no old samples or prompts
+withoutRetiredSamples(sections): Section[]           // only the old samples out: previews and custom pages
+retiredSamplesIn(section: Section): string[]         // which ones a section has saved, for the editor to name
+isUnfilledPrompt(value: unknown): boolean            // exactly one we ship; "[archive]" is the merchant's
+isSampleHeroCopy(presetId, key, value): boolean      // untouched hero copy, current or retired
+```
+
+Sign-up saves and publishes a preset's page unread, so the samples are prompts and shoppers do not see them.
+Shops hold saved copies: **a prompt or hero line you reword has to stay recognised here.**
 
 ## `preview.ts`
 
@@ -501,4 +569,12 @@ npx jest src/lib/storefront-theme
 `color.test.ts` sweeps the hue circle at every lightness to prove auto-contrast;
 `sanitize.test.ts` is an attack suite; `resolve.test.ts` pins the emitted
 property set against the spec and checks determinism; `presets.test.ts` proves
-the six presets are six designs.
+the presets are different designs; `surfaces.test.ts` sweeps palettes for every
+surface.
+
+## Published versions
+
+`versions.db.ts` keeps the last ten publishes of the home page (theme, sections and menus) and of each custom
+page. `publishDraft` and `publishPage` record them in their own transaction; anything else that writes a
+published row must call `recordPublishedVersion` too. `restorePublishedVersion` writes the draft, never the
+live row.

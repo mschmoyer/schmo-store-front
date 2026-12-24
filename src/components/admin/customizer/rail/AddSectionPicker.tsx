@@ -47,7 +47,7 @@ export function AddSectionPicker({
       onClose={onClose}
       size="lg"
       title="Add a section"
-      description="Sections stack down your home page. You can reorder, hide or remove any of them afterwards."
+      description="Sections stack down the page. You can reorder, hide or remove any of them afterwards."
     >
       <div className={styles.pickerGrid}>
         {SECTION_LIST.map((definition) => {

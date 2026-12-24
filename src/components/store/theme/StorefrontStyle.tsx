@@ -85,7 +85,7 @@ ${scope} {
   --accent: var(--st-brand);
   --accent-hover: var(--st-brand-hover);
   --accent-active: var(--st-brand-active);
-  --accent-text: var(--st-brand);
+  --accent-text: var(--stx-brand-ink);
   --accent-fg: var(--st-on-brand);
   --success: var(--st-success);
   --success-text: var(--st-success);
@@ -127,7 +127,7 @@ ${scope} {
 :where(${scope}) a { color: inherit; }
 
 ${scope} :focus-visible {
-  outline: 2px solid var(--st-brand);
+  outline: 2px solid var(--stx-brand-ink);
   outline-offset: 2px;
   border-radius: 2px;
 }`.trim();
