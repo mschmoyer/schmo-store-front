@@ -61,7 +61,8 @@ export function AppProviders({ children }: AppProvidersProps): React.ReactElemen
         forceColorScheme="light"
       >
         <ThemeAttributeSync />
-        <Notifications position="top-right" limit={4} />
+        {/* Mantine clips a notification at 200px, which cuts the title off a list of sync warnings. */}
+        <Notifications position="top-right" limit={4} notificationMaxHeight={360} />
         {children}
       </MantineProvider>
     </ThemeProvider>

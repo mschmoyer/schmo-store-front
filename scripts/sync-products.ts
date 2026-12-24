@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { db } from '../src/lib/database/connection';
 import { isDeadImage } from '../src/lib/media/references';
+import { describeConflicts, type SkuConflict } from '../src/lib/shipstation/skuConflicts';
 import { linkVariant } from '../src/lib/shipstation/sync';
 
 interface SyncResult {
@@ -72,7 +73,13 @@ async function syncProducts(apiKey: string, storeId: string): Promise<SyncResult
       }
       
       const productsData = await productsResponse.json();
-      allProducts = allProducts.concat(productsData.products || []);
+      // The id is an integer on the wire and text in our tables.
+      allProducts = allProducts.concat(
+        (productsData.products || []).map((product: { product_id: number | string }) => ({
+          ...product,
+          product_id: String(product.product_id)
+        }))
+      );
       
       // Check if there are more pages
       hasMorePages = (productsData.products?.length || 0) === 100;
@@ -120,6 +127,8 @@ async function syncProducts(apiKey: string, storeId: string): Promise<SyncResult
     // Ensure "Other" category exists for this store
     await getOrCreateCategory('Other', storeId);
     
+    const conflicts: SkuConflict[] = [];
+
     // Save products to database
     for (const product of allProducts) {
       try {
@@ -140,7 +149,7 @@ async function syncProducts(apiKey: string, storeId: string): Promise<SyncResult
         await db.transaction(async (tx) => {
           // One size of a product that has options is that size, not a product of its own.
           const variant = await linkVariant(tx, storeId, product.product_id, product.sku, null);
-          if (variant.outcome === 'check') console.warn(variant.warning);
+          if (variant.outcome === 'check') conflicts.push(variant.conflict);
           if (variant.outcome === 'linked') result.updatedCount++;
           if (variant.outcome !== 'none') return;
 
@@ -206,6 +215,9 @@ async function syncProducts(apiKey: string, storeId: string): Promise<SyncResult
       }
     }
     
+    const records = allProducts.map(({ product_id: id, sku }) => ({ id, sku }));
+    describeConflicts(conflicts, records, true).forEach((warning) => console.warn(warning));
+
     result.totalCount = result.addedCount + result.updatedCount;
     console.log(`Product sync completed: ${result.totalCount} total, ${result.addedCount} added, ${result.updatedCount} updated`);
 
