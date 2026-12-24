@@ -3,10 +3,11 @@ import Image, { getImageProps } from 'next/image';
 
 import { imageSrc, num, pick, str } from '@/app/store/_lib/settings';
 import { resolveStoreHref } from '@/app/store/_lib/present';
-import { presetSectionDefault, usableGround } from '@/lib/storefront-theme';
+import { pageBackground, presetSectionDefault, usableGround } from '@/lib/storefront-theme';
 
 import { StoreBand, StoreContainer, StoreLinkButton, cx, storeUi } from '../ui';
-import { bandFrame } from './SectionBand';
+import { Sticker, bandFrame, stickerClass } from './SectionBand';
+import frameStyles from './SectionBand.module.css';
 import type { SectionProps } from './types';
 import styles from './Sections.module.css';
 
@@ -271,9 +272,16 @@ export function Hero({ section, ctx }: SectionProps) {
   const { className: frameClass, ...frame } = bandFrame(settings);
   const band = {
     tone: 'surface' as const,
-    className: cx(styles.hero, full && styles.heroFull, frameClass),
+    className: cx(
+      styles.hero,
+      full && styles.heroFull,
+      frameClass,
+      pageBackground(ctx.theme) !== null && frameStyles.clear,
+      !full && stickerClass(settings),
+    ),
     ...frame,
   };
+  const sticker = full ? null : <Sticker settings={settings} />;
   const photo = {
     src: image,
     phoneSrc: imageSrc(settings, 'phoneImage'),
@@ -283,6 +291,7 @@ export function Hero({ section, ctx }: SectionProps) {
   if (layout === 'overlay') {
     return (
       <StoreBand {...band} tight>
+        {sticker}
         {framed(
           <div
             className={cx(
@@ -310,6 +319,7 @@ export function Hero({ section, ctx }: SectionProps) {
   if (layout === 'text-only') {
     return (
       <StoreBand {...band} tight>
+        {sticker}
         {framed(
           <div
             className={cx(
@@ -332,6 +342,7 @@ export function Hero({ section, ctx }: SectionProps) {
   if (layout === 'panel') {
     return (
       <StoreBand {...band} tight>
+        {sticker}
         {framed(
           <div
             className={cx(
@@ -358,6 +369,7 @@ export function Hero({ section, ctx }: SectionProps) {
 
   return (
     <StoreBand {...band}>
+      {sticker}
       {framed(
         <div
           className={cx(

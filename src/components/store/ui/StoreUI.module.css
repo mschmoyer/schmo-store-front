@@ -139,21 +139,40 @@ h2.titleSmall {
 
 h1.titleLarge,
 h2.titleLarge {
-  font-size: clamp(var(--st-h2), 5vw, calc(var(--st-h2) * 1.4));
+  font-size: clamp(calc(var(--st-h2) * 1.12), 5vw, calc(var(--st-h2) * 1.4));
   overflow-wrap: anywhere;
 }
 
 h1.titleDisplay,
 h2.titleDisplay {
-  font-size: clamp(var(--st-h2), 7.5vw, calc(var(--st-h2) * 2));
+  font-size: clamp(calc(var(--st-h2) * 1.35), 7.5vw, calc(var(--st-h2) * 2));
   line-height: 1.02;
   overflow-wrap: anywhere;
 }
 
-.headRule {
-  flex: 1 1 var(--st-space-7);
-  align-self: center;
+.titleLine {
+  display: flex;
+  align-items: center;
+  gap: var(--st-space-4);
+  align-self: stretch;
+}
+
+.titleLineCenter::before,
+.titleLine::after {
+  content: '';
+  flex: 1 1 var(--st-space-5);
   border-bottom: 1px var(--stx-rule-style, solid) var(--st-border-strong);
+  /* Nothing at all below 32px: beside a title that wraps, a stub reads as a stray dash. */
+  mask: linear-gradient(currentcolor, currentcolor) no-repeat 0 0 / calc((100% - 32px) * 999) 100%;
+}
+
+.sectionHeadText:has(.titleLine) {
+  flex: 1 1 auto;
+}
+
+.sectionHeadCenter .sectionHeadText:has(.titleLine) {
+  width: 100%;
+  align-items: center;
 }
 
 /* -- Button --------------------------------------------------------------- */
@@ -278,7 +297,7 @@ h2.titleDisplay {
   align-items: baseline;
   flex-wrap: wrap;
   gap: var(--st-space-2);
-  font-family: var(--st-font-body);
+  font-family: var(--stx-font-label, var(--st-font-body));
 }
 
 .priceNow {
@@ -313,6 +332,7 @@ h2.titleDisplay {
   display: inline-flex;
   align-items: center;
   gap: var(--st-space-2);
+  font-family: var(--stx-font-label, inherit);
   font-size: var(--st-small);
   color: var(--st-text-muted);
   line-height: 1.2;
@@ -364,6 +384,7 @@ h2.titleDisplay {
   border: 1px solid var(--st-border);
   background-color: var(--st-surface-raised);
   color: var(--st-text-muted);
+  font-family: var(--stx-font-label, inherit);
   font-size: var(--st-small);
   line-height: 1.4;
   white-space: nowrap;
@@ -374,6 +395,46 @@ h2.titleDisplay {
   border-color: var(--st-brand);
   color: var(--st-on-brand);
   font-weight: 600;
+}
+
+/* A rubber stamp: two lines on a patch of its own, so no photograph can swallow it. */
+.pill[data-look='stamp'] {
+  --_ink: var(--st-text);
+  padding: 7px 11px;
+  border: 2px solid var(--_ink);
+  border-radius: 4px;
+  background-color: var(--st-surface-raised);
+  box-shadow:
+    inset 0 0 0 2px var(--st-surface-raised),
+    inset 0 0 0 3px var(--_ink);
+  color: var(--_ink);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  rotate: -5deg;
+}
+
+.pillBrand[data-look='stamp'] {
+  --_ink: var(--stx-brand-ink, var(--st-brand));
+}
+
+/* A cut label. Inverted rather than bordered: the notch would cut a border open. */
+.pill[data-look='tag'] {
+  padding: 5px 18px 5px 10px;
+  border: 0;
+  border-radius: 0;
+  background-color: var(--st-text);
+  color: var(--st-surface-raised);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: var(--stx-label-case, none);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 50%, 100% 100%, 0 100%);
+}
+
+.pillBrand[data-look='tag'] {
+  background-color: var(--st-brand);
+  color: var(--st-on-brand);
 }
 
 /* -- Form controls -------------------------------------------------------- */
@@ -514,7 +575,7 @@ h2.titleDisplay {
 
 .divider {
   border: 0;
-  border-top: 1px solid var(--st-border);
+  border-top: 1px var(--stx-rule-style, solid) var(--st-border);
   margin: 0;
 }
 

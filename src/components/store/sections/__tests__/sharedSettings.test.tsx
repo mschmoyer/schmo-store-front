@@ -71,6 +71,29 @@ describe.each(BELOW_HERO)('%s', (type) => {
   });
 });
 
+describe('a picture in the margin', () => {
+  const make = (type: (typeof SECTION_TYPES)[number], overrides = {}) =>
+    createSection(type, 'x', { ...CONTENT[type], sticker: '/leaf.png', ...overrides });
+
+  it.each(SECTION_TYPES)('hangs beside %s, for the eye only', async (type) => {
+    const root = await page([make(type, { stickerSide: 'left', stickerSize: 'large' })]);
+    const sticker = root.querySelector('section.stickered > img.sticker')!;
+    expect(sticker.getAttribute('alt')).toBe('');
+    expect(sticker.getAttribute('aria-hidden')).toBe('true');
+    expect(sticker.getAttribute('loading')).toBe('lazy');
+    expect(sticker.classList).toContain('stickerLeft');
+  });
+
+  it('is left out where the content reaches the sides, and for a URL that is not an image', async () => {
+    const roots = [
+      await page([make('faq', { bandWidth: 'full' })]),
+      await page([make('hero', { width: 'full' })]),
+      await page([make('faq', { sticker: 'javascript:alert(1)' })]),
+    ];
+    for (const root of roots) expect(root.querySelector('.sticker, .stickered')).toBeNull();
+  });
+});
+
 describe('the page heading', () => {
   const headings = (root: HTMLElement): string[] =>
     [...root.querySelectorAll('h1')].map((node) => node.textContent ?? '');

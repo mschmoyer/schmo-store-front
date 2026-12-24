@@ -95,7 +95,6 @@ const RULE: SettingField = {
   label: 'Line beside the heading',
   type: 'toggle',
   default: false,
-  help: 'Shows on a left-aligned heading.',
 };
 
 const WIDTH: SettingField = {
@@ -200,6 +199,40 @@ const IMAGE: SettingField[] = [
   },
 ];
 
+const STICKER: SettingField[] = [
+  {
+    id: 'sticker',
+    group: 'background',
+    label: 'Picture in the margin',
+    type: 'image',
+    default: '',
+    help: 'Best with a cut-out on a clear background. It hangs beside the content on wide screens and hides where there is no room.',
+  },
+  {
+    id: 'stickerSide',
+    group: 'background',
+    label: 'Picture side',
+    type: 'select',
+    default: 'right',
+    options: [
+      { value: 'left', label: 'Left' },
+      { value: 'right', label: 'Right' },
+    ],
+  },
+  {
+    id: 'stickerSize',
+    group: 'background',
+    label: 'Picture size',
+    type: 'select',
+    default: 'medium',
+    options: [
+      { value: 'small', label: 'Small' },
+      { value: 'medium', label: 'Medium' },
+      { value: 'large', label: 'Large' },
+    ],
+  },
+];
+
 const CARDS: SettingField[] = [
   {
     id: 'cardStyle',
@@ -297,7 +330,7 @@ export function sharedSectionFields(
   own: readonly SettingField[],
 ): SettingField[] {
   // The hero composes its own ground, heading and image; the rest of the set would fight it.
-  if (type === 'hero') return [...FRAME, DEVICES];
+  if (type === 'hero') return [...FRAME, ...STICKER, DEVICES];
 
   const has = (id: string): boolean => own.some((field) => field.id === id);
   return [
@@ -309,6 +342,7 @@ export function sharedSectionFields(
     RULE,
     ...FRAME,
     ...IMAGE,
+    ...STICKER,
     ...(CARD_SECTIONS.includes(type) ? CARDS : []),
     DEVICES,
   ];

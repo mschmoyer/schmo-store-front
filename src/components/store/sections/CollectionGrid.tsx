@@ -7,6 +7,7 @@ import { bool, num, pick, str } from '@/app/store/_lib/settings';
 import { ProductMark } from '../product/ProductMark';
 import { cx } from '../ui';
 import { cardLook } from '../ui/cards';
+import cards from '../ui/Cards.module.css';
 import { SectionBand } from './SectionBand';
 import type { SectionProps } from './types';
 import styles from './Sections.module.css';
@@ -59,7 +60,7 @@ export function CollectionGrid({ section, ctx }: SectionProps) {
               key={category.id}
               href={`/store/${store.storeSlug}/products?category=${encodeURIComponent(category.slug)}`}
               {...look}
-              className={cx(styles.tile, look.className)}
+              className={cx(styles.tile, look.className, look['data-card'] === 'ticket' && cards.foot)}
             >
               <span className={cx(styles.tileFrame, shapeClass)}>
                 {art ? (

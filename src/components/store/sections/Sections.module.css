@@ -601,6 +601,33 @@
   }
 }
 
+/*
+ * A shaped bottom edge on a hero that runs to the sides cuts into the picture itself, so the strip
+ * comes out of the hero's own box and the words move up to clear it.
+ */
+.hero.heroFull:not(:has(.heroPanel))[data-edge]:not([data-edge='line']) {
+  border-bottom-width: 0;
+}
+
+/* The same for the edge of whatever is above it. */
+.hero.heroFull:not(:has(.heroPanel)) {
+  border-top-width: 0;
+}
+
+.hero[data-edge] :is(.heroOverlayFull, .heroSplitFull) {
+  padding-bottom: var(--_foot-h, 0px);
+}
+
+.hero[data-edge] .heroPlainFull {
+  padding-bottom: calc(var(--st-space-11) + var(--_foot-h, 0px));
+}
+
+@media (min-width: 860.02px) {
+  .hero[data-edge] .heroSplitFull .heroMedia:not(.heroCutout) {
+    margin-bottom: calc(-1 * var(--_foot-h, 0px));
+  }
+}
+
 /* -- Collection grid ------------------------------------------------------ */
 
 .tiles {
@@ -815,6 +842,65 @@
   inset-block-end: var(--st-space-4);
 }
 
+/* The product card's frames, on an image that fills its box instead of sitting in another. */
+.splitMedia:is([data-frame='line'], [data-frame='mat']) {
+  border-radius: 0;
+}
+
+.splitMedia[data-frame='line'] {
+  border: 8px solid var(--st-surface-raised);
+  outline: 1px solid var(--st-border-strong);
+  outline-offset: -1px;
+}
+
+.splitMedia[data-frame='mat'] {
+  border: clamp(18px, 3.4vw, 48px) solid var(--st-surface-raised);
+  outline: 1px solid color-mix(in srgb, var(--st-text) 75%, var(--st-surface-raised));
+  outline-offset: -1px;
+}
+
+.splitMedia[data-frame='mat']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--st-text) 28%, transparent),
+    inset 0 2px 5px color-mix(in srgb, var(--stx-hero-scrim) 26%, transparent);
+}
+
+.splitMedia[data-frame='duotone'] {
+  isolation: isolate;
+  background-color: color-mix(in oklab, var(--st-brand) 72%, var(--stx-hero-scrim-ink));
+}
+
+.splitMedia[data-frame='duotone'] img {
+  filter: grayscale(1) contrast(1.1) brightness(1.2);
+  mix-blend-mode: multiply;
+}
+
+.splitMedia[data-frame='duotone']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-color: color-mix(in oklab, var(--stx-hero-scrim) 82%, var(--st-brand));
+  mix-blend-mode: lighten;
+}
+
+.splitMedia[data-frame='duotone']:hover img {
+  filter: none;
+  mix-blend-mode: normal;
+}
+
+.splitMedia[data-frame='duotone']:hover::after {
+  content: none;
+}
+
+.splitMedia[data-frame] .splitBadge {
+  z-index: 1;
+}
+
 /* -- Value props ---------------------------------------------------------- */
 
 .props {
@@ -849,7 +935,7 @@
   justify-content: center;
   gap: var(--st-space-4) var(--st-space-8);
   padding: var(--st-space-4) var(--st-space-5);
-  border-block: 1px solid var(--st-border);
+  border-block: 1px var(--stx-rule-style, solid) var(--st-border);
 }
 
 .propsBar .prop {
@@ -955,7 +1041,7 @@
 }
 
 .faqItem {
-  border-bottom: 1px solid var(--st-border);
+  border-bottom: 1px var(--stx-rule-style, solid) var(--st-border);
 }
 
 .faqSummary {
@@ -1164,6 +1250,58 @@
   text-transform: uppercase;
   letter-spacing: 0.09em;
   opacity: 0.75;
+}
+
+/* -- Cards: what each kind of content needs from each style ---------------- */
+
+/* Pictures run to the edge of a plain card. Paper and tickets keep a margin: that is what they are. */
+:is(.tile, .post):is(.tile, .post):is([data-card='flat'], [data-card='outline'], [data-card='raised']):not([data-decoration]) {
+  padding: 0 0 var(--st-space-4);
+}
+
+:is(.tile, .post):is([data-card='flat'], [data-card='outline'], [data-card='raised']):not([data-decoration]) > * {
+  margin-inline: var(--st-space-4);
+}
+
+:is(.tile, .post):is([data-card='flat'], [data-card='outline'], [data-card='raised']):not([data-decoration]) > :first-child {
+  margin-top: var(--st-space-4);
+}
+
+:is(.tile, .post):is(.tile, .post):is([data-card='flat'], [data-card='outline'], [data-card='raised']):not([data-decoration]) > :is(.tileFrame, .postMedia) {
+  --_corner: max(0px, var(--st-radius-card) - var(--stx-border-visible, 0px));
+  margin: 0;
+  border-radius: var(--_corner) var(--_corner) 0 0;
+}
+
+/* The name sits on the stub. */
+.tile[data-card='ticket'] {
+  --_foot-stub: calc(var(--st-h6) * 1.55 + 2 * var(--st-space-4));
+}
+
+.tile[data-card='ticket'] .tileBody {
+  margin-top: auto;
+  padding-top: var(--st-space-4);
+}
+
+.faq[data-card] .faqItem:last-child {
+  border-bottom: 0;
+}
+
+.faq[data-card] .faqItem:last-child .faqSummary:last-child,
+.faq[data-card] .faqItem:last-child:not([open]) .faqSummary {
+  padding-bottom: var(--st-space-1);
+}
+
+/* These run the width of the page, where the row's angles would swing the corners too far. */
+:is(.faq, .splitCard):is(.faq, .splitCard):is(.faq, .splitCard)[data-tilt] {
+  --_angle: -0.3deg;
+}
+
+/* A scroll rail cuts off whatever leaves it: shadows, tape and corners get room inside. */
+.quotesRail:has(> [data-card], > [data-decoration], > [data-tilt]) {
+  margin: calc(-1 * var(--st-space-4)) calc(-1 * var(--st-space-4)) calc(-1 * var(--st-space-7));
+  padding: var(--st-space-4) var(--st-space-4) var(--st-space-9);
+  scroll-padding-inline: var(--st-space-4);
 }
 
 /* -- Failure card (customizer preview only) ------------------------------- */

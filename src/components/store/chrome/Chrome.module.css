@@ -289,7 +289,7 @@
   color: var(--st-text);
   text-decoration: none;
   font-size: var(--st-h6);
-  border-bottom: 1px solid var(--st-border);
+  border-bottom: 1px var(--stx-rule-style, solid) var(--st-border);
 }
 
 .drawerLink:hover {
@@ -300,7 +300,7 @@
 
 .footer {
   background-color: var(--st-surface-sunken);
-  border-top: 1px solid var(--st-border);
+  border-top: 1px var(--stx-rule-style, solid) var(--st-border);
   padding-block: var(--st-space-9) var(--st-space-6);
   margin-top: var(--st-space-10);
 }
@@ -364,7 +364,7 @@
   gap: var(--st-space-3);
   margin-top: var(--st-space-8);
   padding-top: var(--st-space-5);
-  border-top: 1px solid var(--st-border);
+  border-top: 1px var(--stx-rule-style, solid) var(--st-border);
   color: var(--st-text-muted);
   font-size: var(--st-small);
 }

@@ -110,7 +110,7 @@ export interface SectionHeadingProps {
   /** Heading level. Home-page sections are `h2` under the page's single `h1`. */
   level?: 1 | 2 | 3;
   size?: TitleSize;
-  /** Draw a line from a left-aligned heading to the other side. */
+  /** Draw a line from the heading to the side, or to both sides of a centred one. */
   rule?: boolean;
 }
 
@@ -129,6 +129,32 @@ export function titleSizeClass(size: TitleSize): string | undefined {
     large: styles.titleLarge,
     display: styles.titleDisplay,
   }[size];
+}
+
+/**
+ * A heading with a dividing line filling the space beside it: after a left-aligned one, on both
+ * sides of a centred one.
+ *
+ * @param props.rule - Draw the line. Without it this adds nothing to the page
+ * @param props.align - How the heading is aligned
+ * @param props.children - The heading element
+ * @returns The heading
+ */
+export function TitleLine({
+  rule,
+  align,
+  children,
+}: {
+  rule: boolean;
+  align: 'left' | 'center';
+  children: React.ReactNode;
+}) {
+  if (!rule) return children;
+  return (
+    <div className={cx(styles.titleLine, align === 'center' && styles.titleLineCenter)}>
+      {children}
+    </div>
+  );
 }
 
 /**
@@ -159,11 +185,12 @@ export function SectionHeading({
       <div className={styles.sectionHeadText}>
         {eyebrow ? <span className={styles.eyebrow}>{eyebrow}</span> : null}
         {heading ? (
-          <Tag className={cx(level === 1 && styles.pageTitle, titleSizeClass(size))}>{heading}</Tag>
+          <TitleLine rule={rule} align={align}>
+            <Tag className={cx(level === 1 && styles.pageTitle, titleSizeClass(size))}>{heading}</Tag>
+          </TitleLine>
         ) : null}
         {subheading ? <p className={styles.sectionSub}>{subheading}</p> : null}
       </div>
-      {rule && align === 'left' ? <span className={styles.headRule} aria-hidden="true" /> : null}
       {action}
     </div>
   );

@@ -4,16 +4,19 @@ import Image from 'next/image';
 import { bool, imageSrc, num, pick, str } from '@/app/store/_lib/settings';
 import {
   imageBehind,
+  pageBackground,
   surfaceGround,
   surfaceTokens,
   type GroundId,
   type PageBackground,
   type PageBackgroundFocus,
   type ResolvedTheme,
+  type SectionType,
 } from '@/lib/storefront-theme';
 import {
   SectionHeading,
   StoreContainer,
+  TitleLine,
   cx,
   titleSizeClass,
   type StoreBandProps,
@@ -83,6 +86,60 @@ export function bandFrame(settings: Settings): { className: string; 'data-edge'?
     ),
     ...(edge === 'none' ? {} : { 'data-edge': edge }),
   };
+}
+
+const STICKER_SIZE = { small: '96px', medium: '160px', large: '240px' };
+/** How wide the words are in sections that keep well inside the container, when they are centred. */
+const NARROW_CONTENT: Partial<Record<SectionType, string>> = {
+  faq: '828px',
+  newsletter: '668px',
+  countdown: '828px',
+};
+
+/**
+ * Whether a merchant hung a picture in the margin of a section.
+ *
+ * @param settings - The section's settings
+ * @returns The class the section needs, or undefined
+ */
+export function stickerClass(settings: Settings): string | undefined {
+  return imageSrc(settings, 'sticker') ? styles.stickered : undefined;
+}
+
+/**
+ * The merchant's own cut-out, in the empty margin beside a section's content.
+ *
+ * Decoration only: behind everything, hidden from assistive technology, and gone where the margin
+ * is too narrow to hold it. The section needs {@link stickerClass}.
+ *
+ * @param props.settings - The section's settings
+ * @param props.measure - Width of the section's content, as a CSS length
+ * @returns The picture, or null
+ */
+export function Sticker({
+  settings,
+  measure = 'var(--st-container)',
+}: {
+  settings: Settings;
+  measure?: string;
+}) {
+  const src = imageSrc(settings, 'sticker');
+  if (!src) return null;
+  const size = STICKER_SIZE[pick(settings, 'stickerSize', ['small', 'medium', 'large'] as const, 'medium')];
+  const left = pick(settings, 'stickerSide', ['left', 'right'] as const, 'right') === 'left';
+  return (
+    <Image
+      src={src}
+      alt=""
+      aria-hidden="true"
+      width={480}
+      height={480}
+      sizes={size}
+      unoptimized={src.startsWith('/') && src.includes('?')}
+      className={cx(styles.sticker, left ? styles.stickerLeft : styles.stickerRight)}
+      style={{ '--_size': size, '--_measure': measure } as CSSProperties}
+    />
+  );
 }
 
 /**
@@ -190,6 +247,16 @@ export function SectionBand({
     />
   ) : null;
 
+  const centred = titleAlign(settings, title?.align ?? 'center') === 'center';
+  const measure = {
+    narrow: '720px',
+    default: (centred && NARROW_CONTENT[section.type]) || 'var(--st-container)',
+    wide: 'calc(var(--st-container) + 240px)',
+  }[WIDTH[asked] ?? width];
+
+  // Shows the page's own image, so a shaped edge above it cannot rely on this band's colour.
+  const clear = ownTone === 'surface' && !image && pageBackground(theme) !== null;
+
   const surface = tokens && ground === 'page' ? 'image' : ownTone ? undefined : ground;
 
   return (
@@ -199,6 +266,8 @@ export function SectionBand({
         tight && ui.bandTight,
         ownTone ? TONE_CLASS[ownTone] : styles.surface,
         image && styles.withImage,
+        clear && styles.clear,
+        asked !== 'full' && stickerClass(settings),
         className,
       )}
       data-surface={surface}
@@ -237,6 +306,7 @@ export function SectionBand({
           }
         />
       ) : null}
+      {asked === 'full' ? null : <Sticker settings={settings} measure={measure} />}
       <StoreContainer
         width={WIDTH[asked] ?? width}
         className={asked === 'full' ? styles.full : undefined}
@@ -281,21 +351,28 @@ export function headingLook(settings: Settings): {
  *
  * @param props.settings - The section's settings
  * @param props.heading - The heading text
+ * @param props.align - How the section aligns it, for the line beside it
  * @returns The eyebrow, the heading and the intro line, or nothing
  */
 export function SectionTitle({
   settings,
   heading,
+  align = 'left',
 }: {
   settings: Settings;
   heading: string;
+  align?: 'left' | 'center';
 }) {
-  const { eyebrow, size } = headingLook(settings);
+  const { eyebrow, size, rule } = headingLook(settings);
   const intro = str(settings, 'intro');
   return (
     <>
       {eyebrow ? <span className={ui.eyebrow}>{eyebrow}</span> : null}
-      {heading ? <h2 className={titleSizeClass(size)}>{heading}</h2> : null}
+      {heading ? (
+        <TitleLine rule={rule} align={align}>
+          <h2 className={titleSizeClass(size)}>{heading}</h2>
+        </TitleLine>
+      ) : null}
       {intro ? <p className={ui.sectionSub}>{intro}</p> : null}
     </>
   );

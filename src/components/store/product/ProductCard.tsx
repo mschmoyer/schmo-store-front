@@ -9,6 +9,7 @@ import { Pill, StockIndicator, StoreLinkButton, StorePrice, cx } from '../ui';
 import type { CardLook } from '../ui/cards';
 import { AddToCartButton } from './AddToCartButton';
 import { ProductMark } from './ProductMark';
+import cards from '../ui/Cards.module.css';
 import ui from '../ui/StoreUI.module.css';
 import styles from './ProductCard.module.css';
 
@@ -39,6 +40,8 @@ export interface ProductCardProps {
  * Availability is a dot **and** a word, never colour alone, and the compare-at
  * price is only rendered when the query layer reports a genuine saving.
  *
+ * The SKU line keeps its height when a product has none, so the photographs in a row stay level.
+ *
  * The whole tile is clickable via a stretched pseudo-element on the product
  * name, which keeps exactly one link in the accessibility tree rather than
  * wrapping an interactive quick-add button inside an anchor.
@@ -67,6 +70,9 @@ export function ProductCard({
       : undefined;
 
   const discounted = product.compareAtPrice !== null;
+  const tag = card.showTag ? product.tags[0] : undefined;
+  // Something the shopper would want to know before clicking is always said.
+  const showStock = card.showStock !== false || !(state === 'in-stock' || state === 'untracked');
 
   return (
     <article
@@ -76,9 +82,12 @@ export function ProductCard({
         boxed && styles.cardBoxed,
         soldOut && styles.cardSoldOut,
         boxed && look.className,
+        boxed && look['data-card'] === 'ticket' && cards.foot,
+        // Left out of an untouched card: lining prices up along a row would move them.
+        (card.showSku || card.showSummary || (boxed && look.className)) && styles.cardAligned,
       )}
     >
-      {card.showSku && product.sku ? <span className={styles.sku}>{product.sku}</span> : null}
+      {card.showSku ? <span className={styles.sku}>{product.sku}</span> : null}
 
       <div className={styles.media} data-frame={card.imageFrame}>
         <div className={styles.flags}>
@@ -118,6 +127,12 @@ export function ProductCard({
           ) : null}
         </div>
 
+        {tag ? (
+          <span className={styles.tag}>
+            <Pill look={card.badgeStyle}>{tag}</Pill>
+          </span>
+        ) : null}
+
         {card.showQuickAdd && !soldOut ? (
           <div className={styles.quickAdd}>
             {product.hasOptions ? (
@@ -148,7 +163,7 @@ export function ProductCard({
           <span className={styles.vendor}>{product.categoryName}</span>
         ) : null}
 
-        <h3 className={styles.name}>
+        <h3 className={cx(styles.name, card.nameSize === 'large' && styles.nameLarge)}>
           <Link href={href} className={styles.nameLink}>
             {product.name}
           </Link>
@@ -172,7 +187,7 @@ export function ProductCard({
             from={product.priceVaries}
             currency={currency}
           />
-          <StockIndicator state={state} quantity={product.stockQuantity} />
+          {showStock ? <StockIndicator state={state} quantity={product.stockQuantity} /> : null}
         </div>
       </div>
     </article>

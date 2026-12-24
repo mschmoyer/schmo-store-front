@@ -37,7 +37,7 @@ export function Countdown({ section, ctx }: SectionProps) {
   return (
     <SectionBand section={section} ctx={ctx} tone="brand">
       <div className={styles.countdown}>
-        <SectionTitle settings={settings} heading={str(settings, 'heading', 'Sale ends soon')} />
+        <SectionTitle settings={settings} heading={str(settings, 'heading', 'Sale ends soon')} align="center" />
         <CountdownClock endsAt={endsAt} hideWhenExpired={hideWhenExpired}>
           {ctaLabel ? <StoreLinkButton href={ctaHref}>{ctaLabel}</StoreLinkButton> : null}
         </CountdownClock>

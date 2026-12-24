@@ -184,6 +184,7 @@
 }
 
 .vendor {
+  font-family: var(--stx-font-label, inherit);
   font-size: var(--st-small);
   color: var(--st-text-muted);
   letter-spacing: 0.06em;
@@ -206,6 +207,11 @@
   overflow: hidden;
 }
 
+h3.nameLarge {
+  font-size: var(--st-h4);
+  line-height: 1.15;
+}
+
 /* Three lines, like the two on the name: enough to pitch, and rows still line up. */
 .summary {
   display: -webkit-box;
@@ -221,8 +227,14 @@
 }
 
 .sku {
+  min-height: 1lh;
   font-family: var(--stx-font-label, inherit);
   font-size: var(--st-small);
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  text-transform: var(--stx-label-case, none);
+  text-align: var(--stx-card-align);
+  overflow-wrap: anywhere;
   color: var(--st-text-muted);
 }
 
@@ -252,6 +264,91 @@
   margin-top: auto;
 }
 
+.cardAligned .body {
+  flex: 1;
+}
+
+/* Price and stock stand on the stub; `ProductGrid` works out how tall it has to be. */
+.card[data-card='ticket'] {
+  /* `--_foot-stub` asks how wide the card is, and only a container can answer. */
+  container-type: inline-size;
+}
+
+.card[data-card='ticket'] .meta {
+  justify-content: center;
+  min-height: calc(var(--_foot-stub, 4rem) - var(--st-space-4));
+  padding-top: var(--st-space-4);
+}
+
+/* -- Image frames --------------------------------------------------------- */
+
+/*
+ * The mount is a border, so the photograph, badges and quick add all stay inside it, and the
+ * tile keeps the merchant's ratio. The line around it is a shadow, which `overflow` does not clip.
+ */
+.media:is([data-frame='line'], [data-frame='mat']) {
+  /* A whole-object photograph sits straight on the mount. */
+  padding: 0;
+  background-color: var(--st-surface-raised);
+  border-radius: 0;
+}
+
+.media[data-frame='line'] {
+  border: 7px solid var(--st-surface-raised);
+  outline: 1px solid var(--st-border-strong);
+  outline-offset: -1px;
+}
+
+.media[data-frame='mat'] {
+  border: clamp(14px, 1.9vw, 24px) solid var(--st-surface-raised);
+  outline: 1px solid color-mix(in srgb, var(--st-text) 75%, var(--st-surface-raised));
+  outline-offset: -1px;
+}
+
+.media:is([data-frame='line'], [data-frame='mat']) .mediaInner {
+  border-radius: 0;
+}
+
+/* The bevel where a mount is cut. */
+:global(.storefront[data-image-fit='cover']) .media[data-frame='mat'] .mediaInner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--st-text) 28%, transparent),
+    inset 0 2px 4px color-mix(in srgb, var(--stx-hero-scrim) 26%, transparent);
+}
+
+/* Two inks: `multiply` prints the greys onto the brand colour, `lighten` floods the shadows. */
+.media[data-frame='duotone'] .mediaInner {
+  isolation: isolate;
+  background-color: color-mix(in oklab, var(--st-brand) 72%, var(--stx-hero-scrim-ink));
+}
+
+.media[data-frame='duotone'] :is(.image, .imageAlt) {
+  filter: grayscale(1) contrast(1.1) brightness(1.2);
+  mix-blend-mode: multiply;
+}
+
+.media[data-frame='duotone'] .mediaInner:has(.image)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-color: color-mix(in oklab, var(--stx-hero-scrim) 82%, var(--st-brand));
+  mix-blend-mode: lighten;
+}
+
+.card:is(:hover, :focus-within) .media[data-frame='duotone'] :is(.image, .imageAlt) {
+  filter: none;
+  mix-blend-mode: normal;
+}
+
+.card:is(:hover, :focus-within) .media[data-frame='duotone'] .mediaInner::after {
+  content: none;
+}
+
 /* -- Badges over the image ------------------------------------------------ */
 
 .flags {
@@ -264,6 +361,27 @@
   gap: var(--st-space-2);
   z-index: 2;
   pointer-events: none;
+}
+
+/* Across from Sale and Sold out, so the two can never meet. */
+.tag {
+  position: absolute;
+  inset-inline-end: var(--st-space-3);
+  bottom: var(--st-space-3);
+  z-index: 2;
+  max-width: calc(100% - 2 * var(--st-space-3));
+  pointer-events: none;
+}
+
+.tag > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Quick add takes the same corner while it is up. */
+.card:is(:hover, :focus-within) .media:has(.quickAdd) .tag {
+  visibility: hidden;
 }
 
 /* -- Quick add ------------------------------------------------------------ */
