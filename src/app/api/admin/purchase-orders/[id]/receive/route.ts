@@ -22,6 +22,7 @@ import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse, AdminApiError } from '@/lib/api/adminError';
 import { postMovement } from '@/lib/inventory/ledger';
+import { findStockVariant, type StockVariant } from '@/lib/inventory/variantRows';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -29,6 +30,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 interface IncomingReceipt {
   purchase_order_item_id?: string;
   item_id?: string;
+  /** Only for a line that lost its variant: which one actually arrived. */
+  variant_id?: string | null;
   quantity_received?: number;
   quantity?: number;
   damaged_quantity?: number;
@@ -164,6 +167,7 @@ export async function POST(
       const lines = await tx.query<{
         id: string;
         product_id: string | null;
+        variant_id: string | null;
         product_sku: string;
         product_name: string;
         quantity: number;
@@ -171,7 +175,7 @@ export async function POST(
         unit_cost: string;
         location_id: string | null;
       }>(
-        `SELECT id, product_id, product_sku, product_name, quantity, quantity_received, unit_cost, location_id
+        `SELECT id, product_id, variant_id, product_sku, product_name, quantity, quantity_received, unit_cost, location_id
            FROM purchase_order_items
           WHERE purchase_order_id = $1
           FOR UPDATE`,
@@ -267,6 +271,7 @@ export async function POST(
 
         let movement = null;
         let damageMovement = null;
+        let variant: StockVariant | null = null;
 
         /*
          * Stock only moves for lines that resolve to a product we hold. A purchase order line can
@@ -276,10 +281,35 @@ export async function POST(
          * receipt row is written either way and the response says which lines moved stock.
          */
         if (line.product_id) {
+          if (line.variant_id && entry.variant_id && entry.variant_id !== line.variant_id) {
+            throw new AdminApiError(
+              `${line.product_sku}: this line was ordered for a different variant`,
+              400
+            );
+          }
+          variant = await findStockVariant(
+            storeId,
+            line.product_id,
+            line.variant_id ?? entry.variant_id,
+            tx
+          ).catch((error: unknown) => {
+            if (error instanceof AdminApiError) {
+              throw new AdminApiError(`${line.product_name}: ${error.message}`, error.status);
+            }
+            throw error;
+          });
+          if (!line.variant_id) {
+            await tx.query(
+              'UPDATE purchase_order_items SET variant_id = $1 WHERE id = $2 AND purchase_order_id = $3',
+              [variant.variant_id, line.id, id]
+            );
+          }
+
           movement = await postMovement(
             {
               storeId,
               productId: line.product_id,
+              variantId: variant.variant_id,
               locationId,
               delta: quantity,
               reason: 'po_receipt',
@@ -299,30 +329,24 @@ export async function POST(
            *
            * The prior balance is taken before the damage entry, not from a fresh SUM afterwards:
            * posting the damage first drops on-hand again, and deriving the prior by subtracting the
-           * received quantity from *that* attributes the damaged units to the old cost layer. On a
-           * receipt of 60 at 40.00 against 27 on hand at 64.50 it gave 46.57 where the answer is
-           * 47.60 — small, and wrong in the same direction every time.
+           * received quantity from *that* attributes the damaged units to the old cost layer.
            *
-           * It is also the *product's* prior on-hand, not the receiving location's.
-           * `movement.balance_after` is per location while `cost_price` is per product, so a
-           * receipt into one of two stocked locations averaged the new cost against only that
-           * location's units: 127 on hand at 64.50 receiving 60 at 40.00 gave 47.60 where the
-           * answer is 56.64, a $1,690 understatement of that SKU's valuation from one delivery.
-           * `products.stock_quantity` is the ledger's own cross-location projection and the
-           * projection trigger has already run inside this transaction, so it is the total
-           * including this receipt — hence subtracting the received quantity to recover the prior.
+           * It is the *variant's* prior on-hand across every location, not the receiving
+           * location's (`movement.balance_after`) and not the product's: cost is per variant, and
+           * averaging an XL delivery against the Small units on the shelf would price neither.
            */
           if (Number.isFinite(unitCost) && unitCost > 0) {
-            const productTotal = await tx.query<{ stock_quantity: number }>(
-              'SELECT stock_quantity FROM products WHERE id = $1 AND store_id = $2',
-              [line.product_id, storeId]
+            const total = await tx.query<{ on_hand: number }>(
+              `SELECT COALESCE(SUM(on_hand), 0)::int AS on_hand
+                 FROM inventory_levels WHERE store_id = $1 AND variant_id = $2`,
+              [storeId, variant.variant_id]
             );
-            const priorOnHand = Math.max(
-              0,
-              Number(productTotal.rows[0]?.stock_quantity ?? movement.balance_after) - quantity
-            );
+            const priorOnHand = Math.max(0, Number(total.rows[0]?.on_hand ?? 0) - quantity);
+            /* A product without options keeps its cost on its own row, which the database copies
+             * to its one variant; a product with options is the other way round. */
+            const table = variant.has_options ? 'product_variants' : 'products';
             await tx.query(
-              `UPDATE products
+              `UPDATE ${table}
                   SET cost_price = CASE
                         WHEN cost_price IS NULL OR cost_price <= 0 THEN $3::numeric
                         WHEN $4::int <= 0 THEN $3::numeric
@@ -332,7 +356,13 @@ export async function POST(
                       END,
                       updated_at = NOW()
                 WHERE id = $2 AND store_id = $1`,
-              [storeId, line.product_id, unitCost, priorOnHand, quantity]
+              [
+                storeId,
+                variant.has_options ? variant.variant_id : line.product_id,
+                unitCost,
+                priorOnHand,
+                quantity
+              ]
             );
           }
 
@@ -344,6 +374,7 @@ export async function POST(
               {
                 storeId,
                 productId: line.product_id,
+                variantId: variant.variant_id,
                 locationId,
                 delta: -damaged,
                 reason: 'damage',
@@ -360,6 +391,7 @@ export async function POST(
 
         applied.push({
           purchase_order_item_id: line.id,
+          variant_id: variant?.variant_id ?? null,
           sku: line.product_sku,
           name: line.product_name,
           quantity_received: quantity,

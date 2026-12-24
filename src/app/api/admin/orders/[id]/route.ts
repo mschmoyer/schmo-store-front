@@ -4,7 +4,9 @@ import { requireAuth } from '@/lib/auth/session';
 import {
   AGEING_THRESHOLD_DAYS,
   NOT_IN_SHIPSTATION_SQL,
+  ORDER_HELD_SQL,
   ORDER_UNSHIPPED_STATUSES,
+  type LineOption,
   type OrderStatus,
 } from '@/lib/services/orders';
 
@@ -26,6 +28,8 @@ interface OrderItemRow {
   product_id: string;
   product_sku: string;
   product_name: string;
+  variant_title: string | null;
+  variant_options: LineOption[] | null;
   product_image_url: string | null;
   unit_price: string;
   unit_cost: string | null;
@@ -64,7 +68,8 @@ export async function GET(
     // order by guessing a uuid.
     const orderResult = await db.query<OrderDetailRow>(
       `SELECT o.*, (CURRENT_DATE - o.created_at::date) AS age_days,
-              ${NOT_IN_SHIPSTATION_SQL} AS not_in_shipstation
+              ${NOT_IN_SHIPSTATION_SQL} AS not_in_shipstation,
+              ${ORDER_HELD_SQL} AS is_held
          FROM orders o
         WHERE o.id = $1 AND o.store_id = $2`,
       [id, user.storeId]
@@ -81,6 +86,8 @@ export async function GET(
            oi.product_id,
            oi.product_sku,
            oi.product_name,
+           oi.variant_title,
+           oi.variant_options,
            oi.product_image_url,
            oi.unit_price,
            COALESCE(oi.unit_cost, p.cost_price) AS unit_cost,
@@ -88,10 +95,10 @@ export async function GET(
            oi.total_price,
            oi.discount_amount
          FROM order_items oi
-         LEFT JOIN products p ON p.id = oi.product_id
-        WHERE oi.order_id = $1
-        ORDER BY oi.product_name`,
-        [id]
+         LEFT JOIN products p ON p.id = oi.product_id AND p.store_id = oi.store_id
+        WHERE oi.order_id = $1 AND oi.store_id = $2
+        ORDER BY oi.product_name, oi.variant_title, oi.id`,
+        [id, user.storeId]
       ),
 
       db.query<{ code: string; discount_amount: string; used_at: Date | string }>(
@@ -118,6 +125,8 @@ export async function GET(
         productId: row.product_id,
         sku: row.product_sku,
         name: row.product_name,
+        variantTitle: row.variant_title,
+        variantOptions: row.variant_options ?? [],
         imageUrl: row.product_image_url,
         unitPrice,
         unitCost,

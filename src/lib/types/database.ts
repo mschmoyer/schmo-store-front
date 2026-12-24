@@ -833,12 +833,14 @@ export interface InventoryAdjustment {
   /**
    * The tenant.
    *
-   * Not optional. Every adjustment ends in an `UPDATE products`, and a stock write addressed by
+   * Not optional. Every adjustment ends in a stock movement, and a stock write addressed by
    * bare product id is a cross-tenant write waiting for a caller that passes an id from the wrong
    * place. Two of the three services that build this type were doing exactly that.
    */
   store_id: UUID;
   product_id: UUID;
+  /** Which variant moved. Without one, the SKU picks it; a single-variant product needs neither. */
+  variant_id?: UUID;
   sku: string;
   quantity_change: number;
   reason: 'sale' | 'return' | 'damage' | 'theft' | 'found' | 'adjustment' | 'shipment';

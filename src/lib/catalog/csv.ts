@@ -33,6 +33,11 @@ export interface CsvColumn {
    * one of them as a dropped duplicate.
    */
   importOnly?: boolean;
+  /**
+   * Belongs to a variant rather than to the product row, so the single-product import path never
+   * writes it. See `csv-variants.ts`.
+   */
+  variantOnly?: boolean;
 }
 
 /**
@@ -44,6 +49,15 @@ export interface CsvColumn {
 export const CATALOG_CSV_COLUMNS: CsvColumn[] = [
   { header: 'Handle', column: 'slug', type: 'text', aliases: ['slug', 'url'] },
   { header: 'Title', column: 'name', type: 'text', aliases: ['name', 'product'] },
+
+  /* One row per variant, rows of a product sharing a Handle, as Shopify writes them. */
+  { header: 'Option1 Name', column: 'option1_name', type: 'text', variantOnly: true },
+  { header: 'Option1 Value', column: 'option1_value', type: 'text', variantOnly: true },
+  { header: 'Option2 Name', column: 'option2_name', type: 'text', variantOnly: true },
+  { header: 'Option2 Value', column: 'option2_value', type: 'text', variantOnly: true },
+  { header: 'Option3 Name', column: 'option3_name', type: 'text', variantOnly: true },
+  { header: 'Option3 Value', column: 'option3_value', type: 'text', variantOnly: true },
+  { header: 'Variant ID', column: 'variant_id', type: 'text', variantOnly: true },
   { header: 'Variant SKU', column: 'sku', type: 'text', aliases: ['sku', 'code'] },
   { header: 'Variant Barcode', column: 'barcode', type: 'text', aliases: ['barcode', 'gtin', 'upc', 'ean'] },
   { header: 'Vendor', column: 'vendor', type: 'text', aliases: ['brand', 'manufacturer'] },
@@ -83,6 +97,10 @@ export const CATALOG_CSV_COLUMNS: CsvColumn[] = [
   /* Stock is exported for reference and refused on import: a quantity in a spreadsheet cannot say
    * why it changed, and stock only moves through the ledger with a reason attached. */
   { header: 'Variant Inventory Qty', column: null, type: 'integer', readOnly: true },
+  /* Shopify's words: `continue` keeps selling at zero, `deny` stops. */
+  { header: 'Variant Inventory Policy', column: 'allow_backorder', type: 'boolean', aliases: ['backorder', 'allow backorder'] },
+  { header: 'Variant Visible', column: 'variant_visible', type: 'boolean', variantOnly: true },
+  { header: 'Variant Image', column: 'variant_image', type: 'text', variantOnly: true },
   { header: 'Low Stock Threshold', column: 'low_stock_threshold', type: 'integer', aliases: ['low stock'] },
   { header: 'Reorder Point', column: 'reorder_point', type: 'integer', aliases: ['reorder point'] },
   { header: 'Reorder Quantity', column: 'reorder_quantity', type: 'integer', aliases: ['reorder qty'] },
@@ -296,15 +314,15 @@ export function parseCell(raw: string, type: CsvColumn['type']): unknown {
     case 'grams':
       return gramsToPounds(parseNumber(text));
     case 'category':
-      /* The name, as typed. Turning it into a category id needs the database, so the import route
-       * resolves it; this only trims. */
-      return text;
+      /* The name, as typed, less the export's formula guard. Turning it into a category id needs
+       * the database, so the import route resolves it. */
+      return /^'[=+\-@]/.test(text) ? text.slice(1) : text;
     case 'integer':
       return Math.trunc(parseNumber(text));
     case 'boolean': {
       const lower = text.toLowerCase();
-      if (['true', 'yes', 'y', '1', 'shopify', 'tracked'].includes(lower)) return true;
-      if (['false', 'no', 'n', '0', '', 'none', 'untracked'].includes(lower)) return false;
+      if (['true', 'yes', 'y', '1', 'shopify', 'tracked', 'continue'].includes(lower)) return true;
+      if (['false', 'no', 'n', '0', '', 'none', 'untracked', 'deny'].includes(lower)) return false;
       throw new Error(`"${text}" is not yes or no`);
     }
     case 'status': {

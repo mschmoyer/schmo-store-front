@@ -1,0 +1,94 @@
+/* Everything reads the theme's --st-* tokens, so a merchant's preset styles the choices too. */
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--st-space-5);
+}
+
+.group {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.legend {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0;
+  margin-block-end: 0.5rem;
+  font-size: var(--st-small);
+}
+
+.legendName {
+  font-weight: 600;
+  color: var(--st-text);
+}
+
+.legendValue {
+  color: var(--st-text-muted);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
+  padding-inline: 0.9rem;
+  border: 1px solid var(--st-border);
+  border-radius: var(--st-radius-input);
+  background: var(--st-surface-raised);
+  color: var(--st-text);
+  font-size: var(--st-small);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.withSwatch {
+  padding-inline-start: 0.5rem;
+}
+
+.ink {
+  flex: none;
+  inline-size: 1.6rem;
+  block-size: 1.6rem;
+  /* A white swatch on a white card needs an edge of its own. */
+  border: 1px solid var(--st-border);
+  border-radius: 999px;
+}
+
+.choice:hover {
+  border-color: var(--st-text-muted);
+}
+
+/* An inner ring as well as a colour, so the choice shows without telling two colours apart. */
+.choice:has(input:checked) {
+  border-color: var(--st-brand);
+  box-shadow: inset 0 0 0 1px var(--st-brand);
+  font-weight: 600;
+}
+
+.choice:has(input:focus-visible) {
+  outline: 2px solid var(--st-brand);
+  outline-offset: 2px;
+}
+
+.choice[data-state='sold-out'] {
+  color: var(--st-text-muted);
+  text-decoration: line-through;
+}
+
+.choice[data-state='missing'] {
+  color: var(--st-text-muted);
+  border-style: dashed;
+}

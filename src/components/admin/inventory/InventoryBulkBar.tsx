@@ -39,6 +39,7 @@ import table from '@/components/admin/adminTable.module.css';
 /** The subset of a grid row this bar needs. */
 export interface BulkTarget {
   product_id: string;
+  variant_id: string;
   sku: string;
   name: string;
   available: number;
@@ -77,7 +78,7 @@ export function InventoryBulkBar({
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
 
-  const noun = `${selected.length} product${selected.length === 1 ? '' : 's'}`;
+  const noun = `${selected.length} item${selected.length === 1 ? '' : 's'}`;
 
   /*
    * What to order, per line, before the merchant touches anything.
@@ -97,7 +98,7 @@ export function InventoryBulkBar({
 
   const lines = selected.map((row) => ({
     row,
-    quantity: quantities[row.product_id] ?? suggestedQuantity(row)
+    quantity: quantities[row.variant_id] ?? suggestedQuantity(row)
   }));
 
   const orderTotal = lines.reduce(
@@ -106,32 +107,30 @@ export function InventoryBulkBar({
   );
 
   /**
-   * Apply a bulk action to the selection.
+   * Apply a setting to every selected variant.
    *
-   * @param body - The bulk endpoint's payload.
+   * @param body - The setting to change.
    * @param success - What to say when it worked.
    */
   const run = async (body: Record<string, unknown>, success: string) => {
     setBusy(true);
     try {
-      const response = await fetch('/api/admin/products/bulk', {
+      const response = await fetch('/api/admin/inventory/bulk', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...body, product_ids: selected.map((r) => r.product_id) })
+        body: JSON.stringify({
+          ...body,
+          items: selected.map((r) => ({ product_id: r.product_id, variant_id: r.variant_id }))
+        })
       });
       const payload = await response.json();
       if (!response.ok || payload?.success === false) {
         throw new Error(payload?.error ?? `That did not work (${response.status})`);
       }
 
-      const summary = payload.data?.summary;
       notifications.show({
         title: success,
-        /* Per-row outcomes, not one green count — a skipped row is a thing the merchant needs to
-         * know about, and the endpoint already names them. */
-        message: summary
-          ? `${summary.updated} updated${summary.skipped ? `, ${summary.skipped} skipped` : ''}.`
-          : 'Done.',
+        message: `${payload.data.updated} updated.`,
         color: 'green'
       });
       setOpen(null);
@@ -172,6 +171,7 @@ export function InventoryBulkBar({
           order_date: new Date().toISOString().slice(0, 10),
           items: orderable.map((line) => ({
             product_id: line.row.product_id,
+            variant_id: line.row.variant_id,
             product_sku: line.row.sku,
             product_name: line.row.name,
             quantity: line.quantity,
@@ -265,7 +265,7 @@ export function InventoryBulkBar({
         <Stack>
           <NumberInput
             label="Reorder when available stock reaches"
-            description="Applied to every selected product."
+            description="Applied to every selected item."
             min={0}
             allowDecimal={false}
             value={amount}
@@ -276,7 +276,7 @@ export function InventoryBulkBar({
             <Button
               loading={busy}
               disabled={amount === ''}
-              onClick={() => run({ action: 'set_reorder_point', reorder_point: Number(amount) }, 'Reorder point set')}
+              onClick={() => run({ reorder_point: Number(amount) }, 'Reorder point set')}
             >
               Save
             </Button>
@@ -299,7 +299,7 @@ export function InventoryBulkBar({
               loading={busy}
               disabled={amount === ''}
               onClick={() =>
-                run({ action: 'set_low_stock_threshold', low_stock_threshold: Number(amount) }, 'Low-stock level set')
+                run({ low_stock_threshold: Number(amount) }, 'Low-stock level set')
               }
             >
               Save
@@ -311,8 +311,8 @@ export function InventoryBulkBar({
       <Modal opened={open === 'tracking'} onClose={() => setOpen(null)} title="Stock tracking" centered>
         <Stack>
           <Switch
-            label="Track stock for these products"
-            description="Untracked products can always be sold, and do not appear in stock counts."
+            label="Track stock for these items"
+            description="Untracked items can always be sold, and do not appear in stock counts."
             checked={tracking}
             onChange={(event) => setTracking(event.currentTarget.checked)}
           />
@@ -320,7 +320,7 @@ export function InventoryBulkBar({
             <Button variant="default" onClick={() => setOpen(null)}>Cancel</Button>
             <Button
               loading={busy}
-              onClick={() => run({ action: 'set_track_inventory', track_inventory: tracking }, 'Tracking updated')}
+              onClick={() => run({ track_inventory: tracking }, 'Tracking updated')}
             >
               Save
             </Button>
@@ -359,7 +359,7 @@ export function InventoryBulkBar({
             </Table.Thead>
             <Table.Tbody>
               {lines.map(({ row, quantity }) => (
-                <Table.Tr key={row.product_id}>
+                <Table.Tr key={row.variant_id}>
                   <Table.Td>
                     <Text size="sm">{row.name}</Text>
                     <Text size="xs" c="dimmed">{row.sku}</Text>
@@ -377,7 +377,7 @@ export function InventoryBulkBar({
                       onChange={(value) =>
                         setQuantities((current) => ({
                           ...current,
-                          [row.product_id]: Math.max(0, Math.trunc(Number(value) || 0))
+                          [row.variant_id]: Math.max(0, Math.trunc(Number(value) || 0))
                         }))
                       }
                     />

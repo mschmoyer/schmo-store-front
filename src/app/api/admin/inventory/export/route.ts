@@ -28,6 +28,7 @@ import {
   type InventoryFilters
 } from '../_lib/query';
 import { csvRow } from '@/lib/catalog/csv';
+import { variantLabel, type VariantChoice } from '@/lib/inventory/variantLabel';
 
 /** Rows per round trip while streaming. */
 const BATCH = 500;
@@ -36,6 +37,7 @@ const BATCH = 500;
 const COLUMNS = [
   'SKU',
   'Product',
+  'Variant',
   'Category',
   'Supplier',
   'Location count',
@@ -176,6 +178,7 @@ function cellsFor(row: Record<string, unknown>): unknown[] {
   return [
     row.sku,
     row.name,
+    variantLabel(row.options as VariantChoice[]),
     row.category_name ?? '',
     row.supplier_name ?? '',
     row.location_count,
@@ -189,7 +192,7 @@ function cellsFor(row: Record<string, unknown>): unknown[] {
      * be handing to an insurer. */
     unitCost ?? '',
     unitCost === null ? '' : Number(row.value_at_cost) || 0,
-    Number(row.sale_price ?? row.base_price) || 0,
+    Number(row.price) || 0,
     Number(row.value_at_retail) || 0,
     row.units_30d,
     row.units_90d,

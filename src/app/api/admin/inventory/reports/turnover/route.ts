@@ -2,9 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { format, startOfDay, endOfDay, subDays } from 'date-fns';
+import { salesLineMatch, variantOptionsSql } from '@/lib/inventory/variantRows';
+import { variantName, type VariantChoice } from '@/lib/inventory/variantLabel';
 
 interface TurnoverMetrics {
   product_id: string;
+  variant_id: string;
   sku: string;
   name: string;
   category: string;
@@ -27,12 +30,14 @@ interface TurnoverMetrics {
 /** Row shape returned by the turnover sales query. */
 type TurnoverSalesRow = {
   product_id: string;
+  variant_id: string;
+  options: VariantChoice[];
   sku: string;
   name: string;
   category: string;
   current_inventory: number | null;
   cost_price: string | null;
-  base_price: string;
+  price: string;
   total_sales_quantity: number;
   total_sales_revenue: number;
   cost_of_goods_sold: number;
@@ -42,10 +47,10 @@ type TurnoverSalesRow = {
   days_to_sell: number;
 };
 
-/** Row shape of the per-product daily sales trend series. */
+/** Row shape of the per-variant daily sales trend series. */
 interface TurnoverTrendRow {
   [key: string]: unknown;
-  product_id: string;
+  variant_id: string;
   date: Date;
   sales: number;
   inventory: number;
@@ -118,60 +123,52 @@ export async function GET(request: NextRequest) {
      *      AND o.created_at >= NOW() - INTERVAL '90 days';   -> 2972.01
      */
     const salesQuery = `
-      WITH window_sales AS (
-        SELECT
-          oi.product_id,
-          SUM(oi.quantity)                                          AS qty,
-          SUM(oi.quantity * oi.unit_price)                          AS revenue,
-          SUM(oi.quantity * COALESCE(oi.unit_cost, 0))              AS cogs,
-          MAX(o.created_at)                                         AS last_sale_date
-        FROM order_items oi
-        JOIN orders o ON o.id = oi.order_id
-        WHERE o.store_id = $1
-          AND o.status <> 'cancelled'
-          AND o.created_at >= $2
-          AND o.created_at <= $3
-        GROUP BY oi.product_id
-      ),
-      all_time_sales AS (
-        SELECT oi.product_id, MAX(o.created_at) AS last_sale_date
-          FROM order_items oi
-          JOIN orders o ON o.id = oi.order_id
-         WHERE o.store_id = $1 AND o.status <> 'cancelled'
-         GROUP BY oi.product_id
+      WITH sold AS (
+        SELECT vs.variant_id,
+               SUM(oi.quantity) FILTER (WHERE o.created_at >= $2 AND o.created_at <= $3)    AS qty,
+               SUM(oi.quantity * oi.unit_price)
+                 FILTER (WHERE o.created_at >= $2 AND o.created_at <= $3)                   AS revenue,
+               SUM(oi.quantity * COALESCE(oi.unit_cost, 0))
+                 FILTER (WHERE o.created_at >= $2 AND o.created_at <= $3)                   AS cogs,
+               MAX(o.created_at)                                                            AS last_sale_date
+          FROM variant_stock vs
+          JOIN order_items oi ON ${salesLineMatch('oi', 'vs', 'variant_id')}
+          JOIN orders o ON o.id = oi.order_id AND o.store_id = vs.store_id
+         WHERE vs.store_id = $1
+           AND o.status <> 'cancelled'
+         GROUP BY vs.variant_id
       ),
       base AS (
         SELECT
-          p.id                                     AS product_id,
-          p.sku,
-          p.name,
+          vs.product_id,
+          vs.variant_id,
+          vs.sku,
+          vs.product_name                          AS name,
+          ${variantOptionsSql('vs', 'variant_id')} AS options,
+          vs.position,
           COALESCE(c.name, 'Uncategorized')        AS category,
-          p.stock_quantity                         AS current_inventory,
-          p.cost_price,
-          p.base_price,
-          COALESCE(ws.qty, 0)                      AS total_sales_quantity,
-          COALESCE(ws.revenue, 0)                  AS total_sales_revenue,
-          COALESCE(ws.cogs, 0)                     AS cost_of_goods_sold,
-          COALESCE(ws.last_sale_date, ats.last_sale_date) AS last_sale_date,
+          vs.on_hand                               AS current_inventory,
+          vs.cost_price,
+          vs.price,
+          COALESCE(sold.qty, 0)                    AS total_sales_quantity,
+          COALESCE(sold.revenue, 0)                AS total_sales_revenue,
+          COALESCE(sold.cogs, 0)                   AS cost_of_goods_sold,
+          sold.last_sale_date,
           -- Midpoint of opening and closing stock, in units.
-          GREATEST(
-            (p.stock_quantity + (p.stock_quantity + COALESCE(ws.qty, 0))) / 2.0,
-            1
-          )                                        AS average_inventory
-        FROM products p
-        LEFT JOIN categories c ON p.category_id = c.id
-        LEFT JOIN window_sales ws ON ws.product_id = p.id
-        LEFT JOIN all_time_sales ats ON ats.product_id = p.id
-        WHERE p.store_id = $1
-          AND p.is_active = true
+          GREATEST((vs.on_hand + (vs.on_hand + COALESCE(sold.qty, 0))) / 2.0, 1) AS average_inventory
+        FROM variant_stock vs
+        LEFT JOIN categories c ON c.id = vs.category_id AND c.store_id = vs.store_id
+        LEFT JOIN sold ON sold.variant_id = vs.variant_id
+        WHERE vs.store_id = $1
+          AND vs.is_active
       )
       SELECT
         b.*,
         -- COGS over average inventory at cost, annualised across the window.
         CASE
-          WHEN b.average_inventory * COALESCE(b.cost_price, b.base_price * 0.6) = 0 THEN 0
+          WHEN b.average_inventory * COALESCE(b.cost_price, b.price * 0.6) = 0 THEN 0
           ELSE (b.cost_of_goods_sold
-                / (b.average_inventory * COALESCE(b.cost_price, b.base_price * 0.6)))
+                / (b.average_inventory * COALESCE(b.cost_price, b.price * 0.6)))
                * (365.0 / $4::numeric)
         END                                        AS turnover_ratio,
         -- How long the stock on hand would take to sell at the window's rate.
@@ -180,7 +177,7 @@ export async function GET(request: NextRequest) {
           ELSE ROUND(b.current_inventory / (b.total_sales_quantity / $4::numeric))
         END                                        AS days_to_sell
       FROM base b
-      ORDER BY b.name
+      ORDER BY b.name, b.position
     `;
 
     const salesResult = await db.query<TurnoverSalesRow>(salesQuery, [
@@ -191,34 +188,35 @@ export async function GET(request: NextRequest) {
     ]);
 
     /*
-     * The per-product daily trend series. Was hardcoded empty ("we don't have
-     * order data"), so every sparkline in the report was a flat line.
+     * The daily trend series, per variant. Was hardcoded empty ("we don't have order data"), so
+     * every sparkline in the report was a flat line.
      */
     const trendResult = await db.query<TurnoverTrendRow>(
       `SELECT
-         oi.product_id,
+         vs.variant_id,
          DATE(o.created_at)      AS date,
          SUM(oi.quantity)::int   AS sales,
          0                       AS inventory
        FROM order_items oi
        JOIN orders o ON o.id = oi.order_id
+       JOIN variant_stock vs ON vs.store_id = o.store_id AND ${salesLineMatch('oi', 'vs', 'variant_id')}
        WHERE o.store_id = $1
          AND o.status <> 'cancelled'
          AND o.created_at >= $2
          AND o.created_at <= $3
-       GROUP BY oi.product_id, DATE(o.created_at)
+       GROUP BY vs.variant_id, DATE(o.created_at)
        ORDER BY DATE(o.created_at)`,
       [user.storeId, startDate, endDate]
     );
 
-    // Group trend data by product
+    // Group trend data by variant
     const trendDataByProduct = trendResult.rows.reduce<
       Record<string, Array<{ date: string; sales: number; inventory: number }>>
     >((acc, row) => {
-      if (!acc[row.product_id]) {
-        acc[row.product_id] = [];
+      if (!acc[row.variant_id]) {
+        acc[row.variant_id] = [];
       }
-      acc[row.product_id].push({
+      acc[row.variant_id].push({
         date: format(new Date(row.date), 'yyyy-MM-dd'),
         sales: Number(row.sales) || 0,
         inventory: Number(row.inventory) || 0
@@ -264,8 +262,9 @@ export async function GET(request: NextRequest) {
 
       return {
         product_id: row.product_id,
+        variant_id: row.variant_id,
         sku: row.sku,
-        name: row.name,
+        name: variantName(row.name, row.options),
         category: row.category,
         total_sales_quantity: Number(row.total_sales_quantity) || 0,
         total_sales_revenue: Number(row.total_sales_revenue) || 0,
@@ -276,7 +275,7 @@ export async function GET(request: NextRequest) {
         days_to_sell: daysToSell,
         velocity_category: velocityCategory,
         last_sale_date: row.last_sale_date ? format(new Date(row.last_sale_date), 'yyyy-MM-dd') : null,
-        trend_data: trendDataByProduct[row.product_id] || []
+        trend_data: trendDataByProduct[row.variant_id] || []
       };
     });
 
@@ -300,7 +299,7 @@ export async function GET(request: NextRequest) {
        *   -> matches /admin/inventory and /admin/inventory/reports/valuation
        */
       total_inventory_value: salesResult.rows.reduce((sum, row) => {
-        const unitCost = Number(row.cost_price) || Number(row.base_price) * 0.6;
+        const unitCost = Number(row.cost_price) || Number(row.price) * 0.6;
         return sum + (Number(row.current_inventory) || 0) * unitCost;
       }, 0),
       total_sales_revenue: turnoverData.reduce((sum, item) => sum + item.total_sales_revenue, 0)

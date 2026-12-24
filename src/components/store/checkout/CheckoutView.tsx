@@ -33,6 +33,7 @@ import {
 import { formatMoney } from '@/app/store/_lib/present';
 
 import { EmptyCart } from '../states/EmptyStates';
+import { cartLineKey, readHold, rememberHold } from '../cart/cart-lines';
 import { useCart } from '../cart/CartProvider';
 import {
   Notice,
@@ -46,6 +47,8 @@ import styles from './Checkout.module.css';
 /** A server-priced line item returned by the quote endpoint. */
 interface QuotedItem {
   productId: string;
+  variantId: string | null;
+  variantTitle: string | null;
   sku: string;
   name: string;
   quantity: number;
@@ -329,7 +332,7 @@ export function CheckoutView({
     }
   }, []);
 
-  const cartKey = lines.map((line) => `${line.productId}:${line.quantity}`).join('|');
+  const cartKey = lines.map((line) => `${line.key}:${line.quantity}`).join('|');
 
   const refreshQuote = React.useCallback(async () => {
     if (lines.length === 0) {
@@ -346,8 +349,10 @@ export function CheckoutView({
           storeId,
           items: lines.map((line) => ({
             product_id: line.productId,
+            variant_id: line.variantId,
             quantity: line.quantity,
           })),
+          previousHoldId: readHold(storeId),
           couponCode: appliedCode,
           shippingMethod,
           destination: {
@@ -427,8 +432,10 @@ export function CheckoutView({
           storeId,
           items: lines.map((line) => ({
             product_id: line.productId,
+            variant_id: line.variantId,
             quantity: line.quantity,
           })),
+          previousHoldId: readHold(storeId),
           couponCode: appliedCode,
           shippingMethod,
           customer: {
@@ -451,6 +458,8 @@ export function CheckoutView({
       const json = await response.json();
 
       if (json.success && json.data?.url) {
+        // A free order holds nothing; there is no payment page to come back from.
+        rememberHold(storeId, typeof json.data.holdId === 'string' ? json.data.holdId : null);
         // The cart is cleared only once the webhook has created the order, so a
         // cancelled payment returns the shopper to a full cart.
         window.location.href = json.data.url as string;
@@ -493,7 +502,8 @@ export function CheckoutView({
   // 0.024 of layout shift.
   const reviewLines =
     quote?.items.map((item) => ({
-      productId: item.productId,
+      key: cartLineKey(item.productId, item.variantId),
+      variantTitle: item.variantTitle,
       sku: item.sku,
       name: item.name,
       quantity: item.quantity,
@@ -502,7 +512,8 @@ export function CheckoutView({
       imageUrl: item.imageUrl,
     })) ??
     lines.map((line) => ({
-      productId: line.productId,
+      key: line.key,
+      variantTitle: line.variantTitle,
       sku: line.sku,
       name: line.name,
       quantity: line.quantity,
@@ -568,14 +579,16 @@ export function CheckoutView({
             </h2>
             <ul className={styles.reviewList}>
               {reviewLines.map((item) => (
-                <li key={item.productId} className={styles.reviewLine}>
+                <li key={item.key} className={styles.reviewLine}>
                   <span className={styles.reviewMedia}>
                     {item.imageUrl ? (
                       <Image src={item.imageUrl} alt="" fill sizes="56px" />
                     ) : null}
                   </span>
                   <span className={styles.reviewBody}>
-                    <span className={styles.reviewName}>{item.name}</span>
+                    <span className={styles.reviewName}>
+                      {item.variantTitle ? `${item.name} (${item.variantTitle})` : item.name}
+                    </span>
                     <span className={styles.reviewMeta}>
                       {item.sku ? `${item.sku} · ` : ''}
                       {item.unitPrice} × {item.quantity}

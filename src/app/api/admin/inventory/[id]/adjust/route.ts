@@ -18,20 +18,22 @@ import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse, AdminApiError } from '@/lib/api/adminError';
 import { postMovement, recountTo, requireManualReason } from '@/lib/inventory/ledger';
+import { findStockVariant } from '@/lib/inventory/variantRows';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * POST /api/admin/inventory/[id]/adjust
  *
- * Post a stock movement against a product.
+ * Post a stock movement against one variant of a product.
  *
- * Body: `{ reason, delta?, counted?, location_id?, note?, unit_cost? }`. Exactly one of `delta`
- * and `counted` must be present.
+ * Body: `{ variant_id?, reason, delta?, counted?, location_id?, note?, unit_cost? }`. Exactly one of
+ * `delta` and `counted` must be present. `variant_id` may be left out while the product has one
+ * variant.
  *
  * @param request - The incoming request.
  * @param context - Route params carrying the product id.
- * @returns The ledger entry that was written and the product's new position.
+ * @returns The ledger entry that was written and the variant's new position.
  */
 export async function POST(
   request: NextRequest,
@@ -90,10 +92,13 @@ export async function POST(
       throw new AdminApiError(`Add a note explaining this ${reason.replace('_', ' ')}`, 400);
     }
 
+    const variant = await findStockVariant(storeId, id, body.variant_id);
+
     const entry = await db.transaction(async (tx) => {
       const shared = {
         storeId,
         productId: id,
+        variantId: variant.variant_id,
         reason,
         locationId: body.location_id ?? null,
         referenceType: 'manual' as const,
@@ -123,8 +128,8 @@ export async function POST(
       `SELECT COALESCE(SUM(on_hand), 0)::int    AS on_hand,
               COALESCE(SUM(available), 0)::int  AS available,
               COALESCE(SUM(committed), 0)::int  AS committed
-         FROM inventory_levels WHERE store_id = $1 AND product_id = $2`,
-      [storeId, id]
+         FROM inventory_levels WHERE store_id = $1 AND variant_id = $2`,
+      [storeId, variant.variant_id]
     );
 
     const available = position.rows[0]?.available ?? 0;

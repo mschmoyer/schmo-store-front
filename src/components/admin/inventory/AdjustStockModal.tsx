@@ -48,6 +48,7 @@ const HOLD_REASONS = [
 /** The row being adjusted. */
 export interface AdjustTarget {
   product_id: string;
+  variant_id: string;
   sku: string;
   name: string;
   on_hand: number;
@@ -144,7 +145,7 @@ export function AdjustStockModal({
     /* Only fetched when it can matter. A single-location store's roll-up *is* its location
      * balance, and a request per dialog open would be pure waste. */
     if (locations.length > 1) {
-      fetch(`/api/admin/inventory/${target.product_id}`, {
+      fetch(`/api/admin/inventory/${target.product_id}?variant_id=${target.variant_id}`, {
       })
         .then((response) => (response.ok ? response.json() : null))
         .then((payload) => {
@@ -164,7 +165,7 @@ export function AdjustStockModal({
         });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target?.product_id]);
+  }, [target?.variant_id]);
 
   /* The balance the adjustment will actually change: this location's, when we know it. */
   const scoped = locationId ? byLocation[locationId] : undefined;
@@ -243,6 +244,7 @@ export function AdjustStockModal({
       const body =
         mode === 'hold'
           ? {
+              variant_id: target.variant_id,
               quantity: Math.trunc(Number(quantity) || 0),
               release: releasing,
               reason: holdReason,
@@ -250,6 +252,7 @@ export function AdjustStockModal({
               note: note.trim() || null
             }
           : {
+              variant_id: target.variant_id,
               reason: mode === 'count' ? 'cycle_count' : reason,
               ...(mode === 'count' ? { counted: Number(counted) } : { delta }),
               location_id: locationId,

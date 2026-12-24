@@ -350,7 +350,7 @@ export async function POST(request: NextRequest) {
     if (body.unique_sku === true) {
       sku = await freeSku(user.storeId, sku);
     } else {
-      const skuConflict = await db.query('SELECT id FROM products WHERE sku = $1 AND store_id = $2', [
+      const skuConflict = await db.query('SELECT id FROM product_variants WHERE lower(sku) = lower($1) AND store_id = $2', [
         sku,
         user.storeId
       ]);
@@ -516,16 +516,16 @@ function intOrNull(value: unknown): number | null {
  */
 async function freeSku(storeId: string, desired: string): Promise<string> {
   const taken = await db.query<{ sku: string }>(
-    `SELECT sku FROM products
-      WHERE store_id = $1 AND (sku = $2 OR sku LIKE $2 || '-%')`,
+    `SELECT lower(sku) AS sku FROM product_variants
+      WHERE store_id = $1 AND starts_with(lower(sku), lower($2))`,
     [storeId, desired]
   );
   const used = new Set(taken.rows.map((r) => r.sku));
-  if (!used.has(desired)) return desired;
+  if (!used.has(desired.toLowerCase())) return desired;
 
   for (let suffix = 2; suffix < 1000; suffix += 1) {
     const candidate = `${desired}-${suffix}`;
-    if (!used.has(candidate)) return candidate;
+    if (!used.has(candidate.toLowerCase())) return candidate;
   }
   return `${desired}-${Date.now().toString(36)}`;
 }

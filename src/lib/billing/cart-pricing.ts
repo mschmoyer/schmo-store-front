@@ -229,8 +229,12 @@ export function buildStripeLineItems(
       currency: currencyCode,
       unit_amount: item.unitPriceCents,
       product_data: {
-        name: item.name,
-        metadata: { product_id: item.productId, sku: item.sku },
+        name: item.variantTitle ? `${item.name} (${item.variantTitle})` : item.name,
+        metadata: {
+          product_id: item.productId,
+          ...(item.variantId ? { variant_id: item.variantId } : {}),
+          sku: item.sku,
+        },
         ...(item.imageUrl && /^https?:\/\//i.test(item.imageUrl)
           ? { images: [item.imageUrl] }
           : {}),

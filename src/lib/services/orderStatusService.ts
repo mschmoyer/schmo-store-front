@@ -4,14 +4,11 @@ import {
   UUID,
   OrderStatusUpdateData,
   ShipmentData,
-  ShipStationWebhookPayload,
-  InventoryAdjustment
+  ShipStationWebhookPayload
 } from '@/lib/types/database';
 import {
   IntegrationLogRow,
-  OrderItemRow,
   OrderRow,
-  ProductRow,
   ShipmentNotificationRow
 } from '@/lib/types/db-rows';
 
@@ -153,10 +150,8 @@ export class OrderStatusService {
     // Store detailed shipment data
     await this.storeTrackingInfo(order.id, payload);
 
-    // Process inventory adjustments if needed
-    if (order.status !== 'shipped') {
-      await this.processInventoryAdjustments(order.id, 'shipment');
-    }
+    /* No stock movement here. The sale was posted to the ledger when the order line was written;
+     * taking the units again on shipment counted every shipped order twice. */
   }
 
   /**
@@ -461,96 +456,6 @@ export class OrderStatusService {
     ]);
 
     return notificationId;
-  }
-
-  /**
-   * Process inventory adjustments after shipment
-   * @param orderId - Order UUID
-   * @param reason - Reason for inventory adjustment
-   * @returns Promise<void>
-   */
-  private async processInventoryAdjustments(orderId: UUID, reason: string): Promise<void> {
-    // Get order items
-    const orderItems = await db.query<
-      Pick<OrderItemRow, 'product_id' | 'product_sku' | 'quantity'> &
-        Pick<ProductRow, 'track_inventory' | 'store_id'>
-    >(`
-      SELECT oi.product_id, oi.product_sku, oi.quantity, p.track_inventory, p.store_id
-      FROM order_items oi
-      JOIN products p ON oi.product_id = p.id
-      WHERE oi.order_id = $1 AND p.track_inventory = true
-    `, [orderId]);
-
-    // Process each item
-    for (const item of orderItems.rows) {
-      const adjustment: InventoryAdjustment = {
-        store_id: item.store_id,
-        product_id: item.product_id,
-        sku: item.product_sku,
-        quantity_change: -item.quantity,
-        reason: reason as 'sale' | 'return' | 'damage' | 'theft' | 'found' | 'adjustment' | 'shipment',
-        reference_id: orderId,
-        reference_type: 'order',
-        notes: `Inventory adjustment for shipped order - ${reason}`
-      };
-
-      await this.processInventoryAdjustment(adjustment);
-    }
-  }
-
-  /**
-   * Process single inventory adjustment
-   * @param adjustment - Inventory adjustment data
-   * @returns Promise<void>
-   */
-  private async processInventoryAdjustment(adjustment: InventoryAdjustment): Promise<void> {
-    const {
-      product_id,
-      sku,
-      quantity_change,
-      reason,
-      reference_id,
-      reference_type,
-      notes
-    } = adjustment;
-
-    /* `store_id` in the predicate: every query touching tenant data carries one, and a stock write
-     * addressed by bare product id is a cross-tenant write waiting for a caller that passes an id
-     * from the wrong place. */
-    const result = await db.query(`
-      UPDATE products
-      SET
-        stock_quantity = COALESCE(stock_quantity, 0) + $1,
-        updated_at = $2
-      WHERE id = $3 AND store_id = $4
-      RETURNING stock_quantity
-    `, [quantity_change, new Date(), product_id, adjustment.store_id]);
-
-    if (result.rows.length === 0) {
-      throw new Error(`Product not found: ${product_id}`);
-    }
-
-    const newQuantity = result.rows[0].stock_quantity;
-
-    // Log the inventory change
-    await db.query(`
-      INSERT INTO inventory_logs (
-        id, product_id, change_type, quantity_change, quantity_after,
-        reference_type, reference_id, notes, created_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-    `, [
-      uuidv4(),
-      product_id,
-      reason,
-      quantity_change,
-      newQuantity,
-      reference_type,
-      reference_id,
-      notes,
-      new Date()
-    ]);
-
-    console.log(`Inventory adjusted for ${sku}: ${quantity_change} (new total: ${newQuantity})`);
   }
 
   /**

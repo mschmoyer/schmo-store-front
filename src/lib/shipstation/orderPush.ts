@@ -35,7 +35,7 @@ const PUSH_ATTEMPTS = 3;
 const PUSH_RETRY_MS = 1_000;
 
 /** Fulfilment push states stored on `orders.fulfillment_sync_status`. */
-export type FulfillmentSyncStatus = 'pending' | 'queued' | 'pushed' | 'failed' | 'not_applicable';
+export type FulfillmentSyncStatus = 'pending' | 'queued' | 'pushed' | 'failed' | 'not_applicable' | 'on_hold';
 
 /** Payload of a `shipstation_order_push` job. */
 export interface OrderPushJobPayload extends Record<string, unknown> {
@@ -71,11 +71,14 @@ type OrderRowForPush = {
   status: string;
   payment_status: string | null;
   fulfillment_sync_status: string;
+  fulfillment_hold_reason: string | null;
   shipstation_shipment_id: string | null;
 };
 
 /** A line item on the order. */
 type OrderItemRowForPush = {
+  id: string;
+  variant_title: string | null;
   product_sku: string | null;
   product_name: string;
   quantity: number;
@@ -109,6 +112,8 @@ export interface OrderPushResult {
   error?: string;
   /** Set on success when the merchant still has something to fix, such as a missing weight. */
   warning?: string;
+  /** True when the merchant has to release the order first. */
+  held?: boolean;
   /** True when another attempt could plausibly succeed. */
   retryable?: boolean;
 }
@@ -176,6 +181,11 @@ export async function enqueueOrderPush(input: {
   const { orderId, storeId } = input;
 
   try {
+    if (await readHold(orderId, storeId)) {
+      await setFulfillmentSyncStatus(orderId, storeId, 'on_hold', { error: null });
+      return { enqueued: false, reason: 'on_hold' };
+    }
+
     const integration = await getIntegration(storeId, { activeOnly: true });
 
     if (!integration?.apiKey) {
@@ -204,6 +214,22 @@ export async function enqueueOrderPush(input: {
     await setFulfillmentSyncStatus(orderId, storeId, 'failed', { error: message }).catch(() => undefined);
     return { enqueued: false, reason: 'enqueue_failed' };
   }
+}
+
+/**
+ * Why an order must not be shipped yet.
+ *
+ * @param orderId - Order UUID.
+ * @param storeId - Owning store.
+ * @returns The reason, or null when the order is free to go.
+ */
+async function readHold(orderId: string, storeId: string): Promise<string | null> {
+  const result = await db.query<{ fulfillment_hold_reason: string | null }>(
+    `SELECT fulfillment_hold_reason FROM orders
+      WHERE id = $1 AND store_id = $2 AND fulfillment_hold_released_at IS NULL`,
+    [orderId, storeId]
+  );
+  return result.rows[0]?.fulfillment_hold_reason ?? null;
 }
 
 /**
@@ -314,8 +340,9 @@ export async function pushOrderToShipStation(
             shipping_first_name, shipping_last_name, shipping_address_line1,
             shipping_address_line2, shipping_city, shipping_state, shipping_postal_code,
             shipping_country, shipping_amount, shipping_method, tax_amount, total_amount,
-            status, payment_status,
-            fulfillment_sync_status, shipstation_shipment_id
+            status, payment_status, fulfillment_sync_status, shipstation_shipment_id,
+            CASE WHEN fulfillment_hold_released_at IS NULL THEN fulfillment_hold_reason END
+              AS fulfillment_hold_reason
        FROM orders
       WHERE id = $1 AND store_id = $2`,
     [orderId, storeId]
@@ -333,6 +360,11 @@ export async function pushOrderToShipStation(
 
   if (order.status === 'cancelled' || order.payment_status === 'refunded') {
     return { ok: false, error: 'The order was cancelled or refunded', retryable: false };
+  }
+
+  // Checked here and not only when queueing, because this is the one door every push goes through.
+  if (order.fulfillment_hold_reason) {
+    return { ok: false, held: true, error: order.fulfillment_hold_reason, retryable: false };
   }
 
   const integration = await getIntegration(storeId, { activeOnly: true });
@@ -362,10 +394,18 @@ export async function pushOrderToShipStation(
     };
   }
 
+  // What was sold, from the order itself. The catalogue is asked only for what the order does not
+  // know: a weight nobody had entered yet, or anything on an order older than migration 047.
   const itemsResult = await db.query<OrderItemRowForPush>(
-    `SELECT oi.product_sku, oi.product_name, oi.quantity, oi.unit_price, oi.product_id,
-            p.weight, p.weight_unit, p.requires_shipping
+    `SELECT oi.id, oi.product_sku, oi.product_name, oi.variant_title, oi.quantity, oi.unit_price,
+            oi.product_id,
+            COALESCE(oi.weight, v.weight, CASE WHEN oi.variant_id IS NULL THEN p.weight END) AS weight,
+            CASE WHEN oi.weight IS NOT NULL THEN oi.weight_unit
+                 WHEN v.weight IS NOT NULL THEN v.weight_unit
+                 ELSE p.weight_unit END AS weight_unit,
+            COALESCE(oi.requires_shipping, p.requires_shipping) AS requires_shipping
        FROM order_items oi
+       LEFT JOIN product_variants v ON v.id = oi.variant_id AND v.store_id = oi.store_id
        LEFT JOIN products p ON p.id = oi.product_id AND p.store_id = oi.store_id
       WHERE oi.order_id = $1 AND oi.store_id = $2
       ORDER BY oi.created_at ASC`,
@@ -395,11 +435,14 @@ export async function pushOrderToShipStation(
         },
         ship_from: shipFrom,
         items: itemsResult.rows.map((item) => ({
-          name: item.product_name,
+          name: item.variant_title
+            ? `${item.product_name} (${item.variant_title})`
+            : item.product_name,
           sku: item.product_sku ?? item.product_id ?? undefined,
           quantity: item.quantity,
           unit_price: Number(item.unit_price),
-          external_order_item_id: `${order.order_number}-${item.product_sku ?? item.product_id ?? 'item'}`
+          // The line's own id. Built from the SKU, two lines of one SKU would share it.
+          external_order_item_id: `${order.order_number}-${item.id}`
         })),
         // V2 money fields are decimal dollars, which is how this database stores them. No /100
         // conversion here — that bug is specific to the legacy XML feed (P1-6).
@@ -594,6 +637,11 @@ export async function processOrderPushJob(
       error: result.warning ?? null,
       incrementAttempts: true
     });
+    return true;
+  }
+
+  if (result.held) {
+    await setFulfillmentSyncStatus(orderId, storeId, 'on_hold', { error: null });
     return true;
   }
 

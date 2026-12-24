@@ -8,6 +8,7 @@
 import { db } from '@/lib/database/connection';
 import { SHIPPING_OPTIONS } from '@/lib/billing/cart-pricing';
 import { toCents } from '@/lib/billing/money';
+import { describeLineVariant, type LineOption } from '@/lib/services/orders';
 import { SITE_URL } from '@/lib/seo/siteUrl';
 import { describeTracking, renderOrderEmail, type OrderEmailType } from './order-templates';
 import { sendEmail } from './send';
@@ -111,8 +112,14 @@ export async function processOrderEmailJob(
     return true;
   }
 
-  const items = await db.query<{ product_name: string; quantity: number; total_price: string }>(
-    `SELECT product_name, quantity, total_price FROM order_items
+  const items = await db.query<{
+    product_name: string;
+    variant_title: string | null;
+    variant_options: LineOption[] | null;
+    quantity: number;
+    total_price: string;
+  }>(
+    `SELECT product_name, variant_title, variant_options, quantity, total_price FROM order_items
       WHERE order_id = $1 AND store_id = $2 ORDER BY created_at, id`,
     [orderId, storeId]
   );
@@ -127,6 +134,7 @@ export async function processOrderEmailJob(
     currency: order.currency ?? 'USD',
     items: items.rows.map((item) => ({
       name: item.product_name,
+      variant: describeLineVariant(item.variant_title, item.variant_options),
       quantity: item.quantity,
       totalCents: toCents(item.total_price),
     })),

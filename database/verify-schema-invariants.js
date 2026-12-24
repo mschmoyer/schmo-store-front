@@ -846,6 +846,163 @@ const CASES = [
       }
     },
   },
+  {
+    name: 'stock is counted per variant, and the product total is their sum',
+    async run(client) {
+      const { storeId, productId, variants } = await gridProduct(client, 'INV-STOCK');
+      await post(client, storeId, productId, 5, variants[0]);
+      await post(client, storeId, productId, 3, variants[1]);
+      await post(client, storeId, productId, -1, variants[0]);
+      const { rows } = await client.query(
+        `SELECT variant_id, on_hand FROM variant_stock
+          WHERE store_id = $1 AND product_id = $2 ORDER BY position`,
+        [storeId, productId],
+      );
+      const held = rows.map((row) => row.on_hand).join(',');
+      if (held !== '4,3,0,0') throw new Error(`expected 4,3,0,0 across the variants, got ${held}`);
+      const total = await client.query(
+        'SELECT stock_quantity FROM products WHERE id = $1 AND store_id = $2',
+        [productId, storeId],
+      );
+      if (total.rows[0].stock_quantity !== 7) {
+        throw new Error(`product summary reads ${total.rows[0].stock_quantity}, expected 7`);
+      }
+    },
+  },
+  {
+    name: 'a stock change is never guessed among several variants',
+    async run(client) {
+      const { storeId, productId } = await gridProduct(client, 'INV-GUESS');
+      await mustRefuse(client, 'a movement naming only the product', ['P0001'], async () => {
+        await post(client, storeId, productId, 1, null);
+      });
+      await mustRefuse(client, 'a hold naming only the product', ['P0001'], async () => {
+        await client.query(
+          `SELECT * FROM post_inventory_hold($1, $2, 1, 'quarantine'::inventory_reason)`,
+          [storeId, productId],
+        );
+      });
+      await mustRefuse(client, 'writing the product total directly', ['P0001'], async () => {
+        await client.query(
+          'UPDATE products SET stock_quantity = 9 WHERE id = $1 AND store_id = $2',
+          [productId, storeId],
+        );
+      });
+    },
+  },
+  {
+    name: 'a movement cannot name another product\'s variant',
+    async run(client) {
+      const mine = await gridProduct(client, 'INV-MINE');
+      const other = await gridProduct(client, 'INV-THEIRS');
+      await mustRefuse(client, 'a foreign variant', ['23503'], async () => {
+        await post(client, mine.storeId, mine.productId, 1, other.variants[0]);
+      });
+    },
+  },
+  {
+    name: 'a SKU belongs to one variant per store whatever its case, and another store may use it',
+    async run(client) {
+      const storeId = await FIXTURE.store(client);
+      await FIXTURE.product(client, storeId, 'INV-ONE-SKU');
+      const second = await FIXTURE.product(client, storeId, 'INV-OTHER-SKU');
+      await mustRefuse(client, 'two variants sharing a SKU', ['23P01'], async () => {
+        await client.query(
+          `UPDATE product_variants SET sku = 'inv-one-sku' WHERE product_id = $1 AND store_id = $2`,
+          [second, storeId],
+        );
+      });
+      await FIXTURE.product(client, await FIXTURE.store(client), 'INV-ONE-SKU');
+    },
+  },
+  {
+    name: 'a product is capped at 2,048 variants',
+    async run(client) {
+      const storeId = await FIXTURE.store(client);
+      const productId = await FIXTURE.product(client, storeId, 'INV-CAP');
+      const add = (from, to) =>
+        client.query(
+          `INSERT INTO product_variants
+             (store_id, product_id, title, position, option_key, sku, base_price)
+           SELECT $1::uuid, $2::uuid, 'v' || n, 1, 'k' || n, 'CAP-' || n, 1.00
+             FROM generate_series($3::int, $4::int) AS n`,
+          [storeId, productId, from, to],
+        );
+      await add(2, 2048);
+      await mustRefuse(client, 'variant 2,049', ['P0001'], async () => {
+        await add(2049, 2049);
+      });
+    },
+  },
+  {
+    name: 'a product with options summarises its variants',
+    async run(client) {
+      const { storeId, productId, variants } = await gridProduct(client, 'INV-SUM');
+      await client.query(
+        'UPDATE product_variants SET base_price = 4.00 WHERE id = $1 AND store_id = $2',
+        [variants[2], storeId],
+      );
+      const read = async () =>
+        (
+          await client.query('SELECT base_price FROM products WHERE id = $1 AND store_id = $2', [
+            productId,
+            storeId,
+          ])
+        ).rows[0].base_price;
+      if (Number(await read()) !== 4) throw new Error(`cheapest price not shown: ${await read()}`);
+      await client.query(
+        'UPDATE products SET base_price = 99.00 WHERE id = $1 AND store_id = $2',
+        [productId, storeId],
+      );
+      if (Number(await read()) !== 4) throw new Error('a direct price write replaced the summary');
+    },
+  },
+  {
+    name: 'what an order line sold cannot be rewritten',
+    async run(client) {
+      const storeId = await FIXTURE.store(client);
+      const productId = await FIXTURE.product(client, storeId, 'INV-LINE');
+      const order = await client.query(
+        `INSERT INTO orders (store_id, order_number, customer_email, customer_first_name,
+                             customer_last_name, shipping_first_name, shipping_last_name,
+                             shipping_address_line1, shipping_city, shipping_state,
+                             shipping_postal_code, shipping_country, subtotal, total_amount)
+         VALUES ($1, 'INV-1', 'a@example.test', 'A', 'B', 'A', 'B', '1 St', 'Austin', 'TX',
+                 '78701', 'US', 10, 10)
+         RETURNING id`,
+        [storeId],
+      );
+      const line = await client.query(
+        `INSERT INTO order_items (store_id, order_id, product_id, product_sku, product_name,
+                                  quantity, unit_price, total_price, variant_title)
+         VALUES ($1, $2, $3, 'INV-LINE', 'Invariant Fixture', 1, 10, 10, 'XL') RETURNING id`,
+        [storeId, order.rows[0].id, productId],
+      );
+      for (const change of [`variant_title = 'S'`, 'quantity = 2', `product_sku = 'X'`]) {
+        await mustRefuse(client, `rewriting ${change}`, ['23001'], async () => {
+          await client.query(`UPDATE order_items SET ${change} WHERE id = $1`, [line.rows[0].id]);
+        });
+      }
+    },
+  },
+  {
+    name: 'a checkout holds one row per variant',
+    async run(client) {
+      const { storeId, productId, variants } = await gridProduct(client, 'INV-RESERVE');
+      const hold = (variantId) =>
+        client.query(
+          `INSERT INTO checkout_reservations
+             (store_id, hold_id, product_id, variant_id, quantity, expires_at)
+           VALUES ($1, '00000000-0000-4000-8000-000000000001', $2, $3, 1, NOW() + INTERVAL '1 hour')`,
+          [storeId, productId, variantId],
+        );
+      await hold(variants[0]);
+      await hold(variants[1]);
+      await mustRefuse(client, 'a second row for one hold and variant', ['23505'], async () => {
+        await hold(variants[0]);
+      });
+    },
+  },
 ];
 
 /**
@@ -917,6 +1074,44 @@ async function buildGrid(client, storeId, productId) {
     `DELETE FROM product_variants
       WHERE product_id = $1::uuid AND store_id = $2::uuid AND title = 'Default Title'`,
     [productId, storeId],
+  );
+}
+
+/**
+ * A product with four variants (two sizes in two colours), in its own store.
+ *
+ * @param {import('pg').PoolClient} client - A client inside an open transaction.
+ * @param {string} sku - The product's starting SKU.
+ * @returns {Promise<{storeId: string, productId: string, variants: string[]}>} The variants in
+ *   position order.
+ */
+async function gridProduct(client, sku) {
+  const storeId = await FIXTURE.store(client);
+  const productId = await FIXTURE.product(client, storeId, sku);
+  await buildGrid(client, storeId, productId);
+  const { rows } = await client.query(
+    'SELECT id FROM product_variants WHERE product_id = $1 AND store_id = $2 ORDER BY position',
+    [productId, storeId],
+  );
+  return { storeId, productId, variants: rows.map((row) => row.id) };
+}
+
+/**
+ * Post a stock movement.
+ *
+ * @param {import('pg').PoolClient} client - A client inside an open transaction.
+ * @param {string} storeId - The tenant.
+ * @param {string} productId - The product.
+ * @param {number} delta - Units.
+ * @param {string|null} variantId - The variant, or null to leave it unnamed.
+ * @returns {Promise<void>} Resolves once posted.
+ */
+async function post(client, storeId, productId, delta, variantId) {
+  await client.query(
+    `SELECT * FROM post_inventory_movement(
+       p_store_id => $1, p_product_id => $2, p_delta => $3,
+       p_reason => 'correction'::inventory_reason, p_variant_id => $4)`,
+    [storeId, productId, delta, variantId],
   );
 }
 

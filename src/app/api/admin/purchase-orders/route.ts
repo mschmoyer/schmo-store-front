@@ -21,6 +21,7 @@ import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse, AdminApiError } from '@/lib/api/adminError';
 import { CountRow, PurchaseOrderRow } from '@/lib/types/db-rows';
 import type { PaginatedResponse } from '@/lib/types/database';
+import { findStockVariant } from '@/lib/inventory/variantRows';
 
 /** A purchase order row joined with its supplier and line-item count. */
 type PurchaseOrderListRow = PurchaseOrderRow & {
@@ -136,6 +137,8 @@ export async function GET(request: NextRequest) {
 /** One line of a purchase order as the client sends it. */
 interface IncomingItem {
   product_id?: string | null;
+  /** Which variant is being bought. Needed when the product has several. */
+  variant_id?: string | null;
   sku?: string;
   product_sku?: string;
   product_name?: string;
@@ -188,12 +191,17 @@ export async function POST(request: NextRequest) {
       if (!Number.isFinite(unitCost) || unitCost < 0) {
         throw new AdminApiError(`Line ${index + 1}: unit cost must be 0 or more`, 400);
       }
-      if (!sku) {
+      /* A line naming a product takes its SKU from the variant; a free line has to bring one. */
+      if (!sku && !item.product_id) {
         throw new AdminApiError(`Line ${index + 1}: a SKU is required`, 400);
+      }
+      if (item.variant_id && !item.product_id) {
+        throw new AdminApiError(`Line ${index + 1}: name the product along with its variant`, 400);
       }
 
       return {
         productId: item.product_id || null,
+        variantId: item.variant_id || null,
         sku,
         name: String(item.product_name ?? sku).trim(),
         description: item.description ?? null,
@@ -212,20 +220,31 @@ export async function POST(request: NextRequest) {
       }
 
       /*
-       * Every referenced product must belong to this store. Without this a caller could put
-       * another tenant's SKU on their own order, and the receipt would then move that tenant's
-       * stock. Line items keep the SKU as text by design (a supplier's catalogue outlives ours),
-       * but a `product_id` that is set has to be real and ours.
+       * Every referenced product and variant must belong to this store. Without this a caller
+       * could put another tenant's SKU on their own order, and the receipt would then move that
+       * tenant's stock. Line items keep the SKU as text by design (a supplier's catalogue outlives
+       * ours), but a `product_id` that is set has to be real and ours.
        */
-      const productIds = items.map((i) => i.productId).filter((id): id is string => Boolean(id));
-      if (productIds.length > 0) {
-        const owned = await tx.query<{ id: string }>(
-          'SELECT id FROM products WHERE store_id = $1 AND id = ANY($2::uuid[])',
-          [storeId, productIds]
+      for (const [index, item] of items.entries()) {
+        if (!item.productId) continue;
+        const variant = await findStockVariant(storeId, item.productId, item.variantId, tx).catch(
+          (error: unknown) => {
+            if (error instanceof AdminApiError) {
+              throw new AdminApiError(`Line ${index + 1}: ${error.message}`, error.status);
+            }
+            throw error;
+          }
         );
-        if (owned.rows.length !== new Set(productIds).size) {
-          throw new AdminApiError('One of those products is not in this store', 400);
+        item.variantId = variant.variant_id;
+        item.sku = item.sku || variant.sku;
+        /* The document a supplier reads has to say which size. */
+        if (variant.has_options) {
+          item.sku = variant.sku;
+          item.name = variant.display_name;
+        } else {
+          item.name = item.name || variant.product_name;
         }
+        if (!item.sku) throw new AdminApiError(`Line ${index + 1}: a SKU is required`, 400);
       }
 
       const subtotal = items.reduce((sum, i) => sum + i.quantity * i.unitCost, 0);
@@ -287,7 +306,7 @@ export async function POST(request: NextRequest) {
        * trips, each of which could previously have landed on a different connection. */
       const values: unknown[] = [];
       const tuples = items.map((item, i) => {
-        const base = i * 7;
+        const base = i * 8;
         values.push(
           order.id,
           item.productId,
@@ -295,13 +314,15 @@ export async function POST(request: NextRequest) {
           item.name,
           item.description,
           item.quantity,
-          item.unitCost
+          item.unitCost,
+          item.variantId
         );
         /* The placeholders carry explicit casts: `$6 * $7` with two untyped parameters is
          * `unknown * unknown`, which Postgres refuses as ambiguous rather than guessing. */
         return (
           `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, ` +
-          `$${base + 6}::int, 0, $${base + 7}::numeric, $${base + 6}::int * $${base + 7}::numeric)`
+          `$${base + 6}::int, 0, $${base + 7}::numeric, $${base + 6}::int * $${base + 7}::numeric, ` +
+          `$${base + 8}::uuid)`
         );
       });
 
@@ -309,7 +330,7 @@ export async function POST(request: NextRequest) {
       const lineResult = await tx.query(
         `INSERT INTO purchase_order_items (
            purchase_order_id, product_id, product_sku, product_name, product_description,
-           quantity, quantity_received, unit_cost, total_cost
+           quantity, quantity_received, unit_cost, total_cost, variant_id
          ) VALUES ${tuples.join(', ')}
          RETURNING *`,
         values

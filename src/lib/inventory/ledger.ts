@@ -43,6 +43,7 @@ export interface LedgerEntry {
   id: string;
   store_id: string;
   product_id: string;
+  variant_id: string | null;
   location_id: string;
   sku: string;
   reason: InventoryReason;
@@ -60,6 +61,8 @@ export interface LedgerEntry {
 export interface MovementInput {
   storeId: string;
   productId: string;
+  /** Which variant moved. Optional only while the product has one; refused when it has more. */
+  variantId?: string | null;
   /** Signed. Positive adds to stock, negative removes. Zero is rejected. */
   delta: number;
   reason: InventoryReason;
@@ -93,7 +96,7 @@ export async function postMovement(
   }
 
   const sql =
-    'SELECT * FROM post_inventory_movement($1, $2, $3, $4::inventory_reason, $5, $6, $7, $8, $9, $10)';
+    'SELECT * FROM post_inventory_movement($1, $2, $3, $4::inventory_reason, $5, $6, $7, $8, $9, $10, $11)';
   const values = [
     input.storeId,
     input.productId,
@@ -104,7 +107,8 @@ export async function postMovement(
     input.referenceId ?? null,
     input.actorUserId ?? null,
     input.note ?? null,
-    input.unitCost ?? null
+    input.unitCost ?? null,
+    input.variantId ?? null
   ];
 
   /* Branching rather than unioning the two runners: `db.query` and `PoolClient.query` have
@@ -121,6 +125,36 @@ export async function postMovement(
     throw new AdminApiError('The stock movement could not be recorded', 500);
   }
   return entry;
+}
+
+/**
+ * Lock a product and settle which of its variants a stock change is about.
+ *
+ * The product row is taken first by every stock writer and by checkout, so none of them can hold
+ * what another is waiting for.
+ *
+ * @param client - An open transaction.
+ * @param storeId - The tenant.
+ * @param productId - The product.
+ * @param variantId - The variant, or null when the product has only one.
+ * @returns The variant's id.
+ * @throws When the variant is not this product's, or none was named and there are several.
+ */
+export async function lockVariant(
+  client: PoolClient,
+  storeId: string,
+  productId: string,
+  variantId?: string | null
+): Promise<string> {
+  await client.query('SELECT 1 FROM products WHERE id = $1 AND store_id = $2 FOR UPDATE', [
+    productId,
+    storeId
+  ]);
+  const found = await client.query<{ id: string }>(
+    'SELECT resolve_stock_variant($1, $2, $3) AS id',
+    [storeId, productId, variantId ?? null]
+  );
+  return found.rows[0].id;
 }
 
 /**
@@ -158,11 +192,13 @@ export async function recountTo(
     throw new AdminApiError('This store has no stock location to count against', 400);
   }
 
+  const variantId = await lockVariant(client, input.storeId, input.productId, input.variantId);
+
   const current = await client.query<{ on_hand: number }>(
     `SELECT on_hand FROM inventory_levels
-      WHERE store_id = $1 AND product_id = $2 AND location_id = $3
+      WHERE store_id = $1 AND variant_id = $2 AND location_id = $3
       FOR UPDATE`,
-    [input.storeId, input.productId, locationId]
+    [input.storeId, variantId, locationId]
   );
 
   const onHand = current.rows[0]?.on_hand ?? 0;
@@ -173,7 +209,7 @@ export async function recountTo(
    * database anyway. */
   if (delta === 0) return null;
 
-  return postMovement({ ...input, locationId, delta }, client);
+  return postMovement({ ...input, variantId, locationId, delta }, client);
 }
 
 /**
@@ -188,6 +224,7 @@ export async function recountTo(
 export async function transferStock(params: {
   storeId: string;
   productId: string;
+  variantId?: string | null;
   fromLocationId: string;
   toLocationId: string;
   quantity: number;
@@ -203,6 +240,8 @@ export async function transferStock(params: {
   }
 
   return db.transaction(async (tx) => {
+    const variantId = await lockVariant(tx, params.storeId, params.productId, params.variantId);
+
     /*
      * Both level rows are locked up front, in a fixed order, before either leg is posted.
      *
@@ -223,20 +262,20 @@ export async function transferStock(params: {
      */
     await tx.query(
       `SELECT 1 FROM inventory_levels
-        WHERE store_id = $1 AND product_id = $2 AND location_id = ANY($3::uuid[])
+        WHERE store_id = $1 AND variant_id = $2 AND location_id = ANY($3::uuid[])
         ORDER BY location_id
         FOR UPDATE`,
       [
         params.storeId,
-        params.productId,
+        variantId,
         [params.fromLocationId, params.toLocationId].sort()
       ]
     );
 
     const available = await tx.query<{ available: number }>(
       `SELECT available FROM inventory_levels
-        WHERE store_id = $1 AND product_id = $2 AND location_id = $3`,
-      [params.storeId, params.productId, params.fromLocationId]
+        WHERE store_id = $1 AND variant_id = $2 AND location_id = $3`,
+      [params.storeId, variantId, params.fromLocationId]
     );
 
     if ((available.rows[0]?.available ?? 0) < quantity) {
@@ -253,6 +292,7 @@ export async function transferStock(params: {
       {
         storeId: params.storeId,
         productId: params.productId,
+        variantId,
         locationId: params.fromLocationId,
         delta: -quantity,
         reason: 'transfer_out',
@@ -268,6 +308,7 @@ export async function transferStock(params: {
       {
         storeId: params.storeId,
         productId: params.productId,
+        variantId,
         locationId: params.toLocationId,
         delta: quantity,
         reason: 'transfer_in',
@@ -290,13 +331,15 @@ export async function transferStock(params: {
  * @param productId - The product.
  * @param limit - How many entries, newest first.
  * @param offset - Where to start.
+ * @param variantId - Only this variant's movements, or null for all of them.
  * @returns The ledger entries with the acting user's name where one is recorded.
  */
 export async function readLedger(
   storeId: string,
   productId: string,
   limit = 50,
-  offset = 0
+  offset = 0,
+  variantId: string | null = null
 ): Promise<Array<LedgerEntry & { actor_name: string | null; location_name: string }>> {
   const result = await db.query<LedgerEntry & { actor_name: string | null; location_name: string }>(
     `SELECT t.*,
@@ -306,9 +349,10 @@ export async function readLedger(
        LEFT JOIN users u ON u.id = t.actor_user_id
        JOIN inventory_locations l ON l.id = t.location_id
       WHERE t.store_id = $1 AND t.product_id = $2
+        AND ($5::uuid IS NULL OR t.variant_id = $5::uuid)
       ORDER BY t.sequence DESC   -- never created_at: NOW() is transaction start time (migration 034)
       LIMIT $3 OFFSET $4`,
-    [storeId, productId, limit, offset]
+    [storeId, productId, limit, offset, variantId]
   );
   return result.rows;
 }

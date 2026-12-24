@@ -5,7 +5,7 @@ import { productHref, stockState } from '@/app/store/_lib/present';
 import type { ProductRecord } from '@/app/store/_lib/types';
 import type { ResolvedTheme } from '@/lib/storefront-theme';
 
-import { Pill, StockIndicator, StorePrice, cx } from '../ui';
+import { Pill, StockIndicator, StoreLinkButton, StorePrice, cx } from '../ui';
 import { AddToCartButton } from './AddToCartButton';
 import { ProductMark } from './ProductMark';
 import styles from './ProductCard.module.css';
@@ -82,7 +82,7 @@ export function ProductCard({
           ) : (
             // No photograph: a mark generated from the merchant's own palette,
             // never a grey "no image" box.
-            <ProductMark name={product.name} sku={product.sku} />
+            <ProductMark name={product.name} sku={product.hasOptions ? '' : product.sku} />
           )}
 
           {swapSrc ? (
@@ -99,14 +99,25 @@ export function ProductCard({
 
         {card.showQuickAdd && !soldOut ? (
           <div className={styles.quickAdd}>
-            <AddToCartButton
-              productId={product.id}
-              productName={product.name}
-              size="sm"
-              block
-              label="Quick add"
-              hideIcon
-            />
+            {product.hasOptions ? (
+              <StoreLinkButton
+                href={href}
+                size="sm"
+                block
+                aria-label={`Choose options for ${product.name}`}
+              >
+                Choose options
+              </StoreLinkButton>
+            ) : (
+              <AddToCartButton
+                productId={product.id}
+                productName={product.name}
+                size="sm"
+                block
+                label="Quick add"
+                hideIcon
+              />
+            )}
           </div>
         ) : null}
       </div>
@@ -126,6 +137,7 @@ export function ProductCard({
           <StorePrice
             value={product.price}
             compareAt={product.compareAtPrice}
+            from={product.priceVaries}
             currency={currency}
           />
           <StockIndicator state={state} quantity={product.stockQuantity} />

@@ -20,6 +20,7 @@ type ConfirmationStatus = 'paid' | 'processing' | 'open' | 'expired' | 'not_foun
 /** Row shape for the session/order join. */
 interface ConfirmRow extends Record<string, unknown> {
   session_status: string;
+  store_id: string;
   store_slug: string;
   currency: string;
   total_amount: string;
@@ -49,6 +50,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     const result = await db.query<ConfirmRow>(
       `SELECT cs.status        AS session_status,
+              s.id             AS store_id,
               s.store_slug     AS store_slug,
               cs.currency      AS currency,
               cs.total_amount  AS total_amount,
@@ -77,17 +79,19 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     if (row.order_id && row.order_number) {
       const items = await db.query<{
         product_name: string;
+        variant_title: string | null;
         product_sku: string;
         quantity: number;
         unit_price: string;
         total_price: string;
         product_image_url: string | null;
       }>(
-        `SELECT product_name, product_sku, quantity, unit_price, total_price, product_image_url
+        `SELECT product_name, variant_title, product_sku, quantity, unit_price, total_price,
+                product_image_url
            FROM order_items
-          WHERE order_id = $1
-          ORDER BY created_at`,
-        [row.order_id]
+          WHERE order_id = $1 AND store_id = $2
+          ORDER BY created_at, id`,
+        [row.order_id, row.store_id]
       );
 
       return NextResponse.json({
@@ -104,6 +108,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
             storeSlug: row.store_slug,
             items: items.rows.map((item) => ({
               name: item.product_name,
+              variantTitle: item.variant_title,
               sku: item.product_sku,
               quantity: item.quantity,
               unitPrice: item.unit_price,

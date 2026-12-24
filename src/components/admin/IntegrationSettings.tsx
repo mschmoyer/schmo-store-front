@@ -22,6 +22,7 @@ import {
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
+import { showSyncWarnings } from '@/components/admin/sync-warnings';
 import { 
   IconPlug, 
   IconCheck, 
@@ -357,6 +358,7 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
         });
         
         const data = await response.json();
+        showSyncWarnings(data);
         
         if (data.success) {
           const { products, inventory, warehouses, locations } = data.data;
@@ -396,6 +398,7 @@ export function IntegrationSettings({ integration, onUpdate, onDisconnected, loa
         });
         
         const data = await response.json();
+        showSyncWarnings(data);
         
         if (data.success) {
           const { addedCount, updatedCount, totalCount } = data.data;

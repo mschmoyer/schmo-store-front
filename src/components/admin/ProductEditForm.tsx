@@ -40,8 +40,21 @@ interface ImageItem {
   isFeatured?: boolean;
 }
 
+/** The product columns the database writes from the variants once a product has options. */
+const VARIANT_SUMMARY_FIELDS = [
+  'sku',
+  'base_price',
+  'override_price',
+  'sale_price',
+  'cost_price',
+  'weight',
+  'weight_unit',
+  'track_inventory',
+  'allow_backorder'
+] as const;
+
 interface ProductEditFormProps {
-  product: Product;
+  product: Product & { has_options?: boolean };
   categories: Array<{ id: string; name: string }>;
   onSave: (updatedProduct: Partial<Product>) => Promise<void>;
   onCancel: () => void;
@@ -120,6 +133,28 @@ export default function ProductEditForm({
   });
 
   const [hasChanges, setHasChanges] = useState(false);
+  const hasOptions = product.has_options ?? false;
+
+  /*
+   * When options are added or removed, the columns this form edits have been rewritten underneath
+   * it. Take the stored values, or the next save would put the old price back.
+   */
+  const [seenOptions, setSeenOptions] = useState(hasOptions);
+  if (seenOptions !== hasOptions) {
+    setSeenOptions(hasOptions);
+    setFormData(prev => ({
+      ...prev,
+      sku: product.sku || '',
+      base_price: product.base_price || 0,
+      override_price: product.override_price || null,
+      sale_price: product.sale_price || null,
+      cost_price: product.cost_price || null,
+      weight: product.weight ?? null,
+      weight_unit: product.weight_unit || 'lb',
+      track_inventory: product.track_inventory ?? true,
+      allow_backorder: product.allow_backorder ?? false
+    }));
+  }
 
   /*
    * Warn before the tab is closed or reloaded with unsaved work.
@@ -156,6 +191,7 @@ export default function ProductEditForm({
     if (!hasChanges) return;
 
     const intercept = (event: MouseEvent) => {
+      if (event.defaultPrevented) return;
       const anchor = (event.target as HTMLElement | null)?.closest?.('a[href]');
       if (!anchor) return;
 
@@ -210,7 +246,7 @@ export default function ProductEditForm({
       newErrors.name = 'Product name is required';
     }
 
-    if (!formData.sku.trim()) {
+    if (!hasOptions && !formData.sku.trim()) {
       newErrors.sku = 'SKU is required';
     }
 
@@ -220,18 +256,18 @@ export default function ProductEditForm({
 
     // Check for effective display price
     const effectivePrice = formData.override_price || formData.sale_price || formData.base_price;
-    if (effectivePrice === null || effectivePrice === undefined || effectivePrice < 0) {
+    if (!hasOptions && (effectivePrice === null || effectivePrice === undefined || effectivePrice < 0)) {
       newErrors.base_price = 'A valid price must be set (base price, override price, or sale price)';
     }
 
     // Validate override price if set
-    if (formData.override_price !== null && formData.override_price < 0) {
+    if (!hasOptions && formData.override_price !== null && formData.override_price < 0) {
       newErrors.override_price = 'Override price must be 0 or greater';
     }
 
     // Validate sale price against base price or override price
     const referencePrice = formData.override_price || formData.base_price;
-    if (formData.sale_price && formData.sale_price >= referencePrice) {
+    if (!hasOptions && formData.sale_price && formData.sale_price >= referencePrice) {
       newErrors.sale_price = 'Sale price must be less than the reference price (override or base price)';
     }
 
@@ -271,12 +307,15 @@ export default function ProductEditForm({
        * sync skips locked fields. So the form sends the fields as themselves and nothing is pinned
        * that the merchant did not deliberately edit.
        */
-      const saveData = {
+      const saveData: Record<string, unknown> = {
         ...formData,
         sale_price: formData.sale_price || null,
         cost_price: formData.cost_price || null,
         override_price: formData.override_price || null
       };
+      if (hasOptions) {
+        for (const field of VARIANT_SUMMARY_FIELDS) delete saveData[field];
+      }
 
       await onSave(saveData as Parameters<typeof onSave>[0]);
       setHasChanges(false);
@@ -332,14 +371,16 @@ export default function ProductEditForm({
                 error={validationErrors.name}
                 description={product.name && !formData.name ? `Using integration value: ${product.name}` : undefined}
               />
-              <TextInput
-                label="SKU"
-                placeholder="Enter SKU"
-                value={formData.sku}
-                onChange={(e) => handleFieldChange('sku', e.target.value)}
-                error={validationErrors.sku}
-                required
-              />
+              {!hasOptions && (
+                <TextInput
+                  label="SKU"
+                  placeholder="Enter SKU"
+                  value={formData.sku}
+                  onChange={(e) => handleFieldChange('sku', e.target.value)}
+                  error={validationErrors.sku}
+                  required
+                />
+              )}
             </Group>
 
             <Group>
@@ -388,77 +429,84 @@ export default function ProductEditForm({
         </Card>
 
         {/* Pricing */}
-        <Card withBorder p="md">
-          <Stack gap="md">
-            <Text size="md" fw={600}>Pricing</Text>
+        {hasOptions ? (
+          <Alert icon={<IconInfoCircle size={16} />} variant="light">
+            This product has options, so SKU, barcode, price, cost, weight, stock and backorder are set
+            per variant under Options and variants below.
+          </Alert>
+        ) : (
+          <Card withBorder p="md">
+            <Stack gap="md">
+              <Text size="md" fw={600}>Pricing</Text>
             
-            <Group grow>
-              <NumberInput
-                label="Price"
-                placeholder="0.00"
-                value={formData.base_price}
-                onChange={(value) => handleFieldChange('base_price', value)}
-                error={validationErrors.base_price}
-                description="Editing this claims it from ShipStation — the sync will not overwrite it"
-                min={0}
-                step={0.01}
-                decimalScale={2}
-                leftSection="$"
-              />
-              <NumberInput
-                label="Override Price"
-                placeholder="Leave empty to use base price"
-                value={formData.override_price || undefined}
-                onChange={(value) => handleFieldChange('override_price', value)}
-                error={validationErrors.override_price}
-                description="Set custom price that overrides integration price"
-                min={0}
-                step={0.01}
-                decimalScale={2}
-                leftSection="$"
-              />
-              <NumberInput
-                label="Sale Price"
-                placeholder="0.00 (optional)"
-                value={formData.sale_price || undefined}
-                onChange={(value) => handleFieldChange('sale_price', value)}
-                error={validationErrors.sale_price}
-                description="Temporary promotional price"
-                min={0}
-                step={0.01}
-                decimalScale={2}
-                leftSection="$"
-              />
-              <NumberInput
-                label="Cost Price"
-                placeholder="0.00 (optional)"
-                value={formData.cost_price || undefined}
-                onChange={(value) => handleFieldChange('cost_price', value)}
-                min={0}
-                step={0.01}
-                decimalScale={2}
-                leftSection="$"
-              />
-            </Group>
+              <Group grow>
+                <NumberInput
+                  label="Price"
+                  placeholder="0.00"
+                  value={formData.base_price}
+                  onChange={(value) => handleFieldChange('base_price', value)}
+                  error={validationErrors.base_price}
+                  description="Editing this claims it from ShipStation — the sync will not overwrite it"
+                  min={0}
+                  step={0.01}
+                  decimalScale={2}
+                  leftSection="$"
+                />
+                <NumberInput
+                  label="Override Price"
+                  placeholder="Leave empty to use base price"
+                  value={formData.override_price || undefined}
+                  onChange={(value) => handleFieldChange('override_price', value)}
+                  error={validationErrors.override_price}
+                  description="Set custom price that overrides integration price"
+                  min={0}
+                  step={0.01}
+                  decimalScale={2}
+                  leftSection="$"
+                />
+                <NumberInput
+                  label="Sale Price"
+                  placeholder="0.00 (optional)"
+                  value={formData.sale_price || undefined}
+                  onChange={(value) => handleFieldChange('sale_price', value)}
+                  error={validationErrors.sale_price}
+                  description="Temporary promotional price"
+                  min={0}
+                  step={0.01}
+                  decimalScale={2}
+                  leftSection="$"
+                />
+                <NumberInput
+                  label="Cost Price"
+                  placeholder="0.00 (optional)"
+                  value={formData.cost_price || undefined}
+                  onChange={(value) => handleFieldChange('cost_price', value)}
+                  min={0}
+                  step={0.01}
+                  decimalScale={2}
+                  leftSection="$"
+                />
+              </Group>
 
-            {/* Display Price Indicator */}
-            <Alert icon={<IconInfoCircle size={16} />} color="ink" variant="light">
-              <Text size="sm" fw={500}>Customer Display Price: ${Number(formData.override_price || formData.sale_price || formData.base_price || 0).toFixed(2)}</Text>
-              <Text size="xs" c="dimmed">
-                Priority: Override Price → Sale Price → Base Price
-                {formData.override_price && " (Using Override Price)"}
-                {!formData.override_price && formData.sale_price && " (Using Sale Price)"}
-                {!formData.override_price && !formData.sale_price && " (Using Base Price)"}
-              </Text>
-            </Alert>
-
-            {formData.sale_price && formData.sale_price < (formData.override_price || formData.base_price) && (
-              <Alert icon={<IconInfoCircle size={16} />} color="green" variant="light">
-                Sale discount: {Math.round((((formData.override_price || formData.base_price) - formData.sale_price) / (formData.override_price || formData.base_price)) * 100)}%
+              {/* Display Price Indicator */}
+              <Alert icon={<IconInfoCircle size={16} />} color="ink" variant="light">
+                <Text size="sm" fw={500}>Customer Display Price: ${Number(formData.override_price || formData.sale_price || formData.base_price || 0).toFixed(2)}</Text>
+                <Text size="xs" c="dimmed">
+                  Priority: Override Price → Sale Price → Base Price
+                  {formData.override_price && " (Using Override Price)"}
+                  {!formData.override_price && formData.sale_price && " (Using Sale Price)"}
+                  {!formData.override_price && !formData.sale_price && " (Using Base Price)"}
+                </Text>
               </Alert>
-            )}
-          </Stack>
-        </Card>
+
+              {formData.sale_price && formData.sale_price < (formData.override_price || formData.base_price) && (
+                <Alert icon={<IconInfoCircle size={16} />} color="green" variant="light">
+                  Sale discount: {Math.round((((formData.override_price || formData.base_price) - formData.sale_price) / (formData.override_price || formData.base_price)) * 100)}%
+                </Alert>
+              )}
+            </Stack>
+          </Card>
+        )}
 
         {/* Images */}
         <Card withBorder p="md">
@@ -548,19 +596,21 @@ export default function ProductEditForm({
             <Text size="md" fw={600}>Shipping</Text>
 
             <Group grow>
-              <NumberInput
-                label="Weight"
-                value={formData.weight ?? undefined}
-                onChange={(value) => handleFieldChange('weight', value)}
-                min={0}
-                step={0.01}
-                decimalScale={2}
-                rightSection={
-                  <Text size="xs" c="dimmed" pr="xs">
-                    {formData.weight_unit || 'lb'}
-                  </Text>
-                }
-              />
+              {!hasOptions && (
+                <NumberInput
+                  label="Weight"
+                  value={formData.weight ?? undefined}
+                  onChange={(value) => handleFieldChange('weight', value)}
+                  min={0}
+                  step={0.01}
+                  decimalScale={2}
+                  rightSection={
+                    <Text size="xs" c="dimmed" pr="xs">
+                      {formData.weight_unit || 'lb'}
+                    </Text>
+                  }
+                />
+              )}
               <NumberInput
                 label="Length"
                 value={formData.length ?? undefined}
@@ -598,20 +648,22 @@ export default function ProductEditForm({
           <Stack gap="md">
             <Text size="md" fw={600}>Inventory</Text>
 
-            <Group justify="space-between">
-              <Box>
-                <Text size="sm" fw={500}>Track inventory</Text>
-                <Text size="xs" c="dimmed">
-                  Count stock for this product and stop it selling when there is none
-                </Text>
-              </Box>
-              <Switch
-                checked={formData.track_inventory}
-                onChange={(e) => handleFieldChange('track_inventory', e.currentTarget.checked)}
-              />
-            </Group>
+            {!hasOptions && (
+              <Group justify="space-between">
+                <Box>
+                  <Text size="sm" fw={500}>Track inventory</Text>
+                  <Text size="xs" c="dimmed">
+                    Count stock for this product and stop it selling when there is none
+                  </Text>
+                </Box>
+                <Switch
+                  checked={formData.track_inventory}
+                  onChange={(e) => handleFieldChange('track_inventory', e.currentTarget.checked)}
+                />
+              </Group>
+            )}
 
-            {formData.track_inventory && (
+            {(hasOptions || formData.track_inventory) && (
               <>
                 <Group grow>
                   <NumberInput
@@ -637,31 +689,35 @@ export default function ProductEditForm({
                   />
                 </Group>
 
-                <Group justify="space-between">
-                  <Box>
-                    <Text size="sm" fw={500}>Allow backorders</Text>
-                    <Text size="xs" c="dimmed">
-                      Let customers buy this when it is out of stock
-                    </Text>
-                  </Box>
-                  <Switch
-                    checked={formData.allow_backorder}
-                    onChange={(e) => handleFieldChange('allow_backorder', e.currentTarget.checked)}
-                  />
-                </Group>
+                {!hasOptions && (
+                  <>
+                    <Group justify="space-between">
+                      <Box>
+                        <Text size="sm" fw={500}>Allow backorders</Text>
+                        <Text size="xs" c="dimmed">
+                          Let customers buy this when it is out of stock
+                        </Text>
+                      </Box>
+                      <Switch
+                        checked={formData.allow_backorder}
+                        onChange={(e) => handleFieldChange('allow_backorder', e.currentTarget.checked)}
+                      />
+                    </Group>
 
-                {/* Stock itself is not editable here. It moves through the inventory page, where a
-                    reason is recorded — a quantity typed into a product form cannot say what
-                    happened to the units. */}
-                <Alert icon={<IconInfoCircle size={16} />} variant="light">
-                  <Text size="sm">
-                    Stock levels are changed on the{' '}
-                    <Anchor component={Link} href="/admin/inventory" size="sm">
-                      inventory page
-                    </Anchor>
-                    , where each movement records why it happened.
-                  </Text>
-                </Alert>
+                    {/* Stock itself is not editable here. It moves through the inventory page, where a
+                        reason is recorded — a quantity typed into a product form cannot say what
+                        happened to the units. */}
+                    <Alert icon={<IconInfoCircle size={16} />} variant="light">
+                      <Text size="sm">
+                        Stock levels are changed on the{' '}
+                        <Anchor component={Link} href="/admin/inventory" size="sm">
+                          inventory page
+                        </Anchor>
+                        , where each movement records why it happened.
+                      </Text>
+                    </Alert>
+                  </>
+                )}
               </>
             )}
           </Stack>

@@ -113,7 +113,7 @@ async function syncProducts(apiKey: string, storeId: string): Promise<SyncResult
     // Create a map of SKU to inventory for quick lookup
     const inventoryMap = new Map();
     allInventory.forEach(item => {
-      inventoryMap.set(item.sku, item.available || 0);
+      inventoryMap.set(item.sku.toLowerCase(), item.available || 0);
     });
     
     // Ensure "Other" category exists for this store
@@ -128,7 +128,7 @@ async function syncProducts(apiKey: string, storeId: string): Promise<SyncResult
         );
         
         // Get stock quantity from inventory map
-        const stockQuantity = inventoryMap.get(product.sku) || 0;
+        const stockQuantity = inventoryMap.get(product.sku.toLowerCase()) || 0;
         
         // Get category ID - check for category in ShipStation data
         const categoryName = product.product_category?.name || product.category || 'Other';
@@ -150,7 +150,9 @@ async function syncProducts(apiKey: string, storeId: string): Promise<SyncResult
                 featured_image_url = CASE WHEN 'featured_image_url' = ANY(field_locks) OR $11::boolean
                                           THEN featured_image_url ELSE $5 END,
                 is_active = $6,
-                stock_quantity = $7,
+                stock_quantity = CASE WHEN EXISTS (SELECT 1 FROM product_options o
+                                        WHERE o.product_id = products.id AND o.store_id = products.store_id)
+                                      THEN stock_quantity ELSE $7 END,
                 category_id = $8,
                 updated_at = NOW()
               WHERE shipstation_product_id = $9 AND store_id = $10

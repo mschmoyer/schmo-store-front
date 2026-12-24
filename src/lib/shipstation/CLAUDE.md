@@ -46,7 +46,7 @@ the file.
   `/v2/fulfillments` on `create_date_start`; `sort_by=modified_at` is a 500 on the latter.
 - **`/v2/inventory*` pages by cursor and ignores `page`.** The rest page by number.
 - **`/v2/inventory?sku=` takes one parameter per SKU, 50 at most.** A comma list is a 400.
-- **Two products may share a SKU.** We keep the first and log the count of the others.
+- **Two products may share a SKU.** We keep the first and warn about the others.
 - **Carrier codes can exceed 20 characters**, the width of `orders.carrier_code`.
 - Marking shipped cannot be undone by cancelling. When testing live, cancel shipments; never buy labels.
 
@@ -116,7 +116,7 @@ Orders out ───────────────────────
       → orderPush.enqueueOrderPush() → job_queue   (after the transaction commits)
       → route: after() → storeRefresh.drainStoreQueue(storeId)
       → orderPush.processOrderPushJob() → look up, then POST /v2/shipments (create_sales_order: true)
-      → orders.fulfillment_sync_status: pending → queued → pushed | failed
+      → orders.fulfillment_sync_status: pending → queued → pushed | failed, or on_hold
   Not there? → flagged in /admin/orders (NOT_IN_SHIPSTATION_SQL) → POST /api/admin/orders/[id]/push
 
 Tracking in ─────────────────────────────────────────────────────────────────
@@ -289,14 +289,31 @@ pages, a writer in `sync.ts`, the `runSyncPage` switch, and `scripts/shipstation
 ## Order push
 
 Nothing here buys a label. The parcel weight is the sum of the products' weights; when any is unknown
-the order is still sent, at zero, with a warning on the order naming the SKUs. A paid order is never
-held back.
+the order is still sent, at zero, with a warning on the order naming the SKUs.
+
+Each line goes out as it was sold: the SKU, options and weight come from the snapshot on
+`order_items`, never from the product as it is now.
+
+A paid order is held back in one case: `orders.fulfillment_hold_reason` is set, because it came up
+short or its variant was deleted or given another SKU. Both `enqueueOrderPush` and
+`pushOrderToShipStation` check it. A merchant sends it with `POST /api/admin/orders/[id]/release`.
 
 `orders.fulfillment_sync_status` moves `pending → queued → pushed | failed` (plus
-`not_applicable`). Idempotent by construction: a non-null `orders.shipstation_shipment_id` short-
+`not_applicable`, and `on_hold`, which is not a failure and is never retried automatically). Idempotent by construction: a non-null `orders.shipstation_shipment_id` short-
 circuits the push, an advisory lock stops two running at once, and each attempt looks the order up
 before creating it. The create is never retried blind. A body-level rejection is not retryable — the
 payload is wrong and retrying will not fix it.
+
+## Variants
+
+Stock and catalogue records are matched by SKU to a **variant**, never to a product with options.
+SKUs are unique per store, by constraint. A catalogue record for a variant of a multi-variant product
+only links it and fills in a missing weight; the merchant's price and name stay.
+
+Letter case never tells two SKUs apart: compare with `lower()` in SQL and `sameSku()` in code. Stock and
+orders go by SKU, not by ShipStation's id, so a record that disagrees with us (a SKU changed on one side,
+a second record with the same SKU, an id and SKU naming different variants) is left alone and returned in
+`warnings`, which the Sync buttons show. A background sync only logs them.
 
 ## Data model
 

@@ -105,6 +105,7 @@ interface WarehouseBreakdown {
 
 interface TopProduct {
   product_id: string;
+  variant_id: string;
   sku: string;
   name: string;
   category: string;
@@ -844,7 +845,7 @@ export default function StockValuationReport({ }: StockValuationReportProps) {
                 </Table.Thead>
                 <Table.Tbody>
                   {data.top_products.map((product) => (
-                    <Table.Tr key={product.product_id}>
+                    <Table.Tr key={product.variant_id}>
                       <Table.Td>
                         <Text size="sm" fw={500}>{product.sku}</Text>
                       </Table.Td>

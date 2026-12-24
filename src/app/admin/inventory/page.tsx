@@ -80,6 +80,7 @@ import {
 import { LocationsModal } from '@/components/admin/inventory/LocationsModal';
 import { InventoryBulkBar } from '@/components/admin/inventory/InventoryBulkBar';
 import { LedgerDrawer } from '@/components/admin/inventory/LedgerDrawer';
+import { variantLabel, variantName, type VariantChoice } from '@/lib/inventory/variantLabel';
 import {
   INVENTORY_VIEWS,
   useInventoryParams,
@@ -91,6 +92,10 @@ import styles from './inventory.module.css';
 /** One row of the inventory grid. */
 interface InventoryRow {
   product_id: string;
+  /** One row per variant: this is the row's identity. */
+  variant_id: string;
+  has_options: boolean;
+  options: VariantChoice[];
   sku: string;
   name: string;
   featured_image_url: string | null;
@@ -268,24 +273,25 @@ export default function InventoryPage(): React.ReactElement {
   }, []);
 
   /**
-   * Save an inventory setting on one product.
+   * Save an inventory setting on one variant.
    *
-   * @param productId - The product.
+   * @param target - The row's product and variant.
    * @param body - The settings to change.
    */
   const saveSetting = useCallback(
-    async (productId: string, body: Record<string, unknown>) => {
-      const payload = await authFetch(`/api/admin/inventory/${productId}`, {
+    async (target: InventoryRow, body: Record<string, unknown>) => {
+      const payload = await authFetch(`/api/admin/inventory/${target.product_id}`, {
         method: 'PUT',
-        body: JSON.stringify(body)
+        body: JSON.stringify({ ...body, variant_id: target.variant_id })
       });
       setRows((current) =>
         current.map((row) =>
-          row.product_id === productId
+          row.variant_id === target.variant_id
             ? {
                 ...row,
                 ...payload.data.product,
                 product_id: row.product_id,
+                variant_id: row.variant_id,
                 unit_cost:
                   payload.data.product.cost_price === null
                     ? null
@@ -606,7 +612,7 @@ export default function InventoryPage(): React.ReactElement {
                       indeterminate={selectedIds.length > 0 && selectedIds.length < rows.length}
                       onChange={(event) => {
                         const checked = event.currentTarget.checked;
-                        setSelectedIds(checked ? rows.map((r) => r.product_id) : []);
+                        setSelectedIds(checked ? rows.map((r) => r.variant_id) : []);
                       }}
                     />
                   </Table.Th>
@@ -693,13 +699,13 @@ export default function InventoryPage(): React.ReactElement {
 
               <Table.Tbody>
                 {rows.map((row) => (
-                  <Table.Tr key={row.product_id}>
+                  <Table.Tr key={row.variant_id}>
                     <Table.Td>
                       {/* Named for the product, not a row of twenty identical "checkbox"
                           announcements. */}
                       <Checkbox
-                        aria-label={`Select ${row.name}`}
-                        checked={selectedIds.includes(row.product_id)}
+                        aria-label={`Select ${variantName(row.name, row.options)}`}
+                        checked={selectedIds.includes(row.variant_id)}
                         onChange={(event) => {
                           /* Read before the updater runs. React nulls `currentTarget` once the
                            * handler returns, so reading it inside the functional update — which is
@@ -707,8 +713,8 @@ export default function InventoryPage(): React.ReactElement {
                           const checked = event.currentTarget.checked;
                           setSelectedIds((current) =>
                             checked
-                              ? [...current, row.product_id]
-                              : current.filter((id) => id !== row.product_id)
+                              ? [...current, row.variant_id]
+                              : current.filter((id) => id !== row.variant_id)
                           );
                         }}
                       />
@@ -725,6 +731,9 @@ export default function InventoryPage(): React.ReactElement {
                           <Link href={`/admin/products/${row.product_id}`} className={styles.name}>
                             {row.name}
                           </Link>
+                          {row.options.length > 0 && (
+                            <span className={table.sub}>{variantLabel(row.options)}</span>
+                          )}
                           <Group gap={6}>
                             <span className={table.code}>{row.sku}</span>
                             <span className={styles.state} data-state={row.state}>
@@ -790,7 +799,7 @@ export default function InventoryPage(): React.ReactElement {
 
                     <Table.Td className={table.numeric}>
                       <InlineEdit
-                        label={`Reorder point for ${row.name}`}
+                        label={`Reorder point for ${variantName(row.name, row.options)}`}
                         value={row.reorder_point}
                         placeholder={
                           row.suggested_reorder_point === null
@@ -798,17 +807,17 @@ export default function InventoryPage(): React.ReactElement {
                             : `${row.suggested_reorder_point} suggested`
                         }
                         render={(value) => <span>{Number(value).toLocaleString()}</span>}
-                        onCommit={(next) => saveSetting(row.product_id, { reorder_point: next })}
+                        onCommit={(next) => saveSetting(row, { reorder_point: next })}
                       />
                     </Table.Td>
 
                     <Table.Td className={table.numeric}>
                       <InlineEdit
-                        label={`Unit cost for ${row.name}`}
+                        label={`Unit cost for ${variantName(row.name, row.options)}`}
                         value={row.unit_cost}
                         placeholder="Not set"
                         render={(value) => <Price value={Number(value)} />}
-                        onCommit={(next) => saveSetting(row.product_id, { unit_cost: next })}
+                        onCommit={(next) => saveSetting(row, { unit_cost: next })}
                       />
                     </Table.Td>
 
@@ -827,7 +836,7 @@ export default function InventoryPage(): React.ReactElement {
                     <Table.Td>
                       <Menu position="bottom-end" withinPortal>
                         <Menu.Target>
-                          <ActionIcon variant="subtle" aria-label={`Actions for ${row.name}`}>
+                          <ActionIcon variant="subtle" aria-label={`Actions for ${variantName(row.name, row.options)}`}>
                             <IconDots size={16} />
                           </ActionIcon>
                         </Menu.Target>
@@ -836,8 +845,9 @@ export default function InventoryPage(): React.ReactElement {
                             onClick={() =>
                               setAdjusting({
                                 product_id: row.product_id,
+                                variant_id: row.variant_id,
                                 sku: row.sku,
-                                name: row.name,
+                                name: variantName(row.name, row.options),
                                 on_hand: row.on_hand,
                                 available: row.available,
                                 committed: row.committed,
@@ -856,8 +866,9 @@ export default function InventoryPage(): React.ReactElement {
                               onClick={() =>
                                 setTransferring({
                                   product_id: row.product_id,
+                                  variant_id: row.variant_id,
                                   sku: row.sku,
-                                  name: row.name
+                                  name: variantName(row.name, row.options)
                                 })
                               }
                             >
@@ -866,7 +877,12 @@ export default function InventoryPage(): React.ReactElement {
                           )}
                           <Menu.Item
                             leftSection={<IconHistory size={14} />}
-                            onClick={() => setViewingHistory(row)}
+                            onClick={() =>
+                              setViewingHistory({
+                                ...row,
+                                name: variantName(row.name, row.options)
+                              })
+                            }
                           >
                             Stock history
                           </Menu.Item>
@@ -917,11 +933,12 @@ export default function InventoryPage(): React.ReactElement {
 
       <InventoryBulkBar
         selected={rows
-          .filter((row) => selectedIds.includes(row.product_id))
+          .filter((row) => selectedIds.includes(row.variant_id))
           .map((row) => ({
             product_id: row.product_id,
+            variant_id: row.variant_id,
             sku: row.sku,
-            name: row.name,
+            name: variantName(row.name, row.options),
             available: Number(row.available) || 0,
             incoming: Number(row.incoming) || 0,
             reorder_point: row.reorder_point,

@@ -575,12 +575,7 @@ export class JobQueueService {
         throw new Error('Missing required field: order_id');
       }
 
-      const shipmentData = payloadObject(payload, 'shipment_data');
-
-      return await inventoryService.updateInventoryAfterShipment(orderId, {
-        tracking_number: shipmentData ? payloadString(shipmentData, 'tracking_number') : undefined,
-        carrier: shipmentData ? payloadString(shipmentData, 'carrier') : undefined
-      });
+      return await inventoryService.updateInventoryAfterShipment(orderId);
 
     } catch (error) {
       console.error('Error processing inventory update job:', error);

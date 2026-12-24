@@ -9,6 +9,8 @@ import {
   periodDelta,
   type GrossProfitRow,
 } from '@/lib/services/orders';
+import { variantOptionsSql } from '@/lib/inventory/variantRows';
+import { variantName, type VariantChoice } from '@/lib/inventory/variantLabel';
 
 /** The trailing window the dashboard reports on, in days. */
 const WINDOW_DAYS = 30;
@@ -157,24 +159,23 @@ export async function GET(request: NextRequest) {
        * true 2). It now reads the threshold, matching the Products and
        * Inventory queries exactly.
        *
-       * Verified: SELECT COUNT(*) FROM products WHERE store_id = '650e8400-…0001'
-       *   AND is_active AND track_inventory AND stock_quantity > 0
-       *   AND stock_quantity <= low_stock_threshold;  -> 2
+       * Counted per variant: a size that has run out is low stock even when the others have not.
        */
       db.query(`
         SELECT
           p.name,
-          p.base_price,
-          p.stock_quantity,
-          p.low_stock_threshold,
-          p.featured_image_url
-        FROM products p
-        WHERE p.store_id = $1
-          AND p.is_active = true
-          AND p.track_inventory = true
-          AND p.stock_quantity <= p.low_stock_threshold
-        ORDER BY p.stock_quantity ASC
-        LIMIT 10
+          vs.price AS base_price,
+          vs.on_hand AS stock_quantity,
+          vs.low_stock_threshold,
+          p.featured_image_url,
+          ${variantOptionsSql('vs', 'variant_id')} AS options
+        FROM variant_stock vs
+        JOIN products p ON p.id = vs.product_id AND p.store_id = vs.store_id
+        WHERE vs.store_id = $1
+          AND vs.is_active
+          AND vs.track_inventory
+          AND vs.on_hand <= vs.low_stock_threshold
+        ORDER BY vs.on_hand ASC
       `, [user.storeId]),
 
       /*
@@ -355,7 +356,11 @@ export async function GET(request: NextRequest) {
         stats,
         recentActivity: recentActivity.rows,
         topProducts: topProducts.rows,
-        lowStockProducts: lowStockProducts.rows
+        /* The counts above cover every variant; the list shows the ten lowest. */
+        lowStockProducts: lowStockProducts.rows.slice(0, 10).map((row) => ({
+          ...row,
+          name: variantName(String(row.name), row.options as VariantChoice[])
+        }))
       }
     });
     

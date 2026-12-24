@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Tooltip } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
+import { showSyncWarnings } from '@/components/admin/sync-warnings';
 import { IconRefresh } from '@tabler/icons-react';
 
 /** Which sync this button triggers, and where it posts. */
@@ -97,6 +98,7 @@ export function ShipStationSyncButton({
         message?: string;
         error?: string;
         synced_items?: number;
+        warnings?: string[];
         data?: { processed?: number; created?: number; updated?: number };
       };
 
@@ -114,6 +116,8 @@ export function ShipStationSyncButton({
         message: payload.message ?? detail ?? payload.error ?? (ok ? 'ShipStation returned no changes.' : 'The sync did not complete.'),
         color: ok ? 'green' : 'red'
       });
+
+      showSyncWarnings(payload);
 
       if (ok) {
         onSynced?.();

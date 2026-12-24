@@ -108,7 +108,7 @@ shopper's browser                 RebelShops server                    Stripe
 cart (localStorage)
   product ids + quantities  ──▶  POST /api/checkout/quote
                                    re-price from `products`
-                                   check stock (`inventory`)
+                                   hold stock (`reservations`)
                                    validate coupon (`coupons`)
                             ◀──   server-computed totals
 
@@ -149,7 +149,7 @@ cart (localStorage)
 | Element | Source |
 |---|---|
 | Unit price | `products.override_price` → `products.sale_price` → `products.base_price` |
-| Stock | `SUM(inventory.available)` for the SKU, falling back to `products.stock_quantity` |
+| Stock | the variant's units in locations that ship, less those other shoppers are paying for (`src/lib/inventory/sellable.ts`) |
 | Discount | `coupons` table, evaluated against server-priced lines |
 | Shipping | Flat rate card in `src/lib/billing/cart-pricing.ts` (free standard over $50) |
 | Tax | **Always `0` today** — see the extension points below |
@@ -349,10 +349,9 @@ Money convention: Stripe-owned amounts are `INTEGER` cents; storefront amounts k
 `NUMERIC(10,2)` convention used by `orders` / `order_items`. Conversion happens at the boundary in
 `src/lib/billing/money.ts`.
 
-Inventory note: inserting `order_items` fires the pre-existing
-`update_inventory_on_order_item_insert` trigger, which decrements `products.stock_quantity` and
-writes `inventory_logs`. `createPaidOrder()` therefore does **not** touch `products.stock_quantity`
-(that would double-decrement) and instead decrements the untriggered `inventory.available` ledger.
+Inventory note: inserting `order_items` fires a trigger that posts one `sale` movement to the stock
+ledger for the variant sold. `createPaidOrder()` therefore never moves stock itself. It also closes the
+shopper's hold in the same transaction, so the unit is never counted twice or left free in between.
 
 ---
 

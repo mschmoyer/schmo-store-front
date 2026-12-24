@@ -134,6 +134,7 @@ export async function DELETE(
       }
 
       const held = await tx.query<{ skus: string; units: string }>(
+        /* One level row per variant, so this counts SKUs. */
         `SELECT COUNT(*) FILTER (WHERE on_hand <> 0) AS skus, COALESCE(SUM(on_hand), 0) AS units
            FROM inventory_levels WHERE location_id = $1 AND store_id = $2`,
         [locationId, user.storeId]
@@ -144,7 +145,7 @@ export async function DELETE(
       if (skus > 0) {
         throw new AdminApiError(
           `${owned.rows[0].name} still holds ${units} unit${units === 1 ? '' : 's'} across `
-            + `${skus} product${skus === 1 ? '' : 's'}. Transfer or count them out first — removing `
+            + `${skus} SKU${skus === 1 ? '' : 's'}. Transfer or count them out first — removing `
             + 'the location cannot decide what happened to the stock.',
           409
         );

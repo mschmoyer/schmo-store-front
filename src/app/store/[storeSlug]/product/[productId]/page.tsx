@@ -9,6 +9,8 @@ import { StorefrontShell } from '@/components/store/StorefrontShell';
 import { BuyBox } from '@/components/store/product/BuyBox';
 import { ProductGallery } from '@/components/store/product/ProductGallery';
 import { ProductGrid } from '@/components/store/product/ProductGrid';
+import { VariantPurchasePanel } from '@/components/store/product/VariantPurchasePanel';
+import { VariantSelectionProvider } from '@/components/store/product/VariantSelection';
 import {
   Notice,
   Pill,
@@ -24,6 +26,7 @@ import { loadStorefront, type SearchParams } from '../../../_lib/load';
 import { getProduct, getRelatedProducts, getStoreBySlug } from '../../../_lib/queries';
 import { isMerchantSelfView } from '@/lib/analytics/storefront-clicks';
 import { resolveRetiredSlug } from '@/lib/catalog/slug';
+import { readStorefrontVariants } from '@/lib/catalog/variants.db';
 import { absoluteUrl, storefrontUrl } from '@/lib/seo/siteUrl';
 import { sanitizeRichText, toParagraphs } from '../../../_lib/html';
 import {
@@ -124,19 +127,27 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
     notFound();
   }
 
-  const related = await getRelatedProducts(product, 4);
+  const [related, choices] = await Promise.all([
+    getRelatedProducts(product, 4),
+    product.hasOptions ? readStorefrontVariants(store.id, product.id) : null,
+  ]);
   // Same decision the layout makes for `storefront_view`, so a merchant browsing their own
   // catalogue is suppressed from both events rather than half of one.
   const ownerViewing = await isMerchantSelfView(store.id);
 
   const state = stockState(product);
   const purchasable = isPurchasable(product);
-  const weight = formatWeight(product);
+  // Sizes weigh different amounts, and the product row carries only the first one's weight.
+  const weight = choices ? null : formatWeight(product);
   const dimensions = formatDimensions(product);
   const base = `/store/${store.storeSlug}`;
   const path = productHref(store.storeSlug, product);
 
-  const images = [product.featuredImageUrl, ...product.galleryImages]
+  const images = [
+    product.featuredImageUrl,
+    ...product.galleryImages,
+    ...(choices?.variants.map((variant) => variant.imageUrl) ?? []),
+  ]
     .filter((url): url is string => Boolean(url))
     // The featured image is often repeated in the gallery column.
     .filter((url, index, all) => all.indexOf(url) === index);
@@ -148,6 +159,100 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
     product.trackInventory && !product.allowBackorder
       ? Math.max(product.stockQuantity, 1)
       : 99;
+
+  const layout = (
+    <div className={styles.layout}>
+      <ProductGallery images={images} name={product.name} sku={choices ? '' : product.sku} />
+      <div className={styles.buy}>
+        <div className={styles.titleBlock}>
+          {product.categoryName ? (
+            <span className={styles.category}>{product.categoryName}</span>
+          ) : null}
+          <h1>{product.name}</h1>
+          {choices ? null : <span className={styles.sku}>SKU {product.sku}</span>}
+        </div>
+
+        {choices ? null : (
+          <div className={styles.priceRow}>
+            <StorePrice
+              value={product.price}
+              compareAt={product.compareAtPrice}
+              currency={store.currency}
+              size="lg"
+            />
+            <StockIndicator state={state} quantity={product.stockQuantity} />
+          </div>
+        )}
+
+        {product.shortDescription ? (
+          <p className={styles.summary}>{product.shortDescription}</p>
+        ) : null}
+
+        {choices ? (
+          <VariantPurchasePanel
+            productId={product.id}
+            productName={product.name}
+            currency={store.currency}
+            cartHref={`${base}/cart`}
+            lowStockThreshold={product.lowStockThreshold}
+          />
+        ) : (
+          <BuyBox
+            productId={product.id}
+            productName={product.name}
+            maxQuantity={maxQuantity}
+            disabled={!purchasable}
+            cartHref={`${base}/cart`}
+          />
+        )}
+
+        {weight || dimensions || product.requiresShipping ? (
+          <div className={styles.facts}>
+            {weight ? (
+              <div className={styles.fact}>
+                <span className={styles.factLabel}>
+                  <IconWeight size={15} aria-hidden="true" />
+                  Shipping weight
+                </span>
+                <span className={styles.factValue}>{weight}</span>
+              </div>
+            ) : null}
+            {dimensions ? (
+              <div className={styles.fact}>
+                <span className={styles.factLabel}>
+                  <IconRuler2 size={15} aria-hidden="true" />
+                  Boxed size
+                </span>
+                <span className={styles.factValue}>{dimensions}</span>
+              </div>
+            ) : null}
+            <div className={styles.fact}>
+              <span className={styles.factLabel}>
+                <IconTruck size={15} aria-hidden="true" />
+                Delivery
+              </span>
+              <span className={styles.factValue}>
+                {product.requiresShipping ? 'Ships to you' : 'No shipping needed'}
+              </span>
+            </div>
+          </div>
+        ) : null}
+
+        <Notice icon={<IconTruck size={16} />}>
+          Shipping is calculated at checkout from your delivery address — we do not estimate
+          it here, because a guess would be wrong as often as it was right.
+        </Notice>
+
+        {product.tags.length > 0 ? (
+          <div className={styles.tags}>
+            {product.tags.slice(0, 8).map((tag) => (
+              <Pill key={tag}>{tag}</Pill>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
 
   return (
     <StorefrontShell {...result.data}>
@@ -198,86 +303,17 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
             </span>
           </nav>
 
-          <div className={styles.layout}>
-            <ProductGallery images={images} name={product.name} sku={product.sku} />
-
-            <div className={styles.buy}>
-              <div className={styles.titleBlock}>
-                {product.categoryName ? (
-                  <span className={styles.category}>{product.categoryName}</span>
-                ) : null}
-                <h1>{product.name}</h1>
-                <span className={styles.sku}>SKU {product.sku}</span>
-              </div>
-
-              <div className={styles.priceRow}>
-                <StorePrice
-                  value={product.price}
-                  compareAt={product.compareAtPrice}
-                  currency={store.currency}
-                  size="lg"
-                />
-                <StockIndicator state={state} quantity={product.stockQuantity} />
-              </div>
-
-              {product.shortDescription ? (
-                <p className={styles.summary}>{product.shortDescription}</p>
-              ) : null}
-
-              <BuyBox
-                productId={product.id}
-                productName={product.name}
-                maxQuantity={maxQuantity}
-                disabled={!purchasable}
-                cartHref={`${base}/cart`}
-              />
-
-              {weight || dimensions || product.requiresShipping ? (
-                <div className={styles.facts}>
-                  {weight ? (
-                    <div className={styles.fact}>
-                      <span className={styles.factLabel}>
-                        <IconWeight size={15} aria-hidden="true" />
-                        Shipping weight
-                      </span>
-                      <span className={styles.factValue}>{weight}</span>
-                    </div>
-                  ) : null}
-                  {dimensions ? (
-                    <div className={styles.fact}>
-                      <span className={styles.factLabel}>
-                        <IconRuler2 size={15} aria-hidden="true" />
-                        Boxed size
-                      </span>
-                      <span className={styles.factValue}>{dimensions}</span>
-                    </div>
-                  ) : null}
-                  <div className={styles.fact}>
-                    <span className={styles.factLabel}>
-                      <IconTruck size={15} aria-hidden="true" />
-                      Delivery
-                    </span>
-                    <span className={styles.factValue}>
-                      {product.requiresShipping ? 'Ships to you' : 'No shipping needed'}
-                    </span>
-                  </div>
-                </div>
-              ) : null}
-
-              <Notice icon={<IconTruck size={16} />}>
-                Shipping is calculated at checkout from your delivery address — we do not estimate
-                it here, because a guess would be wrong as often as it was right.
-              </Notice>
-
-              {product.tags.length > 0 ? (
-                <div className={styles.tags}>
-                  {product.tags.slice(0, 8).map((tag) => (
-                    <Pill key={tag}>{tag}</Pill>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          </div>
+          {choices ? (
+            <VariantSelectionProvider
+              options={choices.options}
+              variants={choices.variants}
+              linkedVariantId={typeof search.variant === 'string' ? search.variant : null}
+            >
+              {layout}
+            </VariantSelectionProvider>
+          ) : (
+            layout
+          )}
 
           {descriptionHtml || paragraphs.length > 0 ? (
             <div className={styles.description}>

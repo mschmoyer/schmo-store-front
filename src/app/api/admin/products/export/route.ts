@@ -16,6 +16,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse } from '@/lib/api/adminError';
+import { mediaUrl } from '@/lib/media/store';
 import {
   buildOrderBy,
   buildProductWhere,
@@ -99,6 +100,10 @@ export async function GET(request: NextRequest) {
         p.*,
         c.name AS category_name,
         sup.name AS supplier_name,
+        EXISTS (SELECT 1 FROM product_options o
+                 WHERE o.product_id = p.id AND o.store_id = p.store_id) AS has_options,
+        (SELECT v.id FROM product_variants v WHERE v.product_id = p.id AND v.store_id = p.store_id
+          ORDER BY v.position, v.id LIMIT 1) AS variant_id,
         COALESCE(lv.available, 0)   AS available,
         COALESCE(lv.committed, 0)   AS committed,
         COALESCE(inc.incoming, 0)   AS incoming,
@@ -114,7 +119,7 @@ export async function GET(request: NextRequest) {
       LEFT JOIN LATERAL (
         SELECT SUM(poi.quantity_pending)::int AS incoming
           FROM purchase_order_items poi JOIN purchase_orders po ON po.id = poi.purchase_order_id
-         WHERE po.store_id = p.store_id AND poi.product_sku = p.sku
+         WHERE po.store_id = p.store_id AND lower(poi.product_sku) = lower(p.sku)
            AND po.status NOT IN ('cancelled', 'closed', 'draft')
       ) inc ON TRUE
       LEFT JOIN LATERAL (
@@ -141,8 +146,12 @@ export async function GET(request: NextRequest) {
             const page = await db.query(sql, [...params, BATCH, offset]);
             if (page.rows.length === 0) break;
 
-            const lines = page.rows.map((row) => csvRow(cellsFor(row))).join('\n');
-            controller.enqueue(encoder.encode(`${lines}\n`));
+            for (const row of page.rows) {
+              const records = row.has_options
+                ? await variantRowsFor(storeId, row)
+                : [cellsFor(row)];
+              controller.enqueue(encoder.encode(`${records.map(csvRow).join('\n')}\n`));
+            }
 
             if (page.rows.length < BATCH) break;
             offset += BATCH;
@@ -176,6 +185,69 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     return adminErrorResponse(error, 'products.export');
   }
+}
+
+/** The columns that differ between the variants of one product. */
+const VARIANT_HEADERS = new Set([
+  'Handle', 'Option1 Value', 'Option2 Value', 'Option3 Value', 'Variant ID', 'Variant SKU',
+  'Variant Barcode', 'Variant Price', 'Variant Compare At Price', 'Cost per item',
+  'Variant Inventory Tracker', 'Variant Inventory Qty', 'Variant Inventory Policy',
+  'Variant Requires Shipping', 'Variant Grams', 'Variant Weight Unit', 'Variant Visible',
+  'Variant Image'
+]);
+
+/**
+ * Build the records of a product with options: one per variant, sharing a handle.
+ *
+ * As Shopify writes them, the first carries the product's own columns and the option names, and the
+ * rest carry only what belongs to the variant.
+ *
+ * @param storeId - The tenant.
+ * @param product - The product's row from the export query.
+ * @returns Records of cells in column order.
+ */
+async function variantRowsFor(
+  storeId: string,
+  product: Record<string, unknown>
+): Promise<unknown[][]> {
+  const [options, variants] = await Promise.all([
+    db.query<{ name: string }>(
+      'SELECT name FROM product_options WHERE store_id = $1 AND product_id = $2 ORDER BY position',
+      [storeId, product.id]
+    ),
+    db.query<Record<string, unknown>>(
+      `SELECT v.id AS variant_id, v.sku, v.barcode, v.base_price, v.sale_price, v.cost_price,
+              v.weight, v.weight_unit, v.requires_shipping, v.track_inventory, v.allow_backorder,
+              v.is_active, v.image_media_id,
+              (SELECT array_agg(ov.value::text ORDER BY o.position)
+                 FROM variant_option_values c
+                 JOIN product_options o ON o.id = c.option_id
+                 JOIN product_option_values ov ON ov.id = c.value_id
+                WHERE c.variant_id = v.id AND c.store_id = v.store_id) AS choices,
+              (SELECT COALESCE(SUM(l.on_hand), 0)::int FROM inventory_levels l
+                WHERE l.variant_id = v.id AND l.store_id = v.store_id) AS stock_quantity
+         FROM product_variants v
+        WHERE v.store_id = $1 AND v.product_id = $2
+        ORDER BY v.position, v.id`,
+      [storeId, product.id]
+    )
+  ]);
+
+  return variants.rows.map((variant, index) => {
+    const extra: Record<string, unknown> = {
+      variant_visible: variant.is_active,
+      variant_image: variant.image_media_id ? mediaUrl(String(variant.image_media_id)) : ''
+    };
+    const choices = (variant.choices ?? []) as string[];
+    options.rows.forEach((option, at) => {
+      extra[`option${at + 1}_name`] = index === 0 ? option.name : '';
+      extra[`option${at + 1}_value`] = choices[at] ?? '';
+    });
+    const cells = cellsFor({ ...product, ...variant, ...extra });
+    return index === 0
+      ? cells
+      : cells.map((cell, at) => (VARIANT_HEADERS.has(EXPORT_CSV_COLUMNS[at].header) ? cell : ''));
+  });
 }
 
 /**
@@ -242,7 +314,8 @@ function cellsFor(row: Record<string, unknown>): unknown[] {
       return weightToGrams(value as number | string | null, row.weight_unit as string | null);
     }
 
-    if (col.type === 'boolean') return value ? 'TRUE' : 'FALSE';
+    if (col.header === 'Variant Inventory Policy') return value ? 'continue' : 'deny';
+    if (col.type === 'boolean') return value === undefined ? '' : value ? 'TRUE' : 'FALSE';
     return value ?? '';
   });
 }

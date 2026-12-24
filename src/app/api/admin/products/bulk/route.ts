@@ -7,6 +7,9 @@
  * Two design decisions are worth stating because they are what separate a useful bulk endpoint
  * from a dangerous one.
  *
+ * Price and stock-policy actions skip products with options, whose values are set per variant, and
+ * delete skips a product a shopper is paying for.
+ *
  * **It reports per-row outcomes, not a single boolean.** "183 updated, 2 skipped: SKU-991 would
  * drop below cost" is actionable; `{success: true}` over a partial failure is the kind of
  * confident lie this codebase has shipped before and explicitly bans.
@@ -76,6 +79,17 @@ const LOCKS_BY_ACTION: Partial<Record<BulkAction, string[]>> = {
   unpublish: ['status'],
   archive: ['status']
 };
+
+/**
+ * Actions that write a column the database keeps as a summary of the variants once a product has
+ * options. On such a product the trigger would undo the write, so it is skipped and said so.
+ */
+const PER_VARIANT_ACTIONS = new Set<BulkAction>([
+  'adjust_price',
+  'set_sale_price',
+  'clear_sale_price',
+  'set_track_inventory'
+]);
 
 /** One product's outcome. `skipped` carries a reason the merchant can act on. */
 interface RowResult {
@@ -196,12 +210,43 @@ export async function POST(request: NextRequest) {
     }
 
     const targets = await resolveTargets(storeId, body);
-    const ids = targets.map((t) => t.id);
     const skuById = new Map(targets.map((t) => [t.id, t.sku]));
 
     const results: RowResult[] = [];
 
     await db.transaction(async (tx) => {
+      /* The ids the action may write. Narrowed below, under the product locks, in id order. */
+      let ids = targets.map((t) => t.id);
+      const skip = (id: string, reason: string): void => {
+        results.push({ id, sku: skuById.get(id) ?? '', status: 'skipped', reason });
+      };
+
+      if (action === 'delete' || PER_VARIANT_ACTIONS.has(action)) {
+        await tx.query(
+          'SELECT id FROM products WHERE store_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE',
+          [storeId, ids]
+        );
+        const blocked = await tx.query<{ product_id: string }>(
+          action === 'delete'
+            ? `SELECT DISTINCT product_id FROM checkout_reservations
+                WHERE store_id = $1 AND product_id = ANY($2::uuid[])
+                  AND released_at IS NULL AND expires_at > NOW()`
+            : `SELECT DISTINCT product_id FROM product_options
+                WHERE store_id = $1 AND product_id = ANY($2::uuid[])`,
+          [storeId, ids]
+        );
+        const blockedIds = new Set(blocked.rows.map((r) => r.product_id));
+        for (const id of blockedIds) {
+          skip(
+            id,
+            action === 'delete'
+              ? 'A shopper is paying for it right now'
+              : 'Has options, so this is set per variant'
+          );
+        }
+        ids = ids.filter((id) => !blockedIds.has(id));
+      }
+
       switch (action) {
         case 'delete': {
           /*

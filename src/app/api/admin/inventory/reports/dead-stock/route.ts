@@ -2,9 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { format } from 'date-fns';
+import { salesLineMatch, variantOptionsSql } from '@/lib/inventory/variantRows';
+import { variantName, type VariantChoice } from '@/lib/inventory/variantLabel';
 
 interface DeadStockItem {
   product_id: string;
+  variant_id: string;
   sku: string;
   name: string;
   category: string;
@@ -25,6 +28,8 @@ interface DeadStockItem {
 /** Row shape returned by the dead-stock products query. */
 type DeadStockRow = {
   product_id: string;
+  variant_id: string;
+  options: VariantChoice[];
   sku: string;
   name: string;
   category: string;
@@ -135,28 +140,21 @@ export async function GET(request: NextRequest) {
      * Age is now days since the product last sold, falling back to how long it
      * has existed for a product that has never sold at all — which is the
      * definition a merchant means by "dead": nothing is pulling it through.
-     *
-     * Verified:
-     *   SELECT p.sku, MAX(o.created_at)::date AS last_sale,
-     *          CURRENT_DATE - MAX(o.created_at)::date AS days
-     *     FROM products p
-     *     LEFT JOIN order_items oi ON oi.product_id = p.id
-     *     LEFT JOIN orders o ON o.id = oi.order_id AND o.status <> 'cancelled'
-     *    WHERE p.store_id = '650e8400-…0001' GROUP BY p.sku;
      */
     const deadStockQuery = `
       WITH last_sale AS (
-        SELECT oi.product_id, MAX(o.created_at) AS last_sale_date
-          FROM order_items oi
-          JOIN orders o ON o.id = oi.order_id
-         WHERE o.store_id = $1 AND o.status <> 'cancelled'
-         GROUP BY oi.product_id
+        SELECT vs.variant_id, MAX(o.created_at) AS last_sale_date
+          FROM variant_stock vs
+          JOIN order_items oi ON ${salesLineMatch('oi', 'vs', 'variant_id')}
+          JOIN orders o ON o.id = oi.order_id AND o.store_id = vs.store_id
+         WHERE vs.store_id = $1 AND o.status <> 'cancelled'
+         GROUP BY vs.variant_id
       ),
       last_restock AS (
-        SELECT il.product_id, MAX(il.created_at) AS last_restock_date
-          FROM inventory_logs il
-         WHERE il.store_id = $1 AND il.change_type IN ('restock', 'initial_stock')
-         GROUP BY il.product_id
+        SELECT t.variant_id, MAX(t.created_at) AS last_restock_date
+          FROM inventory_transactions t
+         WHERE t.store_id = $1 AND t.reason IN ('po_receipt', 'initial_stock')
+         GROUP BY t.variant_id
       ),
       /*
        * When the store started trading. A product that has never sold is aged
@@ -172,16 +170,18 @@ export async function GET(request: NextRequest) {
       ),
       aged AS (
         SELECT
-          p.id                                   as product_id,
-          p.sku,
-          p.name,
+          vs.product_id,
+          vs.variant_id,
+          vs.sku,
+          vs.product_name                        as name,
+          ${variantOptionsSql('vs', 'variant_id')} as options,
           COALESCE(c.name, 'Uncategorized')      as category,
-          p.stock_quantity                       as current_stock,
-          COALESCE(p.cost_price, p.base_price * 0.6) as unit_cost,
-          p.stock_quantity * COALESCE(p.cost_price, p.base_price * 0.6) as total_value,
+          vs.on_hand                             as current_stock,
+          COALESCE(vs.cost_price, vs.price * 0.6) as unit_cost,
+          vs.on_hand * COALESCE(vs.cost_price, vs.price * 0.6) as total_value,
           ls.last_sale_date,
           COALESCE(lr.last_restock_date, p.created_at) as last_restock_date,
-          -- Days since it last sold. A product that has never sold is aged
+          -- Days since it last sold. A variant that has never sold is aged
           -- from when the store started trading, then from its catalog date.
           FLOOR(EXTRACT(EPOCH FROM (
             CURRENT_TIMESTAMP - COALESCE(ls.last_sale_date, ts.first_order_at, p.created_at)
@@ -189,14 +189,15 @@ export async function GET(request: NextRequest) {
           FLOOR(EXTRACT(EPOCH FROM (
             CURRENT_TIMESTAMP - COALESCE(lr.last_restock_date, p.created_at)
           )) / 86400)                            as days_in_stock
-        FROM products p
-        LEFT JOIN categories c ON p.category_id = c.id
-        LEFT JOIN last_sale ls ON ls.product_id = p.id
-        LEFT JOIN last_restock lr ON lr.product_id = p.id
+        FROM variant_stock vs
+        JOIN products p ON p.id = vs.product_id AND p.store_id = vs.store_id
+        LEFT JOIN categories c ON c.id = vs.category_id AND c.store_id = vs.store_id
+        LEFT JOIN last_sale ls ON ls.variant_id = vs.variant_id
+        LEFT JOIN last_restock lr ON lr.variant_id = vs.variant_id
         CROSS JOIN trading_since ts
-        WHERE p.store_id = $1
-          AND p.is_active = true
-          AND p.stock_quantity > 0
+        WHERE vs.store_id = $1
+          AND vs.is_active
+          AND vs.on_hand > 0
       )
       SELECT
         a.*,
@@ -268,8 +269,9 @@ export async function GET(request: NextRequest) {
 
       return {
         product_id: row.product_id,
+        variant_id: row.variant_id,
         sku: row.sku,
-        name: row.name,
+        name: variantName(row.name, row.options),
         category: row.category,
         current_stock: Number(row.current_stock) || 0,
         unit_cost: Number(row.unit_cost) || 0,
@@ -282,7 +284,7 @@ export async function GET(request: NextRequest) {
         risk_score: Math.round(riskScore),
         suggested_markdown_percent: Math.round(suggestedMarkdown),
         liquidation_value: liquidationValue,
-        potential_bundles: bundlesByProduct[row.product_id] || []
+        potential_bundles: bundlesByProduct[row.variant_id] || []
       };
     });
 

@@ -4530,3 +4530,61 @@ failure inside it cannot abort an order somebody has paid for.
 - [x] `scripts/sync-products.ts` has the dead-link check. Nothing can run it as it stands (no npm command,
       and neither Node nor `jiti` gets as far as its `main`), so deleting it is still an option.
 - [ ] Images stored before this are not compressed.
+
+---
+
+## Products can have options, and stock lives on the variant (2026-12-23)
+
+- [x] Up to 3 named options and 2,048 variants per product, each with its own SKU, barcode, price, cost,
+      stock, backorder rule, weight, image and visibility (migration 047, `src/lib/catalog/variants*.ts`)
+- [x] Variant editor on the product page, with bulk editing; Shopify-style CSV, one row per variant
+- [x] Storefront picker with shareable `?variant=` links; cart lines, checkout, orders, emails and
+      ShipStation all carry the chosen variant
+- [x] Units are held while a shopper pays (`checkout_reservations`, `src/lib/billing/reservations.ts`)
+- [x] A paid order that came up short is recorded, held back and released by the merchant
+- [x] Inventory, transfers, purchase orders and stock reports work per variant
+- [x] Fixed on the way: marking an order shipped took its stock a second time; editing a purchase order wrote
+      columns that do not exist and could delete its receiving history (now 409 once goods have arrived);
+      the stock valuation by supplier counted a product once per purchase-order line; the demand forecast
+      read every store's orders
+
+**Why**: a T-shirt could be sold in one size. Stock was counted per product, so even a selector could not
+have said whether XL was in the building.
+
+### Decisions
+
+**Every product has at least one variant, and that is where stock is.** A product without options has one,
+which nobody sees. On a product with options, the price, SKU and stock columns on `products` are a summary
+the database writes, so listings and older queries keep working.
+
+**Nothing guesses a variant.** Asked to move stock, price a cart line or ship an order for a product with
+several, and not told which, every layer refuses. A cart saved before a product had options asks the
+shopper to choose. The picker opens with nothing chosen, because an unnoticed default is a wrong order.
+
+**Letter case does not tell SKUs apart.** `tee-xl` and `TEE-XL` are one SKU, by constraint. Migration 047
+stops and names them if a store already has such a pair.
+
+**Edits keep ids.** Renaming XL or reordering options leaves the same variant with its stock, links and
+history. A save made from an out-of-date page is refused, but a sale in the meantime does not make it out
+of date: stock is saved as the change that was typed, not the total.
+
+**A hold is a row with an expiry, read as it is needed.** It lasts the Stripe session (60 minutes) plus 10
+for a late webhook. No job releases it, so none can fail to.
+
+**Money that has moved is never refused.** If a unit is gone when the payment arrives, or its variant was
+deleted or given another SKU, the order is written as it was sold and kept out of ShipStation until a
+person decides. An order's lines cannot be changed afterwards, by a trigger.
+
+**Options are not personalisation.** A variant can be counted and picked. Text a shopper types cannot, and
+is not supported.
+
+### TODO
+
+- [ ] The operator console counts low and out-of-stock per product, so one sold-out size is not flagged there.
+- [ ] The daily snapshot's dead-stock count treats a sale from before variants as a sale of every variant.
+- [ ] Shoppers cannot filter a listing by option.
+- [ ] No per-variant sale dates, digital files or size charts.
+- [ ] SKU mismatches with ShipStation are shown after a manual sync; a background sync only logs them.
+- [ ] Holds can be abused by starting checkouts and leaving. The existing limit per address (40) is the only brake.
+- [ ] On checkout, leaving an address field reprices the cart and disables the pay button for a moment, so a
+      click at that instant is lost. Older than this change.

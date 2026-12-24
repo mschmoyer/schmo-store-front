@@ -11,6 +11,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth/session';
 import {
   collectErrors,
+  collectWarnings,
   runManualSync,
   toCounts,
   type ManualSyncOptions
@@ -59,6 +60,7 @@ export function createSyncRoute(
             : `${label} sync finished with ${errors.length} error(s)`,
           data: toCounts(result.operations),
           errors,
+          warnings: collectWarnings(result),
           truncated: result.operations.some((entry) => entry.truncated),
           durationMs: result.durationMs
         },

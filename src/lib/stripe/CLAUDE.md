@@ -119,12 +119,13 @@ Connect (payouts to merchants) ────────────────�
 | `stripe/webhooks.ts` | Raw-body read, signature construction, handler dispatch, `HANDLED_EVENT_TYPES`. | Read the payload before the signature verifies. |
 | `billing/auth.ts` | `requireMerchant` — the session gate for every billing/connect **API** route. The two browser-redirect routes (`/api/connect/return`, `/api/connect/refresh`) cannot use it and deliberately trust nothing. | Skip it on an API route. Trust a redirect as proof of anything. |
 | `billing/money.ts` | Cents conversion and formatting. | Do money math outside it. |
-| `billing/cart.ts` | `repriceCart`, `assertStockAvailable`. The server's pricing truth. | Trust a client price. |
+| `billing/cart.ts` | `repriceCart`: settles every line to one variant, then prices it. The server's pricing truth. | Trust a client price. Pick a variant for a shopper who did not name one. |
+| `billing/reservations.ts` | Holding units while a shopper pays: `holdStock`, `releaseHold`, `abandonHold`, `lockProducts`. A hold lasts the session (60 minutes) plus 10, and lapses by the clock with no job. | Take a stock lock before the product lock. |
 | `billing/cart-pricing.ts` | Subtotal/shipping/tax, Stripe line items, `assertStripeAmountMatches`. | Let a total reach Stripe unasserted. |
 | `billing/coupons.ts` | Storefront coupon validation and discount arithmetic. | |
 | `billing/intro-offer.ts` | The $1 × 3 months → $19.99 offer, in integer cents. | Re-derive the numbers inline. |
 | `billing/checkout-sessions.ts` | The server-priced snapshot the webhook consumes. | Recompute prices in the webhook. |
-| `billing/orders.ts` | `createPaidOrder` — order + items + inventory, one transaction. `recordRefund`. | Split it across transactions. |
+| `billing/orders.ts` | `createPaidOrder` — order + items + inventory, one transaction. A paid order that came up short, or whose variant was deleted or changed SKU, is written and held (`fulfillment_hold_reason`). `recordRefund`. | Split it across transactions. Throw because of stock: the money has moved. |
 | `billing/payment-accounts.ts` | Connect mirror, `computeApplicationFeeCents`. | |
 | `billing/subscriptions.ts` | Subscription mirror, `isEntitled`, invoice outcomes. `readIntroDiscount` also resolves an unexpanded coupon id against `platform_coupons` before giving up — see "The intro offer" gap below. | |
 | `billing/webhook-events.ts` | The idempotency ledger: claim / handled / failed. | Act before claiming. |

@@ -128,8 +128,8 @@ describe('mapColumns', () => {
   });
 
   it('reports headers it does not know rather than ignoring them', () => {
-    const { unrecognised } = mapColumns(['Variant SKU', 'Option1 Name', 'Option1 Value']);
-    expect(unrecognised).toEqual(['Option1 Name', 'Option1 Value']);
+    const { unrecognised } = mapColumns(['Variant SKU', 'Option4 Name', 'Google Shopping']);
+    expect(unrecognised).toEqual(['Option4 Name', 'Google Shopping']);
   });
 
   it('silently skips computed columns, which came from our own export', () => {

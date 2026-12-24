@@ -14,6 +14,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse, AdminApiError } from '@/lib/api/adminError';
+import { findStockVariant, variantOptionsSql } from '@/lib/inventory/variantRows';
 
 /** Reasons a merchant can hold stock back, with the wording the dialog shows. */
 export const HOLD_REASONS = [
@@ -26,7 +27,8 @@ export const HOLD_REASONS = [
 /**
  * POST /api/admin/inventory/[id]/hold
  *
- * @param request - The incoming request, with `{ quantity, reason, location_id, note, release }`.
+ * @param request - The incoming request, with `{ variant_id?, quantity, reason,
+ *   location_id, note, release }`.
  *   A positive `quantity` holds units; `release: true` returns them to sale.
  * @param context - Route params carrying the product id.
  * @returns The new held total and what it leaves available.
@@ -65,11 +67,7 @@ export async function POST(
       throw new AdminApiError('Say what these units are waiting on', 400);
     }
 
-    const owned = await db.query<{ sku: string }>(
-      'SELECT sku FROM products WHERE id = $1 AND store_id = $2',
-      [productId, user.storeId]
-    );
-    if (owned.rows.length === 0) throw new AdminApiError('That product is not in this store', 404);
+    const variant = await findStockVariant(user.storeId, productId, body.variant_id);
 
     const result = await db.query<{ held_after: number; location_id: string }>(
       /*
@@ -81,7 +79,7 @@ export async function POST(
        * which is how this was noticed. It is silent whenever the function is idempotent, which is
        * the dangerous half.
        */
-      `SELECT * FROM post_inventory_hold($1, $2, $3, $4::inventory_reason, $5, $6, $7)`,
+      `SELECT * FROM post_inventory_hold($1, $2, $3, $4::inventory_reason, $5, $6, $7, $8)`,
       [
         user.storeId,
         productId,
@@ -89,7 +87,8 @@ export async function POST(
         reason,
         body.location_id || null,
         user.userId,
-        note
+        note,
+        variant.variant_id
       ]
     );
 
@@ -98,15 +97,16 @@ export async function POST(
       `SELECT lv.available, lv.on_hand, l.name
          FROM inventory_levels lv
          JOIN inventory_locations l ON l.id = lv.location_id
-        WHERE lv.product_id = $1 AND lv.location_id = $2 AND lv.store_id = $3`,
-      [productId, result.rows[0]?.location_id, user.storeId]
+        WHERE lv.variant_id = $1 AND lv.location_id = $2 AND lv.store_id = $3`,
+      [variant.variant_id, result.rows[0]?.location_id, user.storeId]
     );
     const row = level.rows[0];
 
     return NextResponse.json({
       success: true,
       data: {
-        sku: owned.rows[0].sku,
+        sku: variant.sku,
+        variant_id: variant.variant_id,
         held,
         available: Number(row?.available ?? 0),
         on_hand: Number(row?.on_hand ?? 0),
@@ -123,7 +123,7 @@ export async function POST(
 }
 
 /**
- * GET /api/admin/inventory/[id]/hold
+ * GET /api/admin/inventory/[id]/hold?variant_id=
  *
  * What is currently held, and the history of holds and releases.
  *
@@ -140,28 +140,36 @@ export async function GET(
     if (!user.storeId) throw new AdminApiError('Store not found', 404);
 
     const { id: productId } = await context.params;
+    const named = new URL(request.url).searchParams.get('variant_id');
+    /* Without one, every variant's holds are listed, each saying which it is. */
+    const variantId = named
+      ? (await findStockVariant(user.storeId, productId, named)).variant_id
+      : null;
 
     const [held, history] = await Promise.all([
       db.query(
-        `SELECT l.id AS location_id, l.name AS location_name,
+        `SELECT l.id AS location_id, l.name AS location_name, lv.variant_id,
+                ${variantOptionsSql('lv', 'variant_id')} AS options,
                 lv.on_hand, lv.unavailable, lv.available
            FROM inventory_levels lv
            JOIN inventory_locations l ON l.id = lv.location_id
           WHERE lv.product_id = $1 AND lv.store_id = $2 AND lv.unavailable > 0
-          ORDER BY l.name`,
-        [productId, user.storeId]
+            AND ($3::uuid IS NULL OR lv.variant_id = $3::uuid)
+          ORDER BY l.name, lv.variant_id`,
+        [productId, user.storeId, variantId]
       ),
       db.query(
-        `SELECT h.id, h.delta, h.held_after, h.reason, h.note, h.created_at,
+        `SELECT h.id, h.variant_id, h.sku, h.delta, h.held_after, h.reason, h.note, h.created_at,
                 l.name AS location_name,
                 CONCAT(u.first_name, ' ', u.last_name) AS actor_name
            FROM inventory_holds h
            JOIN inventory_locations l ON l.id = h.location_id
            LEFT JOIN users u ON u.id = h.actor_user_id
           WHERE h.product_id = $1 AND h.store_id = $2
+            AND ($3::uuid IS NULL OR h.variant_id = $3::uuid)
           ORDER BY h.sequence DESC
           LIMIT 50`,
-        [productId, user.storeId]
+        [productId, user.storeId, variantId]
       )
     ]);
 

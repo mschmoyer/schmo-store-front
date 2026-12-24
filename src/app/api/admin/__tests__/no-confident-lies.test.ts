@@ -87,7 +87,8 @@ describe('dashboard', () => {
     // `stock_quantity <= 5` ignored the per-product `low_stock_threshold`
     // column, so the tile disagreed with the merchant's own configuration.
     expect(route).not.toMatch(/stock_quantity\s*<=\s*5\b/);
-    expect(route).toContain('p.stock_quantity <= p.low_stock_threshold');
+    // Per variant since 047: the view's threshold is the variant's own, else the product's.
+    expect(route).toContain('vs.on_hand <= vs.low_stock_threshold');
   });
 
   it('reports the windowed visitor count under a windowed label', () => {
@@ -228,7 +229,9 @@ describe('reorder recommendations', () => {
 
   it('does not pick a supplier at random', () => {
     expect(route).not.toContain('Math.random()');
-    expect(route).toContain('supplierBySku');
+    // From purchase history, per variant.
+    expect(route).toContain('supplierByVariant');
+    expect(route).toContain("purchaseLineMatch('poi', 'v')");
   });
 
   it('derives every velocity figure from one daily rate', () => {

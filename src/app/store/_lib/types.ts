@@ -80,6 +80,10 @@ export interface ProductRecord {
   requiresShipping: boolean;
   metaTitle: string | null;
   metaDescription: string | null;
+  /** True when the shopper has to choose a variant before buying. */
+  hasOptions: boolean;
+  /** True when some variant costs more than `price`, so a card must say "From". */
+  priceVaries: boolean;
 }
 
 /** A category, with the number of purchasable products in it. */

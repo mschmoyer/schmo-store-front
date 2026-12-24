@@ -19,6 +19,8 @@ import { NextResponse } from 'next/server';
 const PG_MESSAGES: Record<string, { status: number; message: string }> = {
   /* unique_violation */
   '23505': { status: 409, message: 'That value is already used by another record.' },
+  /* exclusion_violation: a variant SKU, which is unique without regard to case */
+  '23P01': { status: 409, message: 'That SKU is already used by another product.' },
   /* foreign_key_violation */
   '23503': { status: 400, message: 'That reference points at a record that no longer exists.' },
   /* not_null_violation */

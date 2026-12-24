@@ -13,6 +13,7 @@ import { limitByIp } from '@/lib/auth/public-limit';
 import { db } from '@/lib/database/connection';
 import { PUBLIC_STORE_SQL } from '@/lib/database/public-store';
 import { repriceCart } from '@/lib/billing/cart';
+import { isHoldId } from '@/lib/billing/reservations';
 import { SHIPPING_OPTIONS } from '@/lib/billing/cart-pricing';
 import { formatMoney } from '@/lib/billing/money';
 import { getPaymentAccountForStore } from '@/lib/billing/payment-accounts';
@@ -28,6 +29,8 @@ interface QuoteRequest {
   storeSlug?: string;
   storeId?: string;
   items?: ClientCartItem[];
+  /** The shopper's own hold, when they came back from the payment page. Its units are theirs. */
+  previousHoldId?: string | null;
   couponCode?: string | null;
   shippingMethod?: string | null;
   destination?: { state?: string; postalCode?: string; country?: string };
@@ -83,6 +86,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       shippingMethod: body.shippingMethod ?? null,
       destination: body.destination,
       currency: store.currency,
+      ownHoldId: isHoldId(body.previousHoldId) ? body.previousHoldId : null,
     });
 
     const payments = resolvePaymentReadiness(
@@ -96,6 +100,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         currency: priced.currency,
         items: priced.items.map((item) => ({
           productId: item.productId,
+          variantId: item.variantId ?? null,
+          variantTitle: item.variantTitle ?? null,
           sku: item.sku,
           name: item.name,
           quantity: item.quantity,

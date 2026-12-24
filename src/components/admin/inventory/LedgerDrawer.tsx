@@ -68,7 +68,7 @@ interface SummaryRow {
 
 export interface LedgerDrawerProps {
   /** The product to show history for, or null when closed. */
-  product: { product_id: string; sku: string; name: string } | null;
+  product: { product_id: string; variant_id: string; sku: string; name: string } | null;
   onClose: () => void;
 }
 
@@ -89,7 +89,7 @@ export function LedgerDrawer({ product, onClose }: LedgerDrawerProps): React.Rea
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch(`/api/admin/inventory/${product.product_id}/ledger?limit=100`, {
+      const response = await fetch(`/api/admin/inventory/${product.product_id}/ledger?limit=100&variant_id=${product.variant_id}`, {
       });
       const payload = await response.json();
       if (!response.ok || payload?.success === false) {

@@ -6,8 +6,7 @@
  * is ignored entirely; it never reaches {@link computeCartTotals}.
  */
 
-import type { PoolClient } from 'pg';
-import { sellableStockLateral, sellableStockSubquery } from '@/lib/inventory/sellable';
+import { sellableVariantStock } from '@/lib/inventory/sellable';
 import { db } from '@/lib/database/connection';
 import { computeCartTotals, normalizeQuantity } from './cart-pricing';
 import { validateCouponForCart } from './coupons';
@@ -17,26 +16,39 @@ import type {
   PricedCart,
   PricedLineItem,
   RejectedLineItem,
+  VariantChoice,
 } from './types';
 
-/** A `products` row joined with its effective stock level. */
+/** What the shopper named, before settling which variant it is. */
 interface ProductRow extends Record<string, unknown> {
   id: string;
+  sku: string;
+  name: string;
+  shipstation_product_id: string | null;
+  has_options: boolean;
+}
+
+/** A variant that a cart line could be, with everything needed to price it. */
+interface VariantRow extends Record<string, unknown> {
+  id: string;
+  product_id: string;
   sku: string;
   name: string;
   override_name: string | null;
   base_price: string | number;
   sale_price: string | number | null;
   override_price: string | number | null;
-  featured_image_url: string | null;
+  image_url: string | null;
   category_id: string | null;
   requires_shipping: boolean | null;
   is_active: boolean | null;
   track_inventory: boolean | null;
   allow_backorder: boolean | null;
-  stock_quantity: number | null;
-  shipstation_product_id: string | null;
-  inventory_available: string | number | null;
+  weight: string | number | null;
+  weight_unit: string | null;
+  barcode: string | null;
+  choices: VariantChoice[] | null;
+  available: number;
 }
 
 /**
@@ -62,64 +74,96 @@ export function resolveUnitPriceCents(row: {
   return toCents(row.base_price ?? null);
 }
 
-/**
- * Sellable stock for a product.
- *
- * `inventory_levels` — the ledger's projection, net of committed and held units and of stock in
- * locations that cannot ship — wins when the product has rows there. A product with none is an
- * untracked one, and falls back to the denormalized `products.stock_quantity`.
- *
- * See `src/lib/inventory/sellable.ts` for why this is one definition and not two.
- *
- * @param row - The product row, including the joined inventory sum.
- * @returns Available units.
- */
-export function resolveAvailableStock(row: ProductRow): number {
-  if (row.inventory_available !== null && row.inventory_available !== undefined) {
-    const fromInventory = Number.parseInt(String(row.inventory_available), 10);
-    if (Number.isFinite(fromInventory)) {
-      return fromInventory;
-    }
-  }
-  return row.stock_quantity ?? 0;
-}
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Look up every requested product in one query.
+ * Look up the products a cart names.
  *
  * Cart entries may carry a `products.id` UUID, a SKU, or a ShipStation product id - the storefront
- * product API returns `shipstation_product_id || id` as `product_id` - so all three are matched.
+ * product API returns `shipstation_product_id || id` as `product_id` - so all three are matched. A
+ * SKU may be any variant's.
  *
  * @param storeId - The store the cart belongs to.
  * @param identifiers - Raw identifiers from the client cart.
- * @returns Product rows for the store, with inventory summed per SKU.
+ * @returns Product rows for the store.
  */
 async function loadProducts(storeId: string, identifiers: string[]): Promise<ProductRow[]> {
-  if (identifiers.length === 0) {
-    return [];
-  }
-
-  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  const uuids = identifiers.filter((value) => uuidPattern.test(value));
-  const others = identifiers.filter((value) => !uuidPattern.test(value));
-
+  if (identifiers.length === 0) return [];
   const result = await db.query<ProductRow>(
-    `SELECT p.id, p.sku, p.name, p.override_name, p.base_price, p.sale_price, p.override_price,
-            p.featured_image_url, p.category_id, p.requires_shipping, p.is_active,
-            p.track_inventory, p.allow_backorder, p.stock_quantity, p.shipstation_product_id,
-            inv.sellable AS inventory_available
+    `SELECT p.id, p.sku, p.name, p.shipstation_product_id,
+            EXISTS (SELECT 1 FROM product_options o
+                     WHERE o.product_id = p.id AND o.store_id = p.store_id) AS has_options
        FROM products p
-       ${sellableStockLateral('p', 'inv')}
       WHERE p.store_id = $1
-        AND (
-             ($2::uuid[] IS NOT NULL AND p.id = ANY($2::uuid[]))
-          OR ($3::text[] IS NOT NULL AND p.sku = ANY($3::text[]))
-          OR ($3::text[] IS NOT NULL AND p.shipstation_product_id = ANY($3::text[]))
-        )`,
-    [storeId, uuids.length > 0 ? uuids : null, others.length > 0 ? others : null]
+        AND (p.id = ANY($2::uuid[])
+             OR lower(p.sku) = ANY($4::text[])
+             OR p.shipstation_product_id = ANY($3::text[])
+             OR p.id IN (SELECT v.product_id FROM product_variants v
+                          WHERE v.store_id = $1 AND lower(v.sku) = ANY($4::text[])))`,
+    [
+      storeId,
+      identifiers.filter((value) => UUID.test(value)),
+      identifiers.filter((value) => !UUID.test(value)),
+      identifiers.map((value) => value.toLowerCase()),
+    ]
   );
-
   return result.rows;
+}
+
+/**
+ * Load every variant a cart line could mean: those it names, those whose SKU it names, and the only
+ * variant of a product that has no options.
+ *
+ * @param storeId - The store the cart belongs to.
+ * @param variantIds - Variants the cart names.
+ * @param skus - Identifiers that may be a variant's SKU.
+ * @param productIds - Products named without a variant.
+ * @param ownHoldId - A stock hold to ignore because it is this shopper's.
+ * @returns Variant rows. Every one belongs to `storeId`.
+ */
+async function loadVariants(
+  storeId: string,
+  variantIds: string[],
+  skus: string[],
+  productIds: string[],
+  ownHoldId: string | null
+): Promise<VariantRow[]> {
+  const result = await db.query<VariantRow>(
+    `SELECT v.id, v.product_id, v.sku, p.name, p.override_name, v.base_price, v.sale_price,
+            p.override_price, p.category_id, v.requires_shipping,
+            (v.is_active AND p.is_active) AS is_active, v.track_inventory, v.allow_backorder,
+            v.weight, v.weight_unit, v.barcode,
+            COALESCE('/api/media/' || v.image_media_id, p.featured_image_url) AS image_url,
+            (SELECT json_agg(json_build_object('name', o.name, 'value', ov.value) ORDER BY o.position)
+               FROM variant_option_values vov
+               JOIN product_options o ON o.id = vov.option_id
+               JOIN product_option_values ov ON ov.id = vov.value_id
+              WHERE vov.variant_id = v.id AND vov.store_id = v.store_id) AS choices,
+            ${sellableVariantStock('v', '$5')} AS available
+       FROM product_variants v
+       JOIN products p ON p.id = v.product_id AND p.store_id = v.store_id
+      WHERE v.store_id = $1
+        AND (v.id = ANY($2::uuid[])
+             OR lower(v.sku) = ANY($3::text[])
+             OR (v.product_id = ANY($4::uuid[])
+                 AND NOT EXISTS (SELECT 1 FROM product_options o
+                                  WHERE o.product_id = p.id AND o.store_id = p.store_id)))`,
+    [storeId, variantIds, skus.map((sku) => sku.toLowerCase()), productIds, ownHoldId]
+  );
+  return result.rows;
+}
+
+/**
+ * Name a variant the way a shopper would.
+ *
+ * @param row - The variant.
+ * @returns For example `T-Shirt (Black / XL)`, or just the product's name when it has no options.
+ */
+function variantLabel(row: VariantRow): string {
+  const name = row.override_name || row.name;
+  return row.choices?.length
+    ? `${name} (${row.choices.map((choice) => choice.value).join(' / ')})`
+    : name;
 }
 
 /** Options for {@link repriceCart}. */
@@ -130,6 +174,8 @@ export interface RepriceCartOptions {
   readonly shippingMethod?: string | null;
   readonly destination?: { state?: string; postalCode?: string; country?: string };
   readonly currency?: string;
+  /** The shopper's own stock hold, so units they are already holding do not read as gone. */
+  readonly ownHoldId?: string | null;
 }
 
 /**
@@ -151,98 +197,135 @@ export async function repriceCart(options: RepriceCartOptions): Promise<PricedCa
     }
   }
 
+  const variantIds = options.items
+    .map((item) => item.variant_id ?? '')
+    .filter((value) => UUID.test(value));
+  const variants = products.length
+    ? await loadVariants(
+        options.storeId,
+        variantIds,
+        identifiers.filter((value) => !UUID.test(value)),
+        products.map((product) => product.id),
+        options.ownHoldId ?? null
+      )
+    : [];
+  const variantById = new Map(variants.map((row) => [row.id.toLowerCase(), row]));
+  const variantBySku = new Map(variants.map((row) => [row.sku.toLowerCase(), row]));
+  for (const row of variants) {
+    const owner = products.find((product) => product.id === row.product_id);
+    if (owner) byIdentifier.set(row.sku.toLowerCase(), owner);
+  }
+
   const items: PricedLineItem[] = [];
   const rejected: RejectedLineItem[] = [];
-  // Collapse duplicate cart lines for the same product before checking stock.
+  // Collapse duplicate cart lines for the same variant before checking stock. Two sizes of one
+  // product are two lines.
   const quantities = new Map<string, number>();
 
   for (const clientItem of options.items) {
     const requestedId = String(clientItem.product_id);
+    const variantId = clientItem.variant_id || null;
     const quantity = normalizeQuantity(clientItem.quantity);
+    const reject = (reason: RejectedLineItem['reason'], message: string): void => {
+      rejected.push({ requestedId, variantId, reason, message });
+    };
 
     if (quantity === 0) {
-      rejected.push({
-        requestedId,
-        reason: 'invalid_quantity',
-        message: 'Quantity must be a whole number of at least 1.',
-      });
+      reject('invalid_quantity', 'Quantity must be a whole number of at least 1.');
       continue;
     }
 
-    const row = byIdentifier.get(requestedId.toLowerCase());
-    if (!row) {
-      rejected.push({
-        requestedId,
-        reason: 'not_found',
-        message: 'This item is no longer available in this store.',
-      });
+    const product = byIdentifier.get(requestedId.toLowerCase());
+    if (!product) {
+      reject('not_found', 'This item is no longer available in this store.');
       continue;
+    }
+
+    // Never guess. A named variant must be this product's; an unnamed one is only settled when
+    // there is nothing to choose between, or when the line was identified by the variant's own SKU.
+    let row: VariantRow | undefined;
+    if (variantId) {
+      row = variantById.get(variantId.toLowerCase());
+      if (!row || row.product_id !== product.id) {
+        reject('variant_unavailable', `That option of ${product.name} is no longer available.`);
+        continue;
+      }
+    } else if (product.has_options) {
+      row = UUID.test(requestedId) ? undefined : variantBySku.get(requestedId.toLowerCase());
+      // The product's own SKU column repeats its first variant's, so it does not prove a choice.
+      if (!row || requestedId.toLowerCase() === product.sku.toLowerCase()) {
+        reject('choice_required', `Choose the options you want for ${product.name}.`);
+        continue;
+      }
+    } else {
+      row = variants.find((variant) => variant.product_id === product.id);
+      if (!row) {
+        reject('not_found', 'This item is no longer available in this store.');
+        continue;
+      }
     }
 
     if (row.is_active === false) {
-      rejected.push({
-        requestedId,
-        reason: 'inactive',
-        message: `${row.name} is no longer for sale.`,
-      });
+      reject('inactive', `${variantLabel(row)} is no longer for sale.`);
       continue;
     }
 
     quantities.set(row.id, (quantities.get(row.id) ?? 0) + quantity);
   }
 
-  for (const [productId, quantity] of quantities) {
-    const row = products.find((product) => product.id === productId);
+  const stock: PricedCart['stock'] = {};
+  for (const [variantId, quantity] of quantities) {
+    const row = variants.find((variant) => variant.id === variantId);
     if (!row) continue;
 
-    const tracksInventory = row.track_inventory !== false;
-    const allowsBackorder = row.allow_backorder === true;
-    const available = resolveAvailableStock(row);
+    const available = Number(row.available) || 0;
+    const label = variantLabel(row);
+    const limited = row.track_inventory !== false && row.allow_backorder !== true;
+    stock[variantId] = limited ? Math.max(available, 0) : null;
 
-    if (tracksInventory && !allowsBackorder) {
-      if (available <= 0) {
-        rejected.push({
-          requestedId: productId,
-          reason: 'out_of_stock',
-          message: `${row.name} is out of stock.`,
-          available: 0,
-        });
-        continue;
-      }
-      if (quantity > available) {
-        rejected.push({
-          requestedId: productId,
-          reason: 'insufficient_stock',
-          message: `Only ${available} of ${row.name} left in stock.`,
-          available,
-        });
-        continue;
-      }
-    }
-
-    // Zero is a legitimate price. `products.base_price` is `NOT NULL`, so a value of 0 is a
-    // deliberate "this is free", not a missing price, and a giveaway must reach checkout like any
-    // other line. Only a negative price is nonsense, and that is what this rejects.
-    const unitPriceCents = resolveUnitPriceCents(row);
-    if (unitPriceCents < 0) {
+    if (limited && quantity > available) {
       rejected.push({
-        requestedId: productId,
-        reason: 'inactive',
-        message: `${row.name} is not priced for sale.`,
+        requestedId: row.product_id,
+        variantId,
+        reason: available <= 0 ? 'out_of_stock' : 'insufficient_stock',
+        message:
+          available <= 0 ? `${label} is out of stock.` : `Only ${available} of ${label} left in stock.`,
+        available: Math.max(available, 0),
       });
       continue;
     }
 
+    // Zero is a legitimate price. `base_price` is `NOT NULL`, so a value of 0 is a deliberate "this
+    // is free", not a missing price, and a giveaway must reach checkout like any other line. Only a
+    // negative price is nonsense, and that is what this rejects.
+    const unitPriceCents = resolveUnitPriceCents(row);
+    if (unitPriceCents < 0) {
+      rejected.push({
+        requestedId: row.product_id,
+        variantId,
+        reason: 'inactive',
+        message: `${label} is not priced for sale.`,
+      });
+      continue;
+    }
+
+    const choices = row.choices ?? [];
     items.push({
-      productId: row.id,
+      productId: row.product_id,
+      variantId,
       sku: row.sku,
       name: row.override_name || row.name,
+      variantTitle: choices.length > 0 ? choices.map((choice) => choice.value).join(' / ') : null,
+      variantOptions: choices,
       unitPriceCents,
       quantity,
       lineTotalCents: unitPriceCents * quantity,
-      imageUrl: row.featured_image_url,
+      imageUrl: row.image_url,
       categoryId: row.category_id,
       requiresShipping: row.requires_shipping !== false,
+      weight: row.weight === null ? null : Number(row.weight),
+      weightUnit: row.weight_unit,
+      barcode: row.barcode,
     });
   }
 
@@ -271,75 +354,10 @@ export async function repriceCart(options: RepriceCartOptions): Promise<PricedCa
   return {
     items,
     rejected,
+    stock,
     totals,
     coupon,
     shippingMethod: options.shippingMethod ?? 'standard',
     currency: (options.currency ?? 'USD').toUpperCase(),
   };
-}
-
-/**
- * Re-check stock for a priced cart inside an open transaction, locking the product rows.
- *
- * Called from the webhook immediately before the order is written, so two shoppers racing for the
- * last unit cannot both succeed.
- *
- * @param client - An open transaction client.
- * @param storeId - The store the cart belongs to.
- * @param items - The server-priced line items.
- * @returns Rejections for any line that can no longer be fulfilled; empty when all lines are fine.
- */
-export async function assertStockAvailable(
-  client: PoolClient,
-  storeId: string,
-  items: readonly PricedLineItem[]
-): Promise<RejectedLineItem[]> {
-  const rejections: RejectedLineItem[] = [];
-
-  for (const item of items) {
-    const result = await client.query<{
-      name: string;
-      stock_quantity: number | null;
-      track_inventory: boolean | null;
-      allow_backorder: boolean | null;
-      inventory_available: string | null;
-    }>(
-      `SELECT p.name, p.stock_quantity, p.track_inventory, p.allow_backorder,
-              ${sellableStockSubquery('p')} AS inventory_available
-         FROM products p
-        WHERE p.id = $1 AND p.store_id = $2
-        FOR UPDATE OF p`,
-      [item.productId, storeId]
-    );
-
-    const row = result.rows[0];
-    if (!row) {
-      rejections.push({
-        requestedId: item.productId,
-        reason: 'not_found',
-        message: `${item.name} no longer exists.`,
-      });
-      continue;
-    }
-
-    if (row.track_inventory === false || row.allow_backorder === true) {
-      continue;
-    }
-
-    const available =
-      row.inventory_available !== null && row.inventory_available !== undefined
-        ? Number.parseInt(String(row.inventory_available), 10)
-        : (row.stock_quantity ?? 0);
-
-    if (item.quantity > available) {
-      rejections.push({
-        requestedId: item.productId,
-        reason: 'insufficient_stock',
-        message: `Only ${available} of ${row.name} left in stock.`,
-        available,
-      });
-    }
-  }
-
-  return rejections;
 }
