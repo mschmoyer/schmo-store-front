@@ -15,8 +15,8 @@ export interface SectionContext {
   categories: CategoryRecord[];
   /** True when rendering inside the customizer's preview iframe. */
   isPreview: boolean;
-  /** Id of the section whose heading is the page's `h1`. Set by `SectionList`. */
-  leadId?: string;
+  /** Id of the section whose heading is the page's `h1`, or null when none is. Set by `SectionList`. */
+  leadId?: string | null;
 }
 
 /** The single prop shape every section component takes. */

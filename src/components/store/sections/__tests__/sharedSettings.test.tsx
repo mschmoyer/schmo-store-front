@@ -103,6 +103,8 @@ describe('the page heading', () => {
     expect(headings(await page([hero('a'), hero('b')]))).toEqual(['Hero a']);
     expect(headings(await page([hero('a', { hideOn: 'phone' }), hero('b')]))).toEqual(['Hero b']);
     expect(headings(await page([{ ...hero('a'), enabled: false }]))).toEqual(['A Shop']);
+    // Hidden on one device, the hero cannot be the `h1` there, so the shop's name is and the hero is not.
+    expect(headings(await page([hero('a', { hideOn: 'phone' })]))).toEqual(['A Shop']);
     expect(headings(await page([]))).toEqual(['A Shop']);
   });
 });

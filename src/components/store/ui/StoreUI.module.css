@@ -104,6 +104,7 @@
 }
 
 .eyebrow {
+  max-width: 100%;
   font-family: var(--stx-font-label, inherit);
   font-size: var(--st-small);
   font-weight: 600;
@@ -122,6 +123,7 @@
 
 /* Never under 24px: its colour is only held to the large-text ratio. */
 .tagline {
+  max-width: 100%;
   font-family: var(--stx-font-accent, var(--st-font-body));
   font-size: max(1.5rem, var(--st-h4));
   line-height: 1.2;

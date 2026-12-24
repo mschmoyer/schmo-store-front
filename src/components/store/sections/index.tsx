@@ -157,7 +157,7 @@ export async function SectionList({
   );
   const rendered = await Promise.all(
     sections.map((section) =>
-      RenderSection({ section, ctx: { ...ctx, leadId: lead?.id } }),
+      RenderSection({ section, ctx: { ...ctx, leadId: lead?.id ?? null } }),
     ),
   );
 

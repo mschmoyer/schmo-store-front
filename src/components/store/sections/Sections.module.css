@@ -68,6 +68,11 @@
   max-width: min(52ch, 100%);
 }
 
+/* The container is a grid item, so a long address in the copy would otherwise widen it past a phone. */
+:is(.heroPlain, .heroOverlay) > * {
+  min-width: 0;
+}
+
 /* Left-aligned copy is still honoured; only the dead column is removed. */
 .heroPlainStart {
   place-items: center start;
