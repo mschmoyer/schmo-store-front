@@ -248,10 +248,7 @@ We cannot fix the assistant, so we limit the damage:
   Check that Vercel's bot protection lets both vendors through.
 - `MCP_ENABLED` is off by default. Off means `/mcp` is a 404 and the docs say so. It is also the kill
   switch.
-- **zod 4 is required**, and the install fails without it. Upgrading also needs `openai` 6 or later, since 5.x
-  only accepts zod 3. On zod 4 the typecheck reports ten errors in six files. Four are `error.errors`,
-  now `error.issues`, which matters at run time: those routes would lose their validation messages without
-  failing. This is its own pull request, before phase 2.
+- **zod 4 is required**, and the install fails without it. Done in 3.22.2, along with `openai` 7.
 
 ```
 src/lib/mcp/          principal, connection check, tool registry, one file per tool

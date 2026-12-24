@@ -374,7 +374,7 @@ test.describe('Admin inventory', () => {
     await page.locator('table tbody tr input[type="checkbox"]').first().check();
     const bar = page.locator('[role="region"][aria-label*="Bulk actions"]');
     await expect(bar).toBeVisible();
-    await expect(bar).toContainText('1 product selected');
+    await expect(bar).toContainText('1 item selected');
 
     await page.getByRole('button', { name: 'Create purchase order' }).first().click();
 
