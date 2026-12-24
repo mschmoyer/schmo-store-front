@@ -44,6 +44,12 @@ it: a logo belongs to the shop, not to a look.
 
 **Icons are converted when asked for.** Uploads are stored as WebP, which iOS will not use on a home screen.
 
+### Quick add on touch screens
+
+- [x] Under the price on a phone or tablet, at 44px. Before, it sat below the photograph's fixed height, where the
+      photograph clipped it and the product link covered it. Desktop is unchanged
+- [x] **Shops with quick add on gain a visible button on phones**, which makes each card about 50px taller
+
 ### Controls for every site builder setting
 
 - [x] Theme panels for surfaces, cards, label and accent fonts, dividing lines and product card details

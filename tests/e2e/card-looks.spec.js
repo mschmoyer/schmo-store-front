@@ -62,8 +62,9 @@ const putDraft = (page, data) =>
   page.request.put('/api/admin/storefront-theme', { headers: { Origin: ORIGIN }, data });
 
 /** Draft one set of shop-wide cards and open the preview, tall enough to hold the whole page. */
-async function open(page, cards) {
-  const saved = await putDraft(page, { theme: { ...THEME, cards }, sections: sections(sticker) });
+async function open(page, cards, productCard = {}) {
+  const theme = { ...THEME, cards, productCard: { ...THEME.productCard, ...productCard } };
+  const saved = await putDraft(page, { theme, sections: sections(sticker) });
   expect(saved.ok(), await saved.text()).toBeTruthy();
   const { storeSlug, previewToken } = await loadDraft(page);
   await page.setViewportSize({ width: 1280, height: 9000 });
@@ -81,6 +82,8 @@ const measure = (page) =>
       '[data-card] :is(a, button, summary), a[data-card], [data-sections-root] section a',
     );
     for (const control of controls) {
+      // Quick add has a copy for touch screens, not drawn here. See the touch test below.
+      if (control.getClientRects().length === 0) continue;
       const { x, y, width, height } = control.getBoundingClientRect();
       const hit = document.elementFromPoint(x + width / 2, y + height / 2);
       if (!hit || !control.contains(hit)) covered.push(control.textContent.trim().slice(0, 40));
@@ -187,5 +190,52 @@ test('a margin picture keeps clear of the content, and leaves when there is no r
   for (const width of [390, 900]) {
     await page.setViewportSize({ width, height: 900 });
     await expect.poll(async () => (await picture.boundingBox())?.width ?? 0, `at ${width}px`).toBe(0);
+  }
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  // Every style, and between them every picture shape.
+  for (const [style, imageRatio] of [
+    ['flat', 'square'], ['outline', 'landscape'], ['raised', 'wide'], ['paper', 'portrait'], ['ticket', 'square'],
+  ]) {
+    test(`quick add can be tapped on ${style} cards`, async ({ page }) => {
+      await open(page, { style, surface: 'card' }, { imageRatio });
+      for (const width of [320, 390, 820]) {
+        await page.setViewportSize({ width, height: 9000 });
+        const problems = await page.locator('article').evaluateAll((cards) =>
+          cards.flatMap((card) => {
+            const name = card.querySelector('h3').textContent;
+            const buttons = [...card.querySelectorAll('button')].filter((node) => node.getClientRects().length > 0);
+            if (card.textContent.includes('Sold out')) return buttons.length === 0 ? [] : [`${name}: sold out, yet for sale`];
+            if (buttons.length !== 1) return [`${name}: ${buttons.length} buttons`];
+            const box = buttons[0].getBoundingClientRect();
+            const edge = card.getBoundingClientRect();
+            const photo = card.querySelector('[data-frame]').getBoundingClientRect();
+            const found = [];
+            // Its corners as well as its middle: half a button is still clipped.
+            for (const x of [box.left + 6, box.left + box.width / 2, box.right - 6])
+              for (const y of [box.top + 6, box.bottom - 6])
+                if (!buttons[0].contains(document.elementFromPoint(x, y))) found.push(`${name}: covered at ${x | 0},${y | 0}`);
+            if (box.height < 44) found.push(`${name}: ${box.height}px tall`);
+            if (box.bottom > edge.bottom || box.right > edge.right) found.push(`${name}: outside its card`);
+            if (box.top < photo.bottom) found.push(`${name}: over the photograph`);
+            return found;
+          }),
+        );
+        expect(problems, `${width}px`).toEqual([]);
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(overflow, `overflow at ${width}px`).toBeLessThanOrEqual(0);
+      }
+
+      const card = page.locator('article').filter({ has: page.getByRole('button', { name: /quick add/i }) }).first();
+      const tag = card.locator('[class*="tag"]').first();
+      const url = page.url();
+      await card.getByRole('button', { name: /quick add/i }).tap();
+      await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('cart') ?? '[]').length)).toBe(1);
+      expect(page.url(), 'a tap on the button must not open the product').toBe(url);
+      if (await tag.count()) await expect(tag).toBeVisible();
+    });
   }
 });

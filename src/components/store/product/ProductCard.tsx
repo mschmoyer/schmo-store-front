@@ -46,6 +46,9 @@ export interface ProductCardProps {
  * name, which keeps exactly one link in the accessibility tree rather than
  * wrapping an interactive quick-add button inside an anchor.
  *
+ * Quick add is in the markup twice and CSS shows one: over the photograph where a pointer can hover,
+ * under the price on a touch screen. The photograph clips, so neither place can serve both.
+ *
  * @param props - {@link ProductCardProps}
  * @returns A product tile
  */
@@ -73,6 +76,21 @@ export function ProductCard({
   const tag = card.showTag ? product.tags[0] : undefined;
   // Something the shopper would want to know before clicking is always said.
   const showStock = card.showStock !== false || !(state === 'in-stock' || state === 'untracked');
+
+  const quickAdd = !card.showQuickAdd || soldOut ? null : product.hasOptions ? (
+    <StoreLinkButton href={href} size="sm" block aria-label={`Choose options for ${product.name}`}>
+      Choose options
+    </StoreLinkButton>
+  ) : (
+    <AddToCartButton
+      productId={product.id}
+      productName={product.name}
+      size="sm"
+      block
+      label="Quick add"
+      hideIcon
+    />
+  );
 
   return (
     <article
@@ -133,29 +151,7 @@ export function ProductCard({
           </span>
         ) : null}
 
-        {card.showQuickAdd && !soldOut ? (
-          <div className={styles.quickAdd}>
-            {product.hasOptions ? (
-              <StoreLinkButton
-                href={href}
-                size="sm"
-                block
-                aria-label={`Choose options for ${product.name}`}
-              >
-                Choose options
-              </StoreLinkButton>
-            ) : (
-              <AddToCartButton
-                productId={product.id}
-                productName={product.name}
-                size="sm"
-                block
-                label="Quick add"
-                hideIcon
-              />
-            )}
-          </div>
-        ) : null}
+        {quickAdd ? <div className={styles.quickAdd}>{quickAdd}</div> : null}
       </div>
 
       <div className={styles.body}>
@@ -189,6 +185,8 @@ export function ProductCard({
           />
           {showStock ? <StockIndicator state={state} quantity={product.stockQuantity} /> : null}
         </div>
+
+        {quickAdd ? <div className={styles.quickAddTouch}>{quickAdd}</div> : null}
       </div>
     </article>
   );

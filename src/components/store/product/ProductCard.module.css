@@ -402,18 +402,54 @@ h3.nameLarge {
   transform: translateY(0);
 }
 
-/* Touch devices have no hover, so a hidden quick-add would be unreachable. */
-@media (hover: none) {
-  .quickAdd {
-    position: static;
-    opacity: 1;
-    transform: none;
-    margin-top: var(--st-space-2);
-  }
+.quickAddTouch {
+  display: none;
 }
 
-.quickAddStatic {
-  position: static;
-  opacity: 1;
-  transform: none;
+/* `coarse` as well, because some Samsung phones say they can hover. */
+@media (hover: none), (pointer: coarse) {
+  .quickAdd {
+    display: none;
+  }
+
+  /* A tap counts as hover, and the button is no longer in the tag's corner. */
+  .card:is(:hover, :focus-within) .media:has(.quickAdd) .tag {
+    visibility: visible;
+  }
+
+  .quickAddTouch {
+    display: block;
+    position: relative;
+    /* Over the name's stretched link, which would otherwise take the tap. */
+    z-index: 1;
+    width: 100%;
+    margin-top: auto;
+    padding-top: var(--st-space-1);
+  }
+
+  .quickAddTouch > * {
+    min-height: 44px;
+  }
+
+  /* Buttons line up along a row; prices stay under their names. */
+  .card:has(.quickAddTouch) .body {
+    flex: 1;
+  }
+
+  .card:not(.cardAligned) .meta {
+    margin-top: 0;
+  }
+
+  .cardAligned .quickAddTouch {
+    margin-top: 0;
+  }
+
+  /* A ticket's stub grows by the button. A sold-out one keeps the space, so the tear lines still meet. */
+  .grid:has(.quickAddTouch) {
+    --_foot-extra: calc(44px + var(--st-space-1) + var(--st-space-2));
+  }
+
+  .card[data-card='ticket']:not(:has(.quickAddTouch)) .body {
+    padding-bottom: var(--_foot-extra, 0px);
+  }
 }

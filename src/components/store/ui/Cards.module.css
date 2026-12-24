@@ -109,7 +109,7 @@
 }
 
 .card.card.card.foot[data-card='ticket'] {
-  --_stub: var(--_foot-stub, 4rem);
+  --_stub: calc(var(--_foot-stub, 4rem) + var(--_foot-extra, 0px));
   padding: var(--st-space-4);
 }
 
