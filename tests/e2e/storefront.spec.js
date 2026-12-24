@@ -317,7 +317,7 @@ test.describe('the demo stores are three shops, not one page three colours', () 
 
       expect(composition.length, `${store.slug} should render sections`).toBeGreaterThan(3);
       const design = await page.evaluate(() => {
-        const style = getComputedStyle(document.querySelector('[data-store-id]'));
+        const style = getComputedStyle(document.querySelector('h1'));
         return ['--st-font-heading', '--st-font-body', '--st-radius-card', '--st-radius-button']
           .map((name) => style.getPropertyValue(name).trim())
           .join(' | ');
