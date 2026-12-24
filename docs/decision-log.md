@@ -1,5 +1,31 @@
 # Decision Log
 
+## 2026-12-24
+
+### Plan: run your store from Claude or ChatGPT
+
+**Problem**: merchants want to check orders and sales, run a sync, and add products or orders from the
+assistant they already use. Nothing is built; the plan is `docs/plans/mcp-server.md`.
+
+- [ ] Owner decisions (§10): second factor for every connection, unpaid manual orders, reviewer sign-in,
+      plugin repository, publishing from an assistant
+- [ ] Phase 0, spike: prove sign-in against real Claude and ChatGPT, on a project with its own database
+- [ ] Phase 1: move orders, products and reports logic out of route handlers into shared services
+- [ ] Phase 2: sign-in for apps, consent page, and Connected apps on `/admin/security`
+- [ ] Phase 3: read-only tools and the `/docs` pages. First release
+- [ ] Phase 4: sync, draft products, and manual orders with **Add order** and **Cancel** in the admin
+- [ ] Phase 5: plugin and skills
+- [ ] Phase 6: directory listings, blocked on published privacy and terms pages
+
+**RebelShops becomes its own authorization server**, through Better Auth's MCP plugin. The alternatives
+were pasted keys, which ChatGPT refuses, or passing Google's token through, which the MCP spec forbids.
+
+**Every call checks the database.** The plugin's access tokens stay valid until they expire, so each call
+also looks up its connection. Otherwise **Disconnect** would take up to ten minutes to mean anything.
+
+**Found while planning:** the admin cannot create or cancel an order, and no report uses the store's time
+zone. Both are gaps with or without this feature.
+
 ## 2026-12-23
 
 ### Heroes that are more than a rectangle
