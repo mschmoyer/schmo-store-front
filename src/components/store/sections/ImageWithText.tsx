@@ -50,7 +50,7 @@ export function ImageWithText({ section, ctx }: SectionProps) {
 
   const copy = (
     <div className={styles.splitCopy}>
-      <SectionTitle settings={look ? { ...settings, kicker: '' } : settings} heading={heading} />
+      <SectionTitle settings={look && kicker ? { ...settings, kicker: '', titleRule: false } : settings} heading={heading} />
       {tagline ? <p className={ui.tagline}>{tagline}</p> : null}
       {body ? (
         <div className={styles.prose}>

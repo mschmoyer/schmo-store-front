@@ -356,6 +356,8 @@ export function rendererVars(theme: ResolvedTheme, scope: string): string {
   const lines = [
     ...buttonVars(theme, tokens, pageBackground(theme)),
     `--stx-brand-ink: ${tokens.brandInk}`,
+    // Tape and pins belong to the shop, so they keep its colour on a card with an accent of its own.
+    `--stx-shop-brand: ${tokens.brand}`,
     `--stx-note-ink-large: ${tokens.noteInkLarge}`,
     ...(labelFont === 'body' ? [] : [`--stx-font-label: ${fontStack(labelFont)}`]),
     ...(theme.typography.labelCase === 'uppercase' ? ['--stx-label-case: uppercase'] : []),

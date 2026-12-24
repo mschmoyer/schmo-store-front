@@ -196,7 +196,7 @@
   background:
     linear-gradient(to bottom, color-mix(in srgb, var(--st-surface-raised) 35%, transparent), transparent 30% 78%, color-mix(in srgb, var(--_shade, var(--stx-hero-scrim)) 14%, transparent)),
     repeating-linear-gradient(to right, transparent 0 4px, color-mix(in srgb, var(--st-surface-raised) 7%, transparent) 4px 6px),
-    color-mix(in oklab, var(--st-brand) 58%, var(--st-surface-raised));
+    color-mix(in oklab, var(--stx-shop-brand) 58%, var(--st-surface-raised));
   clip-path: polygon(
     0 0, 100% 0, calc(100% - 4px) 14%, 100% 27%, calc(100% - 5px) 41%, calc(100% - 1px) 55%,
     calc(100% - 5px) 69%, 100% 84%, calc(100% - 3px) 100%, 3px 100%, 0 86%, 5px 71%, 1px 57%,
@@ -213,7 +213,7 @@
   border-radius: 50%;
   background:
     radial-gradient(circle at 36% 30%, color-mix(in srgb, var(--stx-hero-scrim-ink) 85%, transparent) 0 9%, transparent 26%),
-    radial-gradient(circle at 50% 46%, var(--st-brand) 0 36%, color-mix(in oklab, var(--st-brand) 70%, var(--stx-hero-scrim)) 40% 62%, color-mix(in oklab, var(--st-brand) 88%, var(--stx-hero-scrim)) 66%);
+    radial-gradient(circle at 50% 46%, var(--stx-shop-brand) 0 36%, color-mix(in oklab, var(--stx-shop-brand) 70%, var(--stx-hero-scrim)) 40% 62%, color-mix(in oklab, var(--stx-shop-brand) 88%, var(--stx-hero-scrim)) 66%);
   box-shadow:
     0 1px 1px color-mix(in srgb, var(--stx-hero-scrim) 40%, transparent),
     3px 5px 5px color-mix(in srgb, var(--stx-hero-scrim) 45%, transparent);
