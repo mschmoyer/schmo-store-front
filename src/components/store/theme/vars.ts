@@ -382,6 +382,10 @@ export function rendererVars(theme: ResolvedTheme, scope: string): string {
     `--stx-image-fit: ${theme.productCard.imageFit}`,
     // A contain-fit tile needs a ground behind the artwork or it floats.
     `--stx-image-pad: ${theme.productCard.imageFit === 'contain' ? 'var(--st-space-4)' : '0px'}`,
+    // Only wide photos leave empty bars in the square gallery. The older ratios keep it, so no shop moves.
+    ...(theme.productCard.imageRatio === 'wide'
+      ? ['--stx-gallery-ratio: var(--st-ratio-product)']
+      : []),
     `--stx-border-visible: ${theme.shape.borderWidth === 0 ? '0px' : 'var(--st-border-width)'}`,
   ];
 

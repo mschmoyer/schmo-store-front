@@ -38,7 +38,7 @@ export const corkboard: StorefrontTheme = {
   shape: { radius: 'soft', borderWidth: 1, shadow: 'subtle', density: 'default', rules: 'dashed' },
   buttons: { style: 'solid', uppercase: false },
   surfaces: {
-    card: { text: '#26312e', accent: '#b5452c', note: '#1f6f63' },
+    card: { text: '#26312e', accent: '#b3432a', note: '#1f6f63' },
     one: { background: '#f2c879', text: '#2a2a1c' },
     two: { background: '#0f2421' },
   },
