@@ -472,6 +472,7 @@
 
 .heroPanelBox {
   z-index: 1;
+  min-width: 0;
   grid-row: 1;
   grid-column: var(--_box);
   margin-top: var(--st-space-9);
@@ -720,6 +721,7 @@
 /* -- Rich text ------------------------------------------------------------ */
 
 .prose {
+  max-width: 100%;
   color: var(--st-text-muted);
   font-size: var(--st-body);
   line-height: 1.7;
@@ -1236,6 +1238,17 @@
   align-items: center;
   gap: 2px;
   min-width: 68px;
+}
+
+/* Four units and their gaps are wider than the smallest phones. */
+@media (max-width: 380px) {
+  .clock {
+    gap: var(--st-space-2);
+  }
+
+  .clockUnit {
+    min-width: 0;
+  }
 }
 
 .clockValue {

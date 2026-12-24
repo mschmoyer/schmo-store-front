@@ -1,6 +1,7 @@
 # Plan: a site builder that can make any shop look good
 
-**Status:** proposed 2026-12-24. Audit done against 3.23.0; nothing below is built unless it says so.
+**Status:** all six phases built 2026-12-24, in the same pull request as the page background image. Section 1 is
+the audit as it stood before that work, kept as the reason for it. What is still open is in section 6.
 
 **Goal:** a merchant with their own pictures and colours can reach a page that looks designed, without
 CSS, on a phone as well as a desktop, and with text everyone can read. Two real shops set the bar, as
@@ -132,3 +133,15 @@ on iOS Safari, which CI does not cover.
 
 Free drag-anywhere placement: it is what makes phone layouts and contrast unfixable. Merchant JavaScript:
 it would run on a page that takes payments.
+
+## 6. Still open
+
+- [ ] A manual pass on iOS Safari. CI covers Chromium only.
+- [ ] Quick add on a phone: on shops that show it, the button is clipped by the picture and cannot be tapped.
+      Older than this work; fixing it changes how those shops look.
+- [ ] Section links only go to pages of the shop. An outside address falls back to the product list, on purpose
+      (`resolveStoreHref`), and the editor should say so beside the field.
+- [ ] Videos have no captions track, so the merchant has to rely on YouTube's or Vimeo's.
+- [ ] Rich text is still an HTML box, with tags in view.
+- [ ] The first six presets carry sample facts ("tell us within two years and we replace it"). A shop that has
+      never saved its sections shows them. New shops do not get them at sign-up.

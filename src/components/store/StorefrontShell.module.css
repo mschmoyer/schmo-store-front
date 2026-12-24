@@ -17,6 +17,13 @@
   min-height: 100dvh;
   /* Nothing inside a storefront may push the page sideways. */
   overflow-x: clip;
+  /* A pasted web address would be cut off by that, so a word wider than its line breaks. */
+  overflow-wrap: break-word;
+}
+
+/* In a centred column text is as wide as its longest word, so it has to be told where to stop. */
+.root :where(p, blockquote, h1, h2, h3, h4, li, dd) {
+  max-width: 100%;
 }
 
 .main {

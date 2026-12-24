@@ -243,14 +243,20 @@ prove the seed is idempotent.
 - **Blog System**: Per-store blog with markdown support
 - **Responsive Design**: Mobile-optimized interface
 - **Social Sharing**: Share products and blog posts
-- **Theme System**: Six preset designs, each with its own composition, over a token engine with
+- **Theme System**: Nine preset designs, each with its own composition, over a token engine with
   auto-contrast; merchant CSS is sanitised on every render
+- **Surfaces**: cards, sections, header and footer can each have a color of their own, with text that
+  adjusts to stay readable, so light cards on a dark page work
+- **Card and image styles**: paper, ticket, outline and raised cards, with tape, pins, a slight tilt,
+  stamps, mounts and duotone; slanted, torn, wavy and zigzag section edges; stickers from the merchant's art
+- **Sections**: sixteen types, including gallery, video, columns and comparison table. Every one has the same
+  settings for color, spacing, heading, background image, cards and which devices show it
 - **Hero composition**: edge-to-edge, brand color, overlapping panel, cutout and one-sided fade
   layouts, with text contrast guaranteed over any photo
 - **Page background image**: one image behind every page, filling the screen, at the top or repeating,
   faded as far as the shop's text needs to stay readable
 - **Custom Pages**: Merchant-authored pages (About, Shipping & returns, Contact, FAQ, ...) built
-  from the same section engine as the home page, with eight starter templates, and edited in the
+  from the same section engine as the home page, with eleven starter templates, and edited in the
   same customizer
 - **Version History**: The last ten published versions of the home page and of each custom page,
   restored to the draft in one click

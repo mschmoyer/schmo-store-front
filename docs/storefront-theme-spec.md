@@ -46,37 +46,59 @@ interface StorefrontTheme {
     headingWeight: 500 | 600 | 700 | 800;
     headingCase: 'none' | 'uppercase';
     headingTracking: number; // em, -0.04..0.04
+    labelFont?: FontId | 'body';    // eyebrows, badges, menus, buttons, prices
+    labelCase?: 'none' | 'uppercase';   // menu links
+    accentFont?: FontId | 'body';   // the one expressive line: taglines, product summaries
   };
   shape: {
     radius: 'square' | 'soft' | 'rounded' | 'pill';   // 0 / 8 / 16 / 999 on cards+buttons
     borderWidth: 0 | 1 | 2;
     shadow: 'none' | 'subtle' | 'lifted';
     density: 'compact' | 'default' | 'roomy';         // spacing multiplier 0.85 / 1 / 1.2
+    rules?: 'solid' | 'dashed' | 'dotted';            // every dividing line
   };
   buttons: {
     style: 'solid' | 'outline' | 'soft';
     uppercase: boolean;
   };
   productCard: {
-    imageRatio: 'square' | 'portrait' | 'landscape';
+    imageRatio: 'square' | 'portrait' | 'landscape' | 'wide';
     imageFit: 'cover' | 'contain';
     align: 'left' | 'center';
     showVendor: boolean;
     showQuickAdd: boolean;
     hoverEffect: 'none' | 'lift' | 'zoom' | 'swap';   // 'swap' = second image on hover
+    showSummary?: boolean; summaryStyle?: 'plain' | 'accent';
+    showSku?: boolean; showTag?: boolean; showStock?: boolean;
+    nameSize?: 'normal' | 'large';
+    badgeStyle?: 'pill' | 'stamp' | 'tag';
+    imageFrame?: 'none' | 'line' | 'mat' | 'duotone';
+  };
+  surfaces?: {               // colours that carry their own inks; see §4
+    card?: { text?: string; accent?: string; note?: string };   // ground is surfaceRaised
+    one?:  { background?: string; text?: string; accent?: string; note?: string };
+    two?:  { background?: string; text?: string; accent?: string; note?: string };
+  };
+  cards?: {                  // how every card is dressed; a section can differ
+    surface?: 'card' | 'brand' | 'one' | 'two';
+    style?: 'theme' | 'flat' | 'outline' | 'raised' | 'paper' | 'ticket';
+    decoration?: 'none' | 'tape' | 'pin' | 'corners';
+    tilt?: 'none' | 'slight';
   };
   header: {
     layout: 'logo-left' | 'logo-center' | 'logo-left-nav-below';
     sticky: boolean;
     announcement?: { text: string; href?: string; enabled: boolean };
+    surface?: 'page' | SurfaceId;
   };
-  footer: { layout: 'columns' | 'minimal'; showNewsletter: boolean; };
+  footer: { layout: 'columns' | 'minimal'; showNewsletter: boolean; surface?: 'page' | SurfaceId };
   pageBackground?: {         // an image behind every page; see §4
     image: string;           // same-origin path or https URL; '' is off
     fit: 'cover' | 'top' | 'tile';
     focus: 'center' | 'top' | 'bottom' | 'left' | 'right';
     tileSize: number;        // px, for tile
     veil: number;            // % of the page colour over the image; raised if text needs it
+    phoneImage?: string;     // instead of `image` on a phone
   };
   custom?: { css?: string };   // sanitized, see §7
 }
@@ -125,6 +147,13 @@ stores from looking broken.
   so it shows between sections. Header, footer, cards and tinted bands keep their own colour. The page
   colour is laid over the image at `veil`%, or more if the theme's text needs it (`page-background.ts`).
   With no image, no rule is emitted.
+- **Surfaces** re-point the `--st-*` tokens. An element with `data-surface="card|brand|one|two"` gets the
+  full set re-derived for that ground, so everything inside it reads without knowing where it is. Every ink,
+  whether picked by the merchant or derived, is lifted to 4.5:1. A component must never set a colour because
+  of where it sits: it sets `data-surface` and reads tokens. A surface with no background does not exist, and
+  whatever asked for it stays on the page.
+- Decoration (tape, pins, corners, edges, stickers) is drawn in pseudo-elements or `aria-hidden` elements with
+  `pointer-events: none`, and does not move under `prefers-reduced-motion`.
 
 ## 5. Curated fonts
 
@@ -134,7 +163,8 @@ so Next can optimize them. Ship a list of roughly a dozen covering the real desi
 
 `inter` · `space-grotesk` · `general-sans`-equivalent · `dm-sans` · `plus-jakarta` · `outfit`
 (geometric/neutral sans) — `playfair-display` · `fraunces` · `instrument-serif` · `lora`
-(serif/editorial) — `bricolage-grotesque` · `archivo` (display/impact) — `jetbrains-mono` (mono).
+(serif/editorial) — `bricolage-grotesque` · `archivo` · `bebas-neue` (display/impact) — `jetbrains-mono` ·
+`ibm-plex-mono` (mono) — `caveat` · `permanent-marker` (hand, for the accent font).
 
 Each entry carries `{ id, label, family, cssVar, category, previewText }` so the customizer can show a
 real preview.
@@ -152,8 +182,15 @@ differentiated *looks*, not hue rotations of one design. Minimum six, each inter
 | **Depot** | Dense, utilitarian, compact rows, landscape imagery, no-nonsense. Parts/industrial/B2B. |
 | **Marquee** | Editorial: oversized display type, uppercase tracking, minimal chrome. Apparel. |
 | **Fresh** | Bright, friendly, roomy, mint-forward. Food/supplements. |
+| **Corkboard** | Paper cards taped to a dark wall, stamps, handwriting. Makers, prints, toys. |
+| **Plinth** | A white room, mounted pictures, thin rules, a quiet serif. Art, design objects. |
+| **Matinee** | Ticket stubs, zigzag edges, poster type, three colours. Events, merch, drops. |
 
 A preset is a starting point — every field stays editable afterwards.
+
+Sign-up saves a preset's own home page only when all of its copy is bracketed prompts (`startWithSections`;
+the last three). The first six illustrate a voice with invented facts, so a shop that picks one gets the
+generic starter page.
 
 ## 7. Custom CSS safety
 
@@ -172,7 +209,8 @@ feature that makes the customizer feel like Shopify rather than a settings form.
 type SectionType =
   | 'hero' | 'featured-collection' | 'collection-grid' | 'rich-text'
   | 'image-with-text' | 'value-props' | 'testimonials' | 'faq'
-  | 'newsletter' | 'blog-posts' | 'logo-bar' | 'countdown';
+  | 'newsletter' | 'blog-posts' | 'logo-bar' | 'countdown'
+  | 'gallery' | 'video' | 'columns' | 'comparison';
 
 interface Section { id: string; type: SectionType; enabled: boolean; settings: Record<string, unknown>; }
 ```
@@ -182,6 +220,14 @@ customizer renders its editing UI generically from the schema — adding a new s
 require writing new customizer UI. Renderer resolves `type → component` through one registry map.
 Unknown/erroring section types render nothing in production and a visible "this section failed" card
 in the customizer preview; one bad section must never blank a merchant's storefront.
+
+**Every section takes the same shared settings** (`section-style.ts`): colour, width, heading size and
+alignment, a rule beside the heading, space above and below, a bottom edge, an image behind it, a sticker,
+how its cards are dressed, and which devices show it. One component, `SectionBand`, renders them all. A new
+section type wraps itself in it and has no colour, spacing or heading code of its own. The hero composes its
+own ground, so it takes only the ones that do not fight that.
+
+`hideOn` is CSS: the section is in the page on every device, so it is not a way to keep something private.
 
 ## 9. Persistence & API
 
