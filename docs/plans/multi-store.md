@@ -1,10 +1,11 @@
 # Plan: one account, many stores
 
-**Status:** proposed 2026-12-24, prices set by the owner the same day (§4). Nothing is built.
+**Status:** proposed 2026-12-24. Nothing is built. **Extra stores are free for now.** The prices in §4 are a
+sketch for later, and no billing changes are scheduled.
 
 **Goal:** a merchant runs several stores from one sign-in, switches between them in one click, and can
-reuse a ShipStation or Stripe connection they already have. They hold one plan, which decides features
-and includes one store, and pay $20 a month for each store after it.
+reuse a ShipStation or Stripe connection they already have. Later, one plan decides their features and each
+extra store has a price.
 
 ---
 
@@ -14,8 +15,7 @@ and includes one store, and pay $20 a month for each store after it.
 |---|---|
 | Account | The user. No organizations or teammates yet |
 | Current store | Chosen per browser tab, checked against ownership on every request |
-| Bill | One Stripe subscription per account: the plan, plus one "additional store" line |
-| Plan | On the subscription, so it covers every store. Basic or Pro |
+| Bill | Nothing extra for now. Later, one Stripe subscription per account (§4) |
 | Integrations | Each store keeps its own row. "Use the connection from …" fills it from another store |
 | Assistants (MCP) | A connection lists the stores it may touch. It never follows the web switcher |
 
@@ -44,8 +44,8 @@ switching in tab B would make tab A autosave store A's design into store B. So:
 
 1. **The tab owns the choice.** It is kept in `sessionStorage` and sent as `X-Store-Id` by one helper,
    `adminFetch`. A store id is not a secret. Two tabs can work on two stores at once.
-2. **The server checks it**, in the one query `session.ts` already runs: owned by this user and still open.
-   Otherwise 409. It never falls back to another store.
+2. **The server checks it**, in the one query `session.ts` already runs: owned by this user, otherwise
+   409. It never falls back to another store.
 3. **A tab with no choice yet** opens the last store used (`users.last_store_id`), then the oldest.
 4. **A write that names no store is refused** when the account has more than one: the session comes back
    without a `storeId`. Most routes already answer that with an error. About nine never check, and would
@@ -62,22 +62,25 @@ links, but it moves every admin page and the API calls would still need the head
 
 ---
 
-## 3. Adding and closing a store
+## 3. Adding a store
 
-**Add a store** asks for a name and address, shows the price, and needs a second factor because it spends
-money. It then opens the existing setup wizard at the ShipStation step.
+**Add a store** asks for a name and address, then opens the existing setup wizard at the ShipStation step. It
+is free, and needs no subscription.
 
 - Setup runs are kept per store, so an unfinished second store never disturbs the first.
-- Needs an active subscription. Without one, the button leads to Billing.
-- At most 10 stores per account, a constant. It bounds a mistake or abuse.
-
-**Close store** is the way to stop paying for one. It sets `stores.closed_at`, takes the storefront offline
-and stops its syncs. Nothing is deleted, the address stays reserved, and it can be reopened. The last open
-store cannot be closed; cancelling the subscription does that job.
+- At most 10 stores per account, a constant. While stores are free, this is the only limit on abuse.
+- To take a store down, unpublish it, as today. **Closing** a store comes with billing: it is how a merchant
+  will stop paying for one. It keeps the data and the address, and can be undone.
 
 ---
 
-## 4. Billing
+## 4. Billing: a sketch for later
+
+Nothing here is scheduled, and today's subscription keeps working as it does now. An account that stops
+paying one still has all its stores taken offline after the grace period.
+
+**When charging starts, nobody is billed for a store they added for free** until they have been told the
+price and agreed to it.
 
 | | First 3 months | After that |
 |---|---|---|
@@ -116,7 +119,7 @@ absent at zero).
 Terms say the same. Checkout attaches $18.99 off each of three invoices, so the card is charged $1 three
 times. The new offer fixes it for good. Until then:
 
-- [ ] Charge new subscribers $1 in total now, or correct the pricing page and Terms until phase 2
+- [ ] Charge new subscribers $1 in total, or correct the pricing page and Terms, whenever suits
 - [ ] Look in Stripe for anyone charged a second or third dollar, and credit them
 
 ### Plans
@@ -154,9 +157,9 @@ comparison table, the Terms and `docs/marketing-copy.md`. Two things for the cop
 Where a store has no connection, the ShipStation step, the ShipStation card and the Stripe card each show
 **Use the connection from Basecamp Audio**, above the normal form. One button per connected store.
 
-Both need a recent second factor. Adding a store just asked for one, so inside ten minutes nobody is asked
-twice. The browser sends only the other store's id. The server checks that one person owns both stores, and
-no key ever reaches the page.
+Both need a recent second factor, asked for once if both are used within ten minutes. The browser sends
+only the other store's id. The server checks that one person owns both stores, and no key ever reaches the
+page.
 
 ### ShipStation: copy the key
 
@@ -221,10 +224,11 @@ Migrations are expand-only. 048 and 049 are taken by open pull requests, so thes
 | Change | For |
 |---|---|
 | `users.last_store_id` → `stores`, `ON DELETE SET NULL` | §2 |
-| `stores.closed_at` | §3. `publicStoreSql`, sync, crons and the session all exclude closed stores |
 | `onboarding_sessions`: unique per store, and per user only while there is no store | §3 |
-| `subscriptions.extra_stores`, default 0. `plan_key` follows the Stripe price | §4 |
 | `payment_accounts`: same-owner trigger replaces the unique constraint | §5 |
+
+With billing, later: `subscriptions.extra_stores`, and `stores.closed_at`, which `publicStoreSql`, syncs,
+crons, the session and MCP must all check.
 
 `subscriptions.store_id` stops being read. The operator console joins on the owner and shows plan and number
 of stores.
@@ -235,12 +239,10 @@ of stores.
 
 | # | Phase | Done when |
 |---|---|---|
-| 1 | **Switching** | An account given a second store by hand can work on both, in two tabs, without a crossed write |
-| 2 | **New prices, Basic and Pro** | A new merchant pays $1 once, then $9.99 or $39.99. A current one notices nothing |
-| 3 | **Add, pay, close** | A merchant adds a store, sees $20 on the next invoice, and closes it |
-| 4 | **Reuse buttons** | A second store takes an order using the first store's ShipStation and Stripe |
-
-Prices come before adding stores so the billing code is written once, against the lines it will keep.
+| 1 | **Switch and add** | A merchant adds a second store, sets it up, and works on both in two tabs without a crossed write |
+| 2 | **Reuse buttons** | A second store takes an order using the first store's ShipStation and Stripe |
+| Later | **New prices, Basic and Pro** | A new merchant pays $1 once, then $9.99 or $39.99. A current one notices nothing |
+| Later | **Pay for extra stores, and close them** | A merchant agrees to $20 a month, sees it on the next invoice, and can close the store |
 
 **Phase 1 comes before MCP phase 2**, which builds the consent page and connection table. Everything else in
 the two plans can go in either order.
@@ -251,7 +253,7 @@ the two plans can go in either order.
   B's comes back; someone else's store id is a 409.
 - **Two tabs:** in Chromium, switch in one while the design editor autosaves in the other.
 - **No store named:** a write from a two-store account is refused.
-- **Billing:** a Stripe test clock through subscribe, add, renew, close, reopen, change plan, lapse and
+- **Billing, later:** a Stripe test clock through subscribe, add, renew, close, reopen, change plan, lapse and
   resubscribe, inside and after the offer. The first four invoices for one store must be $1, $0, $0 and the
   plan price. **How Stripe prorates while a coupon is active is unproven** and decides what the confirmation
   may promise.
@@ -261,12 +263,14 @@ the two plans can go in either order.
 
 ## 10. Decisions
 
-Settled on 2026-12-24: the prices in §4, and that usage means stores.
+Settled by the owner on 2026-12-24: extra stores are free for now, and the prices in §4 are a sketch.
 
-| # | Still open | Recommendation, used above unless changed |
+To settle before charging:
+
+| # | Question | Recommendation |
 |---|---|---|
-| 1 | May a merchant stay live without ever subscribing? Today they can, free, for good | **No.** Publishing should need the $1 plan. Stores already live get notice first |
-| 2 | When does an extra store start costing money? | **When it is added.** One moment, stated before they agree. Billing from publishing is kinder but needs rules for unpublishing |
+| 1 | May a merchant stay live without ever subscribing? They can today | **No, once prices are real.** Publishing would need the $1 plan. Stores already live get notice first |
+| 2 | When does an extra store start costing money? | **When it is added.** One moment, stated before they agree |
 | 3 | Do signup coupons cover extra stores? | **No.** They cover the plan |
 
 ## 11. Not in this plan

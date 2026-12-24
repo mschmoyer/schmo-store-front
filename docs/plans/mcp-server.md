@@ -79,9 +79,9 @@ sequenceDiagram
    already guards credential changes, and this is one.
 2. **Every call checks the database, not just the token.** Library access tokens are JWTs, which stay
    valid until they expire whatever we do. So each call also joins `mcp_connections` to `users` and
-   `stores`: connection live, user active, user still owns that store, store not closed. Disconnecting
-   takes effect on the next call. Tokens issued before `connected_at` are refused too: a reconnect reuses
-   the row, and would otherwise revive a token from before the disconnect.
+   `stores`: connection live, user active, user still owns that store. Disconnecting takes effect on
+   the next call. Tokens issued before `connected_at` are refused too: a reconnect reuses the row, and
+   would otherwise revive a token from before the disconnect.
 3. **A connection is one user, one app, and the stores ticked at consent.** Tools take an optional
    `store`, the store's address name, which can only pick from that list. With one store it is not needed;
    with several, leaving it out returns the list instead of guessing. Every answer names its store. The
