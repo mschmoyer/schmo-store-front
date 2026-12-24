@@ -39,6 +39,12 @@
   z-index: 50;
 }
 
+/* A card's ground is the raised token; with one ink for page and cards, `surface` is still the page. */
+.header[data-surface='card'],
+.header[data-surface='card'] .drawer {
+  background-color: var(--st-surface-raised);
+}
+
 .headerSticky {
   position: sticky;
   top: 0;
@@ -130,6 +136,7 @@
 }
 
 .badge {
+  font-family: var(--stx-font-label, inherit);
   position: absolute;
   top: 4px;
   inset-inline-end: 2px;
@@ -311,6 +318,7 @@
 }
 
 .drawerLink {
+  font-family: var(--stx-font-label, inherit);
   display: block;
   padding: var(--st-space-3) 0;
   color: var(--st-text);
@@ -334,6 +342,10 @@
 
 .footerSurface.footerSurface {
   background-color: var(--st-surface);
+}
+
+.footerSurface.footerSurface[data-surface='card'] {
+  background-color: var(--st-surface-raised);
 }
 
 .footerGrid {
@@ -373,6 +385,11 @@
   color: var(--st-text);
 }
 
+.footerCol a.footerLink,
+nav a.footerLink {
+  font-family: var(--stx-font-label, inherit);
+}
+
 .footerLink {
   color: var(--st-text-muted);
   text-decoration: none;
@@ -401,7 +418,6 @@
 .poweredBy {
   color: var(--st-text-muted);
   text-decoration: none;
-  opacity: 0.85;
 }
 
 .poweredBy:hover {

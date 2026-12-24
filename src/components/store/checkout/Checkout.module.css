@@ -118,6 +118,7 @@
 }
 
 .reviewTotal {
+  font-family: var(--stx-font-label, inherit);
   color: var(--st-text);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -255,6 +256,7 @@
 }
 
 .optionPrice {
+  font-family: var(--stx-font-label, inherit);
   color: var(--st-text);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -292,6 +294,7 @@
 }
 
 .rowValue {
+  font-family: var(--stx-font-label, inherit);
   color: var(--st-text);
   font-variant-numeric: tabular-nums;
 }
@@ -320,6 +323,7 @@
 }
 
 .totalValue {
+  font-family: var(--stx-font-label, inherit);
   font-variant-numeric: tabular-nums;
 }
 
@@ -440,7 +444,7 @@
   }
 
   .mobileBarValue {
-    font-family: var(--st-font-heading);
+    font-family: var(--stx-font-label, var(--st-font-heading));
     font-size: var(--st-h6);
     font-weight: var(--st-heading-weight);
     color: var(--st-text);

@@ -286,6 +286,8 @@ export interface CheckoutViewProps {
   currency: string;
   /** True when the shopper arrived back from a cancelled Stripe session. */
   wasCancelled: boolean;
+  /** The ground of the shop's cards, so these panels match them. */
+  cardSurface?: string;
 }
 
 /**
@@ -300,6 +302,7 @@ export function CheckoutView({
   storeName,
   currency,
   wasCancelled,
+  cardSurface = 'card',
 }: CheckoutViewProps) {
   const { lines, loading: cartLoading } = useCart();
 
@@ -573,7 +576,7 @@ export function CheckoutView({
 
       <div className={styles.layout}>
         <div className={styles.column}>
-          <section className={styles.card} aria-labelledby="review-heading">
+          <section className={styles.card} data-surface={cardSurface} aria-labelledby="review-heading">
             <h2 className={styles.cardTitle} id="review-heading">
               Review your order
             </h2>
@@ -600,7 +603,7 @@ export function CheckoutView({
             </ul>
           </section>
 
-          <section className={styles.card} aria-labelledby="contact-heading">
+          <section className={styles.card} data-surface={cardSurface} aria-labelledby="contact-heading">
             <h2 className={styles.cardTitle} id="contact-heading">
               Contact details
             </h2>
@@ -647,7 +650,7 @@ export function CheckoutView({
             </div>
           </section>
 
-          <section className={styles.card} aria-labelledby="shipping-heading">
+          <section className={styles.card} data-surface={cardSurface} aria-labelledby="shipping-heading">
             <h2 className={styles.cardTitle} id="shipping-heading">
               Shipping address
             </h2>
@@ -761,7 +764,7 @@ export function CheckoutView({
           </section>
         </div>
 
-        <aside className={styles.summary} aria-labelledby="summary-heading">
+        <aside className={styles.summary} data-surface={cardSurface} aria-labelledby="summary-heading">
           <h2 className={styles.cardTitle} id="summary-heading">
             Order summary
           </h2>
@@ -909,7 +912,7 @@ export function CheckoutView({
         </aside>
       </div>
 
-      <div className={styles.mobileBar}>
+      <div className={styles.mobileBar} data-surface={cardSurface}>
         <span className={styles.mobileBarTotal}>
           <span className={styles.mobileBarLabel}>{hasDestination ? 'Total' : 'Total so far'}</span>
           <span className={styles.mobileBarValue}>

@@ -87,6 +87,7 @@
 }
 
 .chip {
+  font-family: var(--stx-font-label, inherit);
   display: inline-flex;
   align-items: center;
   gap: var(--st-space-2);
@@ -122,6 +123,11 @@
 .chipCount {
   opacity: 0.7;
   font-variant-numeric: tabular-nums;
+}
+
+/* On a filled chip the fade takes the number under 4.5:1. */
+.chipActive .chipCount {
+  opacity: 1;
 }
 
 /* -- Active filter summary ------------------------------------------------ */
@@ -179,8 +185,11 @@
   color: var(--st-on-brand);
 }
 
+/* Muted and dashed rather than faded, so the word still reads. */
 .pageDisabled {
-  opacity: 0.4;
+  border-style: dashed;
+  border-color: var(--st-border);
+  color: var(--st-text-muted);
   pointer-events: none;
 }
 

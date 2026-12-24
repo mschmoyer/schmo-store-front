@@ -24,6 +24,8 @@ export interface CartViewProps {
   storeId: string;
   storeSlug: string;
   currency: string;
+  /** The ground of the shop's cards, so these panels match them. */
+  cardSurface?: string;
 }
 
 /**
@@ -43,7 +45,12 @@ export interface CartViewProps {
  * @param props - {@link CartViewProps}
  * @returns The cart
  */
-export function CartView({ storeId, storeSlug, currency }: CartViewProps) {
+export function CartView({
+  storeId,
+  storeSlug,
+  currency,
+  cardSurface = 'card',
+}: CartViewProps) {
   const {
     lines,
     subtotal,
@@ -201,7 +208,7 @@ export function CartView({ storeId, storeSlug, currency }: CartViewProps) {
           </div>
         </div>
 
-        <aside className={styles.summary} aria-label="Order summary">
+        <aside className={styles.summary} data-surface={cardSurface} aria-label="Order summary">
           <SectionHeading heading="Summary" level={2} />
 
           <div className={styles.row}>

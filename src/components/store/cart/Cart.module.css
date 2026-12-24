@@ -162,6 +162,7 @@
 }
 
 .rowValue {
+  font-family: var(--stx-font-label, inherit);
   color: var(--st-text);
   font-variant-numeric: tabular-nums;
 }
@@ -184,6 +185,7 @@
 }
 
 .totalValue {
+  font-family: var(--stx-font-label, inherit);
   font-variant-numeric: tabular-nums;
 }
 

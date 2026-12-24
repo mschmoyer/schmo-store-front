@@ -38,6 +38,9 @@
   text-decoration: none;
 }
 
-.skipLink:focus-visible {
+/* Drawn inside the filled link, where its ink reads whatever is behind. Outranks the shop-wide ring. */
+.root .skipLink.skipLink:focus-visible {
   inset-inline-start: 0;
+  outline-color: var(--st-on-brand);
+  outline-offset: -5px;
 }
