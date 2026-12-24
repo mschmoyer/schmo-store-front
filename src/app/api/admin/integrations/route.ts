@@ -4,12 +4,13 @@ import { requireAuth } from '@/lib/auth/session';
 import { z } from 'zod';
 import { recordAuthEvent, sourceOf } from '@/lib/auth/events';
 import { requireStepUp } from '@/lib/auth/mfa/policy';
-import { saveCredentials } from '@/lib/shipstation/credentials';
+import { getIntegration, saveCredentials } from '@/lib/shipstation/credentials';
 import { ShipStationKeyError } from '@/lib/shipstation/crypto';
 
 const ShipStationUpdateSchema = z.object({
   integrationType: z.literal('shipstation'),
-  apiKey: z.string().trim().min(1, 'API key is required'),
+  /** Blank keeps the stored key, so settings can be saved without the merchant finding it again. */
+  apiKey: z.string().trim().optional(),
   apiSecret: z.string().trim().optional(),
   configuration: z.record(z.unknown()).optional(),
   isActive: z.boolean().optional(),
@@ -71,7 +72,7 @@ export async function GET(request: NextRequest) {
 }
 
 /**
- * Save a ShipStation API key.
+ * Save a ShipStation API key, or the settings around the one already stored.
  *
  * ShipStation is the only integration with a key to save: Stripe uses Connect, and Square and PayPal
  * are not built. This route used to accept keys for all four and store them base64-encoded.
@@ -96,10 +97,16 @@ export async function POST(request: NextRequest) {
       );
     }
     const input = parsed.data;
+    if (!input.apiKey && !(await getIntegration(user.storeId))?.apiKey) {
+      return NextResponse.json(
+        { success: false, error: 'Enter your ShipStation API key to connect.' },
+        { status: 400 }
+      );
+    }
 
     await saveCredentials({
       storeId: user.storeId,
-      apiKey: input.apiKey,
+      apiKey: input.apiKey || undefined,
       apiSecret: input.apiSecret || undefined,
       isActive: input.isActive ?? true,
       autoSyncEnabled: input.autoSyncEnabled ?? false,

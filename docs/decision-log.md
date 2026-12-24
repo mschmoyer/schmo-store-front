@@ -4551,6 +4551,37 @@ failure inside it cannot abort an order somebody has paid for.
 
 ---
 
+## Setting up two-step verification no longer loses a ShipStation key (2026-12-24)
+
+- [x] The first factor is set up inside the dialog that asks for it, and the paused save then goes through
+- [x] The ShipStation card says two-step verification is needed before a key is typed
+- [x] The card shows which key is stored, marks a typed one "New key not saved", and keeps a failed save on
+      screen. A passed test says the key is not saved yet
+- [x] A blank key field keeps the stored key, so sync settings can be saved without finding it again
+
+**Why**: a merchant tested a key, pressed Save and met "Set up two-step verification". Their steps were in
+the right order. The dialog's only button opened the Security page and the dialog came along, covering it.
+Closing it reported "Failed to update", and the key had been lost with the page. With a Google sign-in over
+15 minutes old, "Sign in again" opened *behind* the authenticator dialog, where nobody could press it.
+
+### Decisions
+
+**The key lives in the page and nowhere else.** Keeping it in browser storage would have made the trip to
+Google painless too, at the price of a credential sitting where any injected script can read it.
+
+**The rules for when a second step is needed did not change.** Saving settings without a key needs one too.
+
+**A lost answer is not reported as "not saved".** If the server never replied, the save may have happened.
+
+### TODO
+
+- [ ] `POST /api/admin/integrations`, which the card uses, does not register ShipStation webhooks. The
+      `/shipstation` route and onboarding do, so tracking for a replaced key waits for the next sync.
+- [ ] `/admin/integrations/shipstation` is linked from nowhere and describes the removed Custom Store.
+- [ ] Square and PayPal still show Connect and a key form, and the server refuses both.
+
+---
+
 ## Migration 047 failed its first deploy, and why no check saw it (2026-12-23)
 
 **Problem**: the variants deploy stopped on `cannot drop index product_options_product_position_key because

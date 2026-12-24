@@ -3,9 +3,9 @@
 import * as React from 'react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { PanelSkeleton } from '@/components/admin/AdminSkeletons';
-import { Button } from '@/components/ui';
+import { BackupCodes } from '@/components/auth';
 import authStyles from '@/components/auth/Auth.module.css';
-import { BackupCodes } from './BackupCodes';
+import { Button, Card, CardBody, CardHeader } from '@/components/ui';
 import { FactorsCard, type FactorState } from './FactorsCard';
 import { SessionsCard } from './SessionsCard';
 
@@ -60,7 +60,18 @@ export function SecuritySettings({ next }: SecuritySettingsProps): React.ReactEl
           next && protectedNow && !codes ? <Button href={next}>Continue where you left off</Button> : undefined
         }
       />
-      {codes ? <BackupCodes codes={codes} onSaved={() => setCodes(null)} /> : null}
+      {codes ? (
+        <Card accent>
+          <CardHeader
+            title="Save your backup codes"
+            titleAs="h2"
+            subtitle="Each works once, if you lose your phone or passkey. We can’t show them again."
+          />
+          <CardBody>
+            <BackupCodes codes={codes} onSaved={() => setCodes(null)} />
+          </CardBody>
+        </Card>
+      ) : null}
       {failed ? (
         <p className={authStyles.error} role="alert">
           Your security settings didn’t load.{' '}
