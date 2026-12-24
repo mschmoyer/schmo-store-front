@@ -24,6 +24,7 @@ import { suggestReorderPoint } from '@/lib/inventory/reorder';
 import {
   INVENTORY_STATE_SQL,
   INVENTORY_SELECT,
+  VARIANT_PRICE_SQL,
   buildInventoryOrderBy,
   buildInventoryWhere,
   inventoryFrom,
@@ -39,7 +40,7 @@ const MAX_LIMIT = 250;
 /**
  * GET /api/admin/inventory
  *
- * One page of the inventory grid, plus the store-wide counts that label its saved views.
+ * One page of the inventory grid, one row per variant, plus the store-wide counts that label its saved views.
  *
  * Query parameters: `page`, `limit`, `search`, `state`, `category_id`, `supplier_id`,
  * `location_id`, `vendor`, `sort_by`, `sort_order`.
@@ -114,12 +115,12 @@ export async function GET(request: NextRequest) {
         COUNT(*)::int AS total,
         ${stateCounts},
         COALESCE(SUM(lv.on_hand), 0)::int                                         AS total_units,
-        COALESCE(SUM(lv.on_hand * COALESCE(p.cost_price, 0)), 0)::numeric         AS value_at_cost,
-        COALESCE(SUM(lv.on_hand * COALESCE(p.sale_price, p.base_price)), 0)::numeric AS value_at_retail,
-        COALESCE(SUM(CASE WHEN lv.on_hand > 0 AND (p.cost_price IS NULL OR p.cost_price <= 0)
+        COALESCE(SUM(lv.on_hand * COALESCE(v.cost_price, 0)), 0)::numeric         AS value_at_cost,
+        COALESCE(SUM(lv.on_hand * ${VARIANT_PRICE_SQL}), 0)::numeric              AS value_at_retail,
+        COALESCE(SUM(CASE WHEN lv.on_hand > 0 AND (v.cost_price IS NULL OR v.cost_price <= 0)
                           THEN lv.on_hand ELSE 0 END), 0)::int                    AS uncosted_units
       ${from}
-      WHERE p.store_id = $1
+      WHERE v.store_id = $1
     `;
 
     const [rowsResult, countResult, statsResult, locationsResult] = await Promise.all([

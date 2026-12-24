@@ -48,6 +48,8 @@ function makeProduct(overrides: Partial<ProductRecord> = {}): ProductRecord {
     featuredImageUrl: null,
     galleryImages: [],
     isFeatured: false,
+    hasOptions: false,
+    priceVaries: false,
     requiresShipping: true,
     metaTitle: null,
     metaDescription: null,

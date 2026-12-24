@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/database/connection';
 import { ProductSalesVelocityRow } from '@/lib/types/db-rows';
 
-/** Product projection driving the reorder recommendations. */
+/** Variant projection driving the reorder recommendations. */
 type RecommendationProductRow = {
   product_id: string;
+  variant_id: string;
+  options: VariantChoice[];
   name: string;
   sku: string;
   stock_quantity: number | null;
@@ -23,9 +25,13 @@ type RecommendationProductRow = {
 
 import { effectiveReorderPoint } from '@/lib/inventory/reorder';
 import { requireAuth } from '@/lib/auth/session';
+import { purchaseLineMatch, salesLineMatch, variantOptionsSql } from '@/lib/inventory/variantRows';
+import { variantName, type VariantChoice } from '@/lib/inventory/variantLabel';
 
 interface RecommendationItem {
   product_id: string;
+  variant_id: string;
+  variant_options: VariantChoice[];
   product_name: string;
   product_sku: string;
   current_stock: number;
@@ -61,6 +67,14 @@ interface SalesVelocity {
   avg_monthly_sales: number;
 }
 
+/**
+ * GET /api/admin/purchase-orders/recommendations
+ *
+ * What to reorder, one entry per variant: a size that has run out is not covered by the others.
+ *
+ * @param request - The incoming request, with an optional `limit`.
+ * @returns The recommendations, most urgent first, and a summary over all of them.
+ */
 export async function GET(request: NextRequest) {
   try {
     const user = await requireAuth(request);
@@ -77,46 +91,45 @@ export async function GET(request: NextRequest) {
       ? Math.min(Math.max(requestedLimit, 1), 200)
       : 10;
     
-    // Get inventory data with sales velocity
+    // Get inventory data with sales velocity, one row per variant
     const inventoryQuery = `
-      SELECT 
+      SELECT
         p.id as product_id,
+        v.id as variant_id,
         p.name,
-        p.sku,
-        p.stock_quantity,
-        p.low_stock_threshold,
+        ${variantOptionsSql('v')} as options,
+        COALESCE(v.sku, p.sku) as sku,
+        COALESCE(v.low_stock_threshold, p.low_stock_threshold) as low_stock_threshold,
         -- The merchant's own replenishment policy, which this route used to ignore entirely.
-        p.reorder_point,
+        COALESCE(v.reorder_point, p.reorder_point) as reorder_point,
         p.reorder_quantity,
         p.lead_time_days,
         p.safety_stock,
-        p.cost_price as unit_cost,
-        p.base_price,
-        p.is_active,
+        v.cost_price as unit_cost,
+        v.base_price,
         -- Available, not on hand. This screen turns a shortage into a purchase order, and units
-        -- already promised to a customer cannot also cover the next one. The inventory grid has
-        -- always used available; this used stock_quantity and so under-ordered by exactly the
-        -- committed quantity.
-        COALESCE(lv.available, p.stock_quantity, 0) AS available,
-        COALESCE(lv.incoming, 0) AS incoming,
+        -- already promised to a customer cannot also cover the next one.
+        COALESCE(lv.available, 0) AS available,
+        COALESCE(inc.incoming, 0) AS incoming,
         c.name as category
-      FROM products p
+      FROM product_variants v
+      JOIN products p ON p.id = v.product_id AND p.store_id = v.store_id
       LEFT JOIN categories c ON p.category_id = c.id AND c.store_id = p.store_id
       LEFT JOIN LATERAL (
-        SELECT SUM(l.available)::int AS available,
-               COALESCE((
-                 SELECT SUM(GREATEST(poi.quantity - poi.quantity_received, 0))::int
-                   FROM purchase_order_items poi
-                   JOIN purchase_orders po ON po.id = poi.purchase_order_id
-                  WHERE poi.product_id = p.id
-                    AND po.store_id = p.store_id
-                    AND po.status NOT IN ('cancelled', 'closed', 'draft')
-               ), 0) AS incoming
+        SELECT SUM(l.available)::int AS available
           FROM inventory_levels l
-         WHERE l.product_id = p.id AND l.store_id = p.store_id
+         WHERE l.variant_id = v.id AND l.store_id = v.store_id
       ) lv ON TRUE
-      WHERE p.store_id = $1 AND p.is_active = true
-      ORDER BY p.name
+      LEFT JOIN LATERAL (
+        SELECT SUM(GREATEST(poi.quantity - poi.quantity_received, 0))::int AS incoming
+          FROM purchase_order_items poi
+          JOIN purchase_orders po ON po.id = poi.purchase_order_id
+         WHERE po.store_id = v.store_id
+           AND ${purchaseLineMatch('poi', 'v')}
+           AND po.status NOT IN ('cancelled', 'closed', 'draft')
+      ) inc ON TRUE
+      WHERE v.store_id = $1 AND v.is_active AND p.is_active AND v.track_inventory
+      ORDER BY p.name, v.position
     `;
 
     const inventoryResult = await query<RecommendationProductRow>(inventoryQuery, [user.storeId]);
@@ -158,8 +171,7 @@ export async function GET(request: NextRequest) {
      */
     const salesQuery = `
       SELECT
-        oi.product_id,
-        oi.product_sku,
+        v.id as variant_id,
         SUM(oi.quantity) as total_sales,
         COUNT(DISTINCT oi.order_id) as total_orders,
         AVG(oi.quantity) as avg_order_quantity,
@@ -172,15 +184,16 @@ export async function GET(request: NextRequest) {
         COALESCE(SUM(CASE WHEN o.created_at >= NOW() - INTERVAL '180 days' THEN oi.quantity ELSE 0 END), 0) as sales_last_180_days,
         COALESCE(SUM(CASE WHEN o.created_at >= NOW() - INTERVAL '365 days' THEN oi.quantity ELSE 0 END), 0) as sales_last_365_days,
         COALESCE(SUM(CASE WHEN o.created_at >= NOW() - INTERVAL '90 days' THEN oi.quantity ELSE 0 END), 0) / 3.0 as avg_monthly_sales
-      FROM order_items oi
-      JOIN orders o ON oi.order_id = o.id
-      WHERE o.store_id = $1 AND o.status <> 'cancelled'
-      GROUP BY oi.product_id, oi.product_sku
+      FROM product_variants v
+      JOIN order_items oi ON ${salesLineMatch('oi', 'v')}
+      JOIN orders o ON oi.order_id = o.id AND o.store_id = v.store_id
+      WHERE v.store_id = $1 AND o.status <> 'cancelled'
+      GROUP BY v.id
     `;
 
-    const salesResult = await query<ProductSalesVelocityRow>(salesQuery, [user.storeId]);
+    const salesResult = await query<ProductSalesVelocityRow & { variant_id: string }>(salesQuery, [user.storeId]);
     const salesData = salesResult.rows.reduce<Record<string, SalesVelocity>>((acc, row) => {
-      acc[row.product_id] = {
+      acc[row.variant_id] = {
         total_sales: Number(row.total_sales) || 0,
         total_orders: Number(row.total_orders) || 0,
         avg_order_quantity: Number(row.avg_order_quantity) || 0,
@@ -197,23 +210,21 @@ export async function GET(request: NextRequest) {
       return acc;
     }, {});
 
-    /*
-     * Who last supplied each SKU, from purchase order history. DISTINCT ON
-     * takes the most recent row per SKU.
-     */
-    const supplierHistoryResult = await query<{ product_sku: string; supplier_name: string }>(
-      `SELECT DISTINCT ON (poi.product_sku)
-              poi.product_sku,
+    /* Who last supplied each variant, from purchase order history. */
+    const supplierHistoryResult = await query<{ variant_id: string; supplier_name: string }>(
+      `SELECT DISTINCT ON (v.id)
+              v.id AS variant_id,
               s.name AS supplier_name
-         FROM purchase_order_items poi
-         JOIN purchase_orders po ON po.id = poi.purchase_order_id
-         JOIN suppliers s ON s.id = po.supplier_id
-        WHERE po.store_id = $1
-        ORDER BY poi.product_sku, po.created_at DESC`,
+         FROM product_variants v
+         JOIN purchase_order_items poi ON ${purchaseLineMatch('poi', 'v')}
+         JOIN purchase_orders po ON po.id = poi.purchase_order_id AND po.store_id = v.store_id
+         JOIN suppliers s ON s.id = po.supplier_id AND s.store_id = v.store_id
+        WHERE v.store_id = $1
+        ORDER BY v.id, po.created_at DESC`,
       [user.storeId]
     );
-    const supplierBySku = supplierHistoryResult.rows.reduce<Record<string, string>>((acc, row) => {
-      acc[row.product_sku] = row.supplier_name;
+    const supplierByVariant = supplierHistoryResult.rows.reduce<Record<string, string>>((acc, row) => {
+      acc[row.variant_id] = row.supplier_name;
       return acc;
     }, {});
 
@@ -221,7 +232,7 @@ export async function GET(request: NextRequest) {
     const recommendations: RecommendationItem[] = [];
 
     for (const product of products) {
-      const sales = salesData[product.product_id] || {
+      const sales = salesData[product.variant_id] || {
         total_sales: 0,
         total_orders: 0,
         avg_order_quantity: 0,
@@ -399,11 +410,13 @@ export async function GET(request: NextRequest) {
          * order that actually contained this SKU, and says so plainly when
          * there is no history to go on.
          */
-        const supplier = supplierBySku[product.sku] ?? 'No supplier on file';
+        const supplier = supplierByVariant[product.variant_id] ?? 'No supplier on file';
 
         recommendations.push({
           product_id: product.product_id,
-          product_name: product.name,
+          variant_id: product.variant_id,
+          variant_options: product.options,
+          product_name: variantName(product.name, product.options),
           product_sku: product.sku,
           current_stock: stockQuantity,
           reorder_point: reorderPoint,

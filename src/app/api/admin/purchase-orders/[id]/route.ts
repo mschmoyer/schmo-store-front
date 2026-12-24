@@ -2,11 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { PurchaseOrderRow } from '@/lib/types/db-rows';
 import { requireAuth } from '@/lib/auth/session';
+import { adminErrorResponse, AdminApiError } from '@/lib/api/adminError';
+import { findStockVariant, variantOptionsSql } from '@/lib/inventory/variantRows';
+import type { VariantChoice } from '@/lib/inventory/variantLabel';
+import { centsToDecimalString, toCents } from '@/lib/billing/money';
 
 /** A line item as produced by the `json_agg(json_build_object(...))` projection. */
 type PurchaseOrderAggregatedItem = {
   id: string;
   product_id: string;
+  variant_id: string | null;
   product_name: string;
   product_sku: string;
   quantity: number;
@@ -20,13 +25,15 @@ type PurchaseOrderWithItemsRow = PurchaseOrderRow & {
   items: Array<PurchaseOrderAggregatedItem | null> | null;
 };
 
-/** Current product details attached to each purchase order line. */
-type CurrentProductRow = {
+/** A variant's current details, attached to the lines that buy it. */
+type CurrentVariantRow = {
   id: string;
+  variant_id: string;
   name: string;
-  sku: string;
-  stock_quantity: number | null;
+  sku: string | null;
+  stock_quantity: number;
   base_price: string;
+  options: VariantChoice[];
 };
 
 // Purchase Order Status Types
@@ -42,6 +49,7 @@ interface UpdatePurchaseOrderRequest {
   items?: Array<{
     id?: string;
     product_id: string;
+    variant_id?: string | null;
     quantity: number;
     unit_cost: number;
     received_quantity?: number;
@@ -77,6 +85,7 @@ export async function GET(
           json_build_object(
             'id', poi.id,
             'product_id', poi.product_id,
+            'variant_id', poi.variant_id,
             'product_name', poi.product_name,
             'product_sku', poi.product_sku,
             'quantity', poi.quantity,
@@ -106,30 +115,27 @@ export async function GET(
       (item): item is PurchaseOrderAggregatedItem => item !== null
     );
     const productIds = orderItems.map(item => item.product_id).filter(Boolean);
-    let productDetails: Record<string, CurrentProductRow> = {};
-    
-    if (productIds.length > 0) {
-      const productsResult = await db.query<CurrentProductRow>(`
-        SELECT id, name, sku, stock_quantity, base_price
-        FROM products 
-        WHERE id = ANY($1::uuid[]) AND store_id = $2
-      `, [productIds, user.storeId]);
+    const variantsResult = await db.query<CurrentVariantRow>(`
+      SELECT product_id AS id, variant_id, product_name AS name, sku, on_hand AS stock_quantity,
+             price AS base_price, ${variantOptionsSql('vs', 'variant_id')} AS options
+        FROM variant_stock vs
+       WHERE product_id = ANY($1::uuid[]) AND store_id = $2
+       ORDER BY position, variant_id
+    `, [productIds, user.storeId]);
 
-      productDetails = productsResult.rows.reduce<Record<string, CurrentProductRow>>(
-        (acc, product) => {
-          acc[product.id] = product;
-          return acc;
-        },
-        {}
-      );
-    }
-
-    // Enrich items with current product info
+    // Enrich items with current variant info
     const enrichedItems = orderItems.map(item => {
-      const currentProduct = productDetails[item.product_id];
+      const variants = variantsResult.rows.filter(row => row.id === item.product_id);
+      const current = item.variant_id
+        ? variants.find(row => row.variant_id === item.variant_id)
+        : variants.length === 1 ? variants[0] : undefined;
       return {
         ...item,
-        current_product: currentProduct || null
+        current_product: current ?? null,
+        /* A line whose variant was since removed cannot be received until one is chosen. */
+        variant_choices: !current && variants.length > 1
+          ? variants.map(({ variant_id, sku, options }) => ({ variant_id, sku, options }))
+          : []
       };
     });
 
@@ -204,9 +210,11 @@ export async function PUT(
       const updateValues = [];
       let paramIndex = 1;
 
-      if (body.supplier !== undefined) {
-        updateFields.push(`supplier = $${paramIndex}`);
-        updateValues.push(body.supplier);
+      /* The detail page calls the supplier's name `supplier`; the column is `supplier_name`, and
+       * it cannot be blank. */
+      if (body.supplier?.trim()) {
+        updateFields.push(`supplier_name = $${paramIndex}`);
+        updateValues.push(body.supplier.trim());
         paramIndex++;
       }
 
@@ -242,8 +250,25 @@ export async function PUT(
 
       // Update items if provided
       if (body.items) {
-        let subtotal = 0;
-        
+        /* Replacing lines would delete the receipts recorded against them, and leave stock that
+         * arrived with no order line to explain it. */
+        const received = await tx.query(
+          `SELECT 1 FROM purchase_order_items
+            WHERE purchase_order_id = $1 AND quantity_received > 0
+           UNION ALL
+           SELECT 1 FROM purchase_order_receiving WHERE purchase_order_id = $1
+           LIMIT 1`,
+          [purchaseOrderId]
+        );
+        if (received.rows.length > 0) {
+          throw new AdminApiError(
+            'Goods have been received against this order, so its lines cannot be replaced',
+            409
+          );
+        }
+
+        let subtotalCents = 0;
+
         // Delete existing items
         await tx.query(
           'DELETE FROM purchase_order_items WHERE purchase_order_id = $1',
@@ -252,48 +277,40 @@ export async function PUT(
 
         // Add new items
         for (const item of body.items) {
-          // Get product details
-          const productResult = await tx.query(
-            'SELECT id, name, sku FROM products WHERE id = $1 AND store_id = $2',
-            [item.product_id, user.storeId]
+          const variant = await findStockVariant(
+            user.storeId as string,
+            item.product_id,
+            item.variant_id,
+            tx
           );
-
-          if (productResult.rows.length === 0) {
-            throw new Error(`Product not found: ${item.product_id}`);
-          }
-
-          const product = productResult.rows[0];
-          const totalCost = item.quantity * item.unit_cost;
-          subtotal += totalCost;
+          const lineCents = item.quantity * toCents(item.unit_cost);
+          subtotalCents += lineCents;
 
           await tx.query(`
             INSERT INTO purchase_order_items (
-              purchase_order_id, product_id, product_name, product_sku,
+              purchase_order_id, product_id, variant_id, product_name, product_sku,
               quantity, unit_cost, total_cost, quantity_received
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0)
           `, [
             purchaseOrderId,
             item.product_id,
-            product.name,
-            product.sku,
+            variant.variant_id,
+            variant.display_name,
+            variant.sku,
             item.quantity,
             item.unit_cost,
-            totalCost,
-            item.received_quantity || 0
+            centsToDecimalString(lineCents)
           ]);
         }
 
-        // Update totals
-        const taxAmount = 0; // TODO: Calculate tax if needed
-        const shippingAmount = 0; // TODO: Calculate shipping if needed
-        const totalAmount = subtotal + taxAmount + shippingAmount;
-
         updateFields.push(`subtotal = $${paramIndex}`);
-        updateValues.push(subtotal);
+        updateValues.push(centsToDecimalString(subtotalCents));
         paramIndex++;
 
-        updateFields.push(`total_amount = $${paramIndex}`);
-        updateValues.push(totalAmount);
+        updateFields.push(
+          `total_cost = $${paramIndex}::numeric + COALESCE(tax_amount, 0) + COALESCE(shipping_amount, 0)`
+        );
+        updateValues.push(centsToDecimalString(subtotalCents));
         paramIndex++;
       }
 
@@ -324,6 +341,7 @@ export async function PUT(
             json_build_object(
               'id', poi.id,
               'product_id', poi.product_id,
+              'variant_id', poi.variant_id,
               'product_name', poi.product_name,
               'product_sku', poi.product_sku,
               'quantity', poi.quantity,
@@ -350,6 +368,9 @@ export async function PUT(
     });
 
   } catch (error) {
+    if (error instanceof AdminApiError) {
+      return adminErrorResponse(error, 'purchase-orders.update');
+    }
     console.error('Admin purchase order PUT error:', error);
     
     if (error instanceof Error && error.message === 'Authentication required') {

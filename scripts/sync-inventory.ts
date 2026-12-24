@@ -92,17 +92,8 @@ async function syncInventory(apiKey: string, storeId: string): Promise<SyncResul
           result.addedCount++;
         }
         
-        // Update product stock quantity to match inventory
-        await db.query(`
-          UPDATE products SET 
-            stock_quantity = $1,
-            updated_at = NOW()
-          WHERE sku = $2 AND store_id = $3
-        `, [
-          item.available || 0,
-          item.sku,
-          storeId
-        ]);
+        // State the variant's count through the ledger; a SKU names one variant per store
+        await postStockLevel(storeId, item.sku, item.available || 0);
       } catch (error) {
         console.error(`Error syncing inventory for SKU ${item.sku}:`, error);
         // Continue with next item
@@ -118,6 +109,25 @@ async function syncInventory(apiKey: string, storeId: string): Promise<SyncResul
   }
 
   return result;
+}
+
+/**
+ * Bring a variant's total on hand to a figure, as a recorded sync correction.
+ *
+ * @param storeId - The tenant.
+ * @param sku - The variant's SKU.
+ * @param quantity - Units ShipStation reports.
+ */
+async function postStockLevel(storeId: string, sku: string, quantity: number): Promise<void> {
+  await db.query(
+    `SELECT post_inventory_movement(
+        p_store_id => vs.store_id, p_product_id => vs.product_id,
+        p_delta => $3::int - vs.on_hand, p_reason => 'sync_correction'::inventory_reason,
+        p_note => 'ShipStation inventory script', p_variant_id => vs.variant_id)
+       FROM variant_stock vs
+      WHERE vs.store_id = $1 AND lower(vs.sku) = lower($2) AND vs.track_inventory AND vs.on_hand <> $3::int`,
+    [storeId, sku, Math.trunc(quantity)]
+  );
 }
 
 // Main execution

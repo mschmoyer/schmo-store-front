@@ -66,7 +66,8 @@ export function ProductSchema({ product, store, baseUrl = SITE_URL, path }: Prod
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: product.name,
-    sku: product.sku,
+    // With options there is no one SKU, barcode or price: those belong to each combination.
+    ...(product.hasOptions ? {} : { sku: product.sku }),
     ...(description ? { description } : {}),
     ...(images.length > 0 ? { image: images } : {}),
     ...(product.categoryName ? { category: product.categoryName } : {}),
@@ -80,12 +81,13 @@ export function ProductSchema({ product, store, baseUrl = SITE_URL, path }: Prod
      * generic one avoids claiming a length the value may not have.
      */
     ...(product.vendor ? { brand: { '@type': 'Brand', name: product.vendor } } : {}),
-    ...(product.barcode ? { gtin: product.barcode } : {}),
+    ...(product.barcode && !product.hasOptions ? { gtin: product.barcode } : {}),
     offers: {
-      '@type': 'Offer',
+      ...(product.priceVaries
+        ? { '@type': 'AggregateOffer', lowPrice: product.price.toFixed(2) }
+        : { '@type': 'Offer', price: product.price.toFixed(2) }),
       url: absolute(path),
       priceCurrency: store.currency,
-      price: product.price.toFixed(2),
       availability,
       itemCondition: 'https://schema.org/NewCondition',
       seller: { '@type': 'Organization', name: store.storeName },
@@ -93,7 +95,7 @@ export function ProductSchema({ product, store, baseUrl = SITE_URL, path }: Prod
   };
 
   // Shipping weight is a real, recorded measurement, so it can be stated.
-  if (product.weight && product.weight > 0) {
+  if (product.weight && product.weight > 0 && !product.hasOptions) {
     productLd.weight = {
       '@type': 'QuantitativeValue',
       value: product.weight,

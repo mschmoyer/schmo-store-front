@@ -21,6 +21,7 @@ import {
   IconAlertTriangle,
   IconCheck,
   IconCopy,
+  IconHandStop,
   IconSearch,
   IconTruckDelivery,
 } from '@tabler/icons-react';
@@ -44,6 +45,7 @@ interface OrdersSummary {
   oldestUnshippedDays: number;
   awaitingTracking: number;
   notInShipStation: number;
+  held: number;
   ageingThresholdDays: number;
 }
 
@@ -57,11 +59,13 @@ const EMPTY_SUMMARY: OrdersSummary = {
   oldestUnshippedDays: 0,
   awaitingTracking: 0,
   notInShipStation: 0,
+  held: 0,
   ageingThresholdDays: 7,
 };
 
 const STATUS_FILTERS = [
   { value: 'unshipped', label: 'Needs shipping' },
+  { value: 'held', label: 'Held' },
   { value: '', label: 'All' },
   { value: 'shipped', label: 'Shipped' },
   { value: 'completed', label: 'Completed' },
@@ -291,6 +295,27 @@ export default function OrdersPage(): React.ReactElement {
         </Alert>
       ) : null}
 
+      {summary.held > 0 && status !== 'held' ? (
+        <Alert
+          color="yellow"
+          variant="light"
+          icon={<IconHandStop size={18} />}
+          title={`${summary.held} paid order${summary.held === 1 ? ' is' : 's are'} held back from shipping`}
+        >
+          <Anchor
+            component="button"
+            type="button"
+            size="sm"
+            onClick={() => {
+              setStatus('held');
+              setPage(1);
+            }}
+          >
+            Show held orders
+          </Anchor>
+        </Alert>
+      ) : null}
+
       <Paper className={styles.controls}>
         <Group justify="space-between" align="center" wrap="wrap" gap="sm">
           <SegmentedControl
@@ -355,6 +380,16 @@ export default function OrdersPage(): React.ReactElement {
                           <IconAlertTriangle size={13} aria-hidden="true" />
                           Waiting {order.ageDays} days
                         </Text>
+                      ) : null}
+                      {order.holdReason ? (
+                        <>
+                          <Badge tone="amber" size="sm">
+                            Held
+                          </Badge>
+                          <Text size="xs" c="dimmed" maw={320}>
+                            {order.holdReason}
+                          </Text>
+                        </>
                       ) : null}
                       {order.notInShipStation ? (
                         <Text className={styles.ageLine}>

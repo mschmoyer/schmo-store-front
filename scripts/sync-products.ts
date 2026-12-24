@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { db } from '../src/lib/database/connection';
 import { isDeadImage } from '../src/lib/media/references';
+import { linkVariant } from '../src/lib/shipstation/sync';
 
 interface SyncResult {
   totalCount: number;
@@ -113,7 +114,7 @@ async function syncProducts(apiKey: string, storeId: string): Promise<SyncResult
     // Create a map of SKU to inventory for quick lookup
     const inventoryMap = new Map();
     allInventory.forEach(item => {
-      inventoryMap.set(item.sku, item.available || 0);
+      inventoryMap.set(item.sku.toLowerCase(), item.available || 0);
     });
     
     // Ensure "Other" category exists for this store
@@ -128,7 +129,7 @@ async function syncProducts(apiKey: string, storeId: string): Promise<SyncResult
         );
         
         // Get stock quantity from inventory map
-        const stockQuantity = inventoryMap.get(product.sku) || 0;
+        const stockQuantity = inventoryMap.get(product.sku.toLowerCase()) || 0;
         
         // Get category ID - check for category in ShipStation data
         const categoryName = product.product_category?.name || product.category || 'Other';
@@ -137,6 +138,12 @@ async function syncProducts(apiKey: string, storeId: string): Promise<SyncResult
         // As in the app's own sync: a link to one of our images that has been deleted leaves the
         // product's current image alone, and so does an image the merchant chose themselves.
         await db.transaction(async (tx) => {
+          // One size of a product that has options is that size, not a product of its own.
+          const variant = await linkVariant(tx, storeId, product.product_id, product.sku, null);
+          if (variant.outcome === 'check') console.warn(variant.warning);
+          if (variant.outcome === 'linked') result.updatedCount++;
+          if (variant.outcome !== 'none') return;
+
           const deadImage = await isDeadImage(tx, product.thumbnail_url);
 
           if (existingProduct.rows.length > 0) {

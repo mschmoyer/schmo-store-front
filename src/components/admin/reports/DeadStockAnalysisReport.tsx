@@ -72,6 +72,7 @@ ChartJS.register(
 
 interface DeadStockItem {
   product_id: string;
+  variant_id: string;
   sku: string;
   name: string;
   category: string;
@@ -715,7 +716,7 @@ export default function DeadStockAnalysisReport({ }: DeadStockAnalysisReportProp
                 </Table.Tr>
               ) : (
                 filteredAndSortedData.map((item) => (
-                  <Table.Tr key={item.product_id}>
+                  <Table.Tr key={item.variant_id}>
                     <Table.Td>
                       <Text size="sm" fw={500}>{item.sku}</Text>
                     </Table.Td>

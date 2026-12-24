@@ -8,6 +8,8 @@ import { useCart } from '../cart/CartProvider';
 
 export interface AddToCartButtonProps {
   productId: string;
+  /** The chosen combination, for a product with options. */
+  variantId?: string | null;
   productName: string;
   quantity?: number;
   disabled?: boolean;
@@ -38,6 +40,7 @@ const CONFIRM_MS = 1800;
  */
 export function AddToCartButton({
   productId,
+  variantId = null,
   productName,
   quantity = 1,
   disabled = false,
@@ -62,7 +65,7 @@ export function AddToCartButton({
   const onClick = async (): Promise<void> => {
     if (state === 'busy' || disabled) return;
     setState('busy');
-    await addItem(productId, quantity);
+    await addItem(productId, quantity, variantId);
     setState('done');
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setState('idle'), CONFIRM_MS);

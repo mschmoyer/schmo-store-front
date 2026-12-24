@@ -9,6 +9,7 @@
 
 import { db } from '@/lib/database/connection';
 import { isDeadImage } from '@/lib/media/references';
+import { linkVariant } from '@/lib/shipstation/sync';
 import { toStoredWeight } from '@/lib/shipstation/weight';
 import type { ShipStationProduct, ProductWriter } from './import';
 
@@ -58,6 +59,10 @@ export const upsertProduct: ProductWriter = async (product, storeId, stock) => {
   if (!sku || !name) return false;
 
   const shipstationId = typed.product_id ? String(typed.product_id) : null;
+  // One size of a product that has options is that size, not a product of its own.
+  const variant = await db.transaction((tx) => linkVariant(tx, storeId, shipstationId, sku, typed.weight));
+  if (variant.outcome !== 'none') return variant.outcome === 'linked';
+
   const price = Number(typed.customs_value?.amount ?? 0) || 0;
   const active = typed.active !== false;
   const category = await categoryId(
@@ -70,7 +75,7 @@ export const upsertProduct: ProductWriter = async (product, storeId, stock) => {
   const existing = await db.query<{ id: string }>(
     `SELECT id FROM products
       WHERE store_id = $1
-        AND ((($2::text IS NOT NULL) AND shipstation_product_id = $2) OR sku = $3)
+        AND ((($2::text IS NOT NULL) AND shipstation_product_id = $2) OR lower(sku) = lower($3))
       ORDER BY (shipstation_product_id = $2) DESC NULLS LAST
       LIMIT 1`,
     [storeId, shipstationId, sku]

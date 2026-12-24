@@ -1,7 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { isPublicStore } from '@/lib/database/public-store';
+import { readStorefrontVariants } from '@/lib/catalog/variants.db';
 
+/**
+ * GET /api/stores/[storeId]/products/[productId]
+ *
+ * One product as the public sees it, with its options and variants when it has any.
+ *
+ * @param request - The incoming request.
+ * @param context - Route params: the store and a product id, SKU or ShipStation id.
+ * @returns The product, its stock across variants and a reviews summary.
+ */
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ storeId: string; productId: string }> }
@@ -39,7 +49,7 @@ export async function GET(
           c.name as category_name
         FROM products p
         LEFT JOIN categories c ON p.category_id = c.id
-        WHERE (p.sku = $1 OR p.shipstation_product_id = $1) 
+        WHERE (lower(p.sku) = lower($1) OR p.shipstation_product_id = $1) 
         AND p.store_id = $2 AND p.is_active = true
       `;
       queryParams = [productId, storeId];
@@ -57,23 +67,18 @@ export async function GET(
     
     const product = productResult.rows[0];
     
-    // Get inventory level from our inventory table
-    let inventoryLevel = product.stock_quantity || 0;
-    
-    try {
-      const inventoryResult = await db.query(`
-        SELECT SUM(available) as total_available
-        FROM inventory 
-        WHERE sku = $1 AND store_id = $2
-      `, [product.sku, storeId]);
-      
-      if (inventoryResult.rows.length > 0 && inventoryResult.rows[0].total_available !== null) {
-        inventoryLevel = parseInt(String(inventoryResult.rows[0].total_available));
-      }
-    } catch (inventoryError) {
-      console.warn('Failed to fetch inventory for product:', inventoryError);
-      // Use product stock_quantity as fallback
-    }
+    /* Units across the variants on sale. An oversold one counts as none rather than cancelling
+     * out stock of another. */
+    const stock = await db.query<{ total: number }>(
+      `SELECT COALESCE(SUM(GREATEST(available, 0)), 0)::int AS total
+         FROM variant_stock
+        WHERE product_id = $1 AND store_id = $2 AND is_active`,
+      [product.id, storeId]
+    );
+    const inventoryLevel = stock.rows[0]?.total ?? 0;
+
+    /* Null for a product without options, which then has nothing to add. */
+    const choices = await readStorefrontVariants(storeId, String(product.id));
     
     // Transform product to match expected format
     const enhancedProduct = {
@@ -109,6 +114,8 @@ export async function GET(
       sale_price: product.sale_price ? parseFloat(String(product.sale_price)) : null,
       override_price: product.override_price ? parseFloat(String(product.override_price)) : null,
       inventory_level: inventoryLevel,
+      has_options: choices !== null,
+      ...(choices ? { options: choices.options, variants: choices.variants } : {}),
       is_featured: product.is_featured,
       gallery_images: product.gallery_images || [],
       meta_title: product.meta_title,

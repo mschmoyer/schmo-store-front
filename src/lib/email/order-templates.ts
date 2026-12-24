@@ -16,7 +16,13 @@ export interface OrderEmailContent {
   storeUrl: string;
   orderNumber: string;
   currency: string;
-  items: ReadonlyArray<{ name: string; quantity: number; totalCents: number }>;
+  items: ReadonlyArray<{
+    name: string;
+    /** Which variant, for example `Size: L, Color: Black`. */
+    variant?: string | null;
+    quantity: number;
+    totalCents: number;
+  }>;
   subtotalCents: number;
   discountCents: number;
   shippingCents: number;
@@ -110,6 +116,8 @@ export function renderOrderEmail(type: OrderEmailType, order: OrderEmailContent)
         ['Total', money(order.totalCents)],
       ];
   const itemAmount = (cents: number) => (shipped ? '' : money(cents));
+  const itemName = (item: OrderEmailContent['items'][number]) =>
+    item.variant ? `${item.name} (${item.variant})` : item.name;
 
   const text = [
     heading,
@@ -119,7 +127,7 @@ export function renderOrderEmail(type: OrderEmailType, order: OrderEmailContent)
     ...(shipped && order.trackingUrl ? [`Track it: ${order.trackingUrl}`] : []),
     '',
     ...order.items.map((item) =>
-      `${item.quantity} x ${item.name}${shipped ? '' : ` - ${itemAmount(item.totalCents)}`}`
+      `${item.quantity} x ${itemName(item)}${shipped ? '' : ` - ${itemAmount(item.totalCents)}`}`
     ),
     ...(totals.length > 0 ? ['', ...totals.map(([label, value]) => `${label}: ${value}`)] : []),
     '',
@@ -145,7 +153,7 @@ export function renderOrderEmail(type: OrderEmailType, order: OrderEmailContent)
 ${tracking.length > 0 ? `<p style="margin:0 0 16px">${tracking.map(escape).join('<br>')}</p>` : ''}
 ${shipped && order.trackingUrl ? `<p style="margin:0 0 24px"><a href="${escape(order.trackingUrl)}" style="display:inline-block;padding:12px 20px;background:#18181b;color:#ffffff;text-decoration:none;border-radius:6px">Track your package</a></p>` : ''}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e4e4e7">
-${order.items.map((item) => row(`${item.quantity} × ${item.name}`, itemAmount(item.totalCents))).join('\n')}
+${order.items.map((item) => row(`${item.quantity} × ${itemName(item)}`, itemAmount(item.totalCents))).join('\n')}
 </table>
 ${totals.length > 0 ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e4e4e7">
 ${totals.map(([label, value], index) => row(label, value, index === totals.length - 1 ? 'font-weight:bold' : 'color:#52525b')).join('\n')}

@@ -34,6 +34,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { attentionLabel } from '@/lib/catalog/attention';
 import ProductEditForm from '@/components/admin/ProductEditForm';
+import { VariantEditor, uploadedImages } from '@/components/admin/variants';
 import ProductAnalytics from '@/components/admin/ProductAnalytics';
 import { Product } from '@/types/database';
 
@@ -47,6 +48,8 @@ interface EnhancedProduct extends Product {
   on_hand: number;
   committed: number;
   available: number;
+  /** Whether options exist, which makes SKU, price and stock per-variant. */
+  has_options: boolean;
   /** Fields the merchant has claimed, which the ShipStation sync will not overwrite. */
   field_locks: string[];
   sales_data: {
@@ -163,6 +166,20 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
       setLoading(false);
     }
   }, []);
+
+  /**
+   * Read the product again without unmounting the page, so neither editor loses what is typed.
+   */
+  const refreshProduct = useCallback(async () => {
+    if (!productId) return;
+    try {
+      const response = await fetch(`/api/admin/products/${productId}`);
+      const result = await response.json();
+      if (response.ok && result.success) setProduct(result.data.product);
+    } catch (err) {
+      console.error('Error refreshing product:', err);
+    }
+  }, [productId]);
 
   /**
    * Fetch categories for form dropdown
@@ -500,6 +517,14 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
             loading={saving}
             errors={formErrors}
           />
+          <Box mt="md">
+            <VariantEditor
+              productId={product.id}
+              images={uploadedImages([product.featured_image_url, ...(product.gallery_images ?? [])])}
+              revision={String(product.updated_at)}
+              onSaved={refreshProduct}
+            />
+          </Box>
         </Tabs.Panel>
 
         {/* Analytics Tab */}

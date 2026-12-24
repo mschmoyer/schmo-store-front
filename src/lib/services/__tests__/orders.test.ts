@@ -33,6 +33,8 @@ function orderRow(overrides: Partial<OrderListRow> = {}): OrderListRow {
     status: 'processing',
     fulfillment_status: 'unfulfilled',
     not_in_shipstation: false,
+    is_held: false,
+    fulfillment_hold_reason: null,
     payment_status: 'completed',
     customer_first_name: 'Mason',
     customer_last_name: 'Clark',

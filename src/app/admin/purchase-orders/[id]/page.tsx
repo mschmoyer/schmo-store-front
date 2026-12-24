@@ -41,6 +41,7 @@ import {
 import { useAdmin } from '@/contexts/AdminContext';
 import { useRouter } from 'next/navigation';
 import table from '@/components/admin/adminTable.module.css';
+import { variantLabel, type VariantChoice } from '@/lib/inventory/variantLabel';
 
 // Types
 /*
@@ -71,6 +72,8 @@ interface PurchaseOrderItem {
   unit_cost: number;
   total_cost: number;
   received_quantity: number;
+  /** Set only for a line that no longer says which variant it bought. */
+  variant_choices?: Array<{ variant_id: string; sku: string | null; options: VariantChoice[] }>;
   current_product?: {
     id: string;
     name: string;
@@ -193,6 +196,8 @@ export default function PurchaseOrderDetailPage({ params }: { params: Promise<{ 
    * still reconciles and the damage is its own reportable event. */
   const [damageData, setDamageData] = useState<Record<string, number>>({});
   const [damageNote, setDamageNote] = useState('');
+  /** Which variant arrived, for lines that have to be told. */
+  const [arrivedVariants, setArrivedVariants] = useState<Record<string, string>>({});
   
   /**
    * Fetch purchase order details
@@ -350,7 +355,8 @@ export default function PurchaseOrderDetailPage({ params }: { params: Promise<{ 
         purchase_order_item_id: itemId,
         quantity_received: quantity,
         damaged_quantity: damageData[itemId] || 0,
-        damage_notes: damageData[itemId] ? damageNote.trim() || null : null
+        damage_notes: damageData[itemId] ? damageNote.trim() || null : null,
+        variant_id: arrivedVariants[itemId]
       }));
     
     if (itemsToReceive.length === 0) {
@@ -1009,6 +1015,21 @@ export default function PurchaseOrderDetailPage({ params }: { params: Promise<{ 
                     <Stack gap="xs">
                       <Text fw={500} size="sm">{item.product_name}</Text>
                       <Text component="span" className={table.code}>{item.product_sku}</Text>
+                      {item.variant_choices && item.variant_choices.length > 0 && (
+                        <Select
+                          size="xs"
+                          aria-label={`Variant received for ${item.product_name}`}
+                          placeholder="Which one arrived?"
+                          data={item.variant_choices.map((choice) => ({
+                            value: choice.variant_id,
+                            label: variantLabel(choice.options) || choice.sku || 'Variant'
+                          }))}
+                          value={arrivedVariants[item.id] ?? null}
+                          onChange={(value) =>
+                            setArrivedVariants((prev) => ({ ...prev, [item.id]: value ?? '' }))
+                          }
+                        />
+                      )}
                     </Stack>
                   </Table.Td>
                   

@@ -8,6 +8,7 @@
 
 import { db } from '@/lib/database/connection';
 import { toCents } from './money';
+import { releaseHold, findHoldForSession } from './reservations';
 import type {
   CartTotals,
   CheckoutCustomerDetails,
@@ -117,20 +118,27 @@ export async function getCheckoutSnapshot(
 }
 
 /**
- * Mark a checkout snapshot with a terminal status.
+ * Record that a checkout can no longer be paid, and give its units back.
+ *
+ * Does nothing to one that already became an order. Stripe does not promise order of delivery, and a
+ * late "expired" must not reopen stock that was sold.
  *
  * @param stripeCheckoutSessionId - The Stripe Checkout Session id.
- * @param status - The new status.
- * @returns Nothing.
+ * @returns True when a checkout was closed by this call.
  */
-export async function markCheckoutSessionStatus(
-  stripeCheckoutSessionId: string,
-  status: 'expired' | 'failed' | 'completed'
-): Promise<void> {
-  await db.query(
-    `UPDATE checkout_sessions
-        SET status = $2, updated_at = NOW()
-      WHERE stripe_checkout_session_id = $1`,
-    [stripeCheckoutSessionId, status]
-  );
+export async function expireCheckout(stripeCheckoutSessionId: string): Promise<boolean> {
+  return db.transaction(async (client) => {
+    // No store to filter by: Stripe names only the session, and this row is what says whose it is.
+    const closed = await client.query<{ store_id: string }>(
+      `UPDATE checkout_sessions SET status = 'expired', updated_at = NOW()
+        WHERE stripe_checkout_session_id = $1 AND order_id IS NULL AND status NOT IN ('completed', 'expired')
+        RETURNING store_id`,
+      [stripeCheckoutSessionId]
+    );
+    const storeId = closed.rows[0]?.store_id;
+    if (!storeId) return false;
+    const holdId = await findHoldForSession(client, storeId, stripeCheckoutSessionId);
+    if (holdId) await releaseHold(client, storeId, holdId, 'expired');
+    return true;
+  });
 }

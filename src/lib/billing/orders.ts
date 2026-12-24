@@ -8,16 +8,21 @@
  * impossible.
  *
  * Inventory note: inserting into `order_items` fires the pre-existing
- * `update_inventory_on_order_item_insert` trigger, which decrements `products.stock_quantity` and
- * writes an `inventory_logs` row. This module therefore does **not** touch `products.stock_quantity`
- * itself (that would double-decrement); it decrements the ShipStation-synced `inventory.available`
- * ledger, which has no trigger.
+ * `update_inventory_on_order_item_insert` trigger, which posts a sale against the variant's stock.
+ * This module therefore does **not** touch stock itself (that would double-decrement); it decrements
+ * the ShipStation-synced `inventory.available` ledger, which has no trigger.
+ *
+ * **A paid order is always written.** The money has moved by the time this runs, so running out of
+ * stock, or finding the chosen variant deleted, is not a reason to refuse. It is a reason to stop
+ * the parcel: the order is recorded, says what is wrong, and stays out of ShipStation until the
+ * merchant releases it.
  */
 
 import type { PoolClient } from 'pg';
 import { db } from '@/lib/database/connection';
-import { assertStockAvailable } from './cart';
+import { sameSku } from '@/lib/catalog/variants';
 import { centsToDecimalString } from './money';
+import { findHoldForSession, findShortages, lineLabel, lockProducts, releaseHold } from './reservations';
 import { enqueueOrderEmail } from '@/lib/email/order-emails';
 import { withLiveThumbnails } from '@/lib/media/references';
 import { enqueueOrderPush } from '@/lib/shipstation/orderPush';
@@ -56,6 +61,8 @@ export interface CreatedOrder {
   readonly orderNumber: string;
   /** True when a prior webhook delivery had already created this order. */
   readonly alreadyExisted: boolean;
+  /** Why the order must not ship yet, or null when it can. */
+  readonly holdReason?: string | null;
 }
 
 /**
@@ -76,6 +83,80 @@ export async function findOrderByCheckoutSession(
   return row ? { orderId: row.id, orderNumber: row.order_number } : null;
 }
 
+/** A sold variant as it stands now. */
+interface CurrentVariant extends Record<string, unknown> {
+  id: string;
+  product_id: string;
+  sku: string;
+  weight: string | null;
+  weight_unit: string | null;
+  has_options: boolean;
+}
+
+/**
+ * Settle which variant each paid line is, without ever substituting one.
+ *
+ * What the shopper bought is what the snapshot says, down to the SKU. This only fills in the id for a
+ * checkout priced before variants existed, and reports a line whose variant has since been deleted or
+ * given a different SKU: shipping either without a look is how the wrong item goes out.
+ *
+ * @param client - The transaction holding the product locks.
+ * @param storeId - The tenant.
+ * @param items - The lines as priced.
+ * @returns The lines to record, and anything the merchant has to check.
+ */
+async function settleVariants(
+  client: PoolClient,
+  storeId: string,
+  items: readonly PricedLineItem[]
+): Promise<{ items: PricedLineItem[]; problems: string[] }> {
+  const { rows } = await client.query<CurrentVariant>(
+    `SELECT v.id, v.product_id, v.sku, v.weight, v.weight_unit,
+            EXISTS (SELECT 1 FROM product_options o
+                     WHERE o.product_id = v.product_id AND o.store_id = v.store_id) AS has_options
+       FROM product_variants v
+      WHERE v.store_id = $1
+        AND (v.id = ANY($2::uuid[]) OR (v.product_id = ANY($3::uuid[]) AND (
+              lower(v.sku) = ANY($4::text[])
+              OR NOT EXISTS (SELECT 1 FROM product_options o
+                              WHERE o.product_id = v.product_id AND o.store_id = v.store_id))))`,
+    [
+      storeId,
+      items.flatMap((item) => (item.variantId ? [item.variantId] : [])),
+      items.flatMap((item) => (item.variantId ? [] : [item.productId])),
+      items.map((item) => item.sku.toLowerCase()),
+    ]
+  );
+
+  const problems: string[] = [];
+  const settled = items.map((item): PricedLineItem => {
+    const mine = rows.filter((row) => row.product_id === item.productId);
+    if (item.variantId) {
+      const current = mine.find((row) => row.id === item.variantId);
+      if (!current) {
+        problems.push(`${lineLabel(item)} was deleted while it was being bought.`);
+      } else if (!sameSku(current.sku, item.sku)) {
+        problems.push(`${lineLabel(item)} was sold as ${item.sku} and is now ${current.sku}.`);
+      }
+      return item;
+    }
+
+    const current =
+      mine.find((row) => sameSku(row.sku, item.sku)) ?? mine.find((row) => !row.has_options);
+    if (!current) {
+      problems.push(`${lineLabel(item)} (${item.sku}) no longer matches any option of that product.`);
+      return item;
+    }
+    return {
+      ...item,
+      variantId: current.id,
+      weight: item.weight ?? (current.weight === null ? null : Number(current.weight)),
+      weightUnit: item.weightUnit ?? current.weight_unit,
+    };
+  });
+  return { items: settled, problems };
+}
+
 /**
  * Create a paid order, its line items, inventory movements and coupon usage in one transaction.
  *
@@ -84,13 +165,22 @@ export async function findOrderByCheckoutSession(
  *
  * @param input - The server-priced order to write.
  * @returns The created (or pre-existing) order.
- * @throws Error when stock ran out between session creation and payment.
  */
 export async function createPaidOrder(input: CreatePaidOrderInput): Promise<CreatedOrder> {
   const created = await db.transaction(async (client: PoolClient) => {
+    // Two deliveries of one event can run at once. Whoever is second waits here, then finds the order.
+    await client.query(
+      `SELECT 1 FROM checkout_sessions WHERE stripe_checkout_session_id = $1 AND store_id = $2 FOR UPDATE`,
+      [input.stripeCheckoutSessionId, input.storeId]
+    );
+
     // Idempotency: another delivery of the same event may already have written this order.
-    const existing = await client.query<{ id: string; order_number: string }>(
-      `SELECT id, order_number FROM orders WHERE stripe_checkout_session_id = $1 FOR UPDATE`,
+    const existing = await client.query<{
+      id: string;
+      order_number: string;
+      fulfillment_hold_reason: string | null;
+    }>(
+      `SELECT id, order_number, fulfillment_hold_reason FROM orders WHERE stripe_checkout_session_id = $1 FOR UPDATE`,
       [input.stripeCheckoutSessionId]
     );
 
@@ -99,18 +189,21 @@ export async function createPaidOrder(input: CreatePaidOrderInput): Promise<Crea
         orderId: existing.rows[0].id,
         orderNumber: existing.rows[0].order_number,
         alreadyExisted: true,
+        holdReason: existing.rows[0].fulfillment_hold_reason,
       };
     }
 
-    // Lock the product rows and re-check stock. The shopper has already paid at this point, so a
-    // failure here must be loud: the webhook records it and the merchant refunds or restocks.
-    const rejections = await assertStockAvailable(client, input.storeId, input.items);
-    if (rejections.length > 0) {
-      throw new Error(
-        `Cannot fulfil paid checkout session ${input.stripeCheckoutSessionId}: ` +
-          rejections.map((rejection) => rejection.message).join(' ')
-      );
-    }
+    // The units were held when checkout started, so this normally finds them waiting. It will not
+    // when the payment was reported after the hold lapsed, or stock was removed in the meantime.
+    await lockProducts(client, input.storeId, input.items);
+    const sold = await settleVariants(client, input.storeId, input.items);
+    const holdId = await findHoldForSession(client, input.storeId, input.stripeCheckoutSessionId);
+    const shortages = await findShortages(client, input.storeId, sold.items, holdId);
+    const problems = [...sold.problems, ...shortages.map((shortage) => shortage.message)];
+    const holdReason =
+      problems.length > 0 ? `Paid, but check before shipping. ${problems.join(' ')}` : null;
+    // Same transaction as the sale below, so the units are never counted twice or let go between.
+    if (holdId) await releaseHold(client, input.storeId, holdId, 'sold');
 
     const orderNumberResult = await client.query<{ order_number: string }>(
       `SELECT generate_order_number($1::uuid) AS order_number`,
@@ -129,7 +222,8 @@ export async function createPaidOrder(input: CreatePaidOrderInput): Promise<Crea
           payment_method, payment_status, payment_provider, payment_transaction_id,
           stripe_checkout_session_id, stripe_payment_intent_id, stripe_account_id,
           amount_total, currency, application_fee_amount, paid_at,
-          shipping_method, status, fulfillment_status
+          shipping_method, status, fulfillment_status,
+          fulfillment_hold_reason, fulfillment_sync_status
        ) VALUES (
           $1, $2,
           $3, $4, $5, $6,
@@ -140,7 +234,8 @@ export async function createPaidOrder(input: CreatePaidOrderInput): Promise<Crea
           $27, 'paid', $28, $20,
           $21, $20, $22,
           $23, $24, $25, CURRENT_TIMESTAMP,
-          $26, 'processing', 'unfulfilled'
+          $26, 'processing', 'unfulfilled',
+          $29::text, CASE WHEN $29::text IS NULL THEN 'pending' ELSE 'on_hold' END
        )
        RETURNING id`,
       [
@@ -174,22 +269,23 @@ export async function createPaidOrder(input: CreatePaidOrderInput): Promise<Crea
         input.shippingMethod,
         input.paymentMethod ?? 'card',
         input.paymentProvider ?? 'stripe',
+        holdReason,
       ]
     );
 
     const orderId = orderResult.rows[0].id;
 
     // The images may have been deleted since the cart was priced. That never stops the order.
-    const items = await withLiveThumbnails(client, input.items);
+    const items = await withLiveThumbnails(client, sold.items);
 
     for (const item of items) {
-      // This insert fires update_inventory_on_order_item_insert, which decrements
-      // products.stock_quantity and writes the inventory_logs entry.
+      // This insert fires update_inventory_on_order_item_insert, which posts the sale.
       await client.query(
         `INSERT INTO order_items (
             store_id, order_id, product_id, product_sku, product_name, product_image_url,
-            unit_price, quantity, total_price
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+            unit_price, quantity, total_price, variant_id, variant_title, variant_options,
+            weight, weight_unit, requires_shipping, barcode
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
         [
           input.storeId,
           orderId,
@@ -200,6 +296,13 @@ export async function createPaidOrder(input: CreatePaidOrderInput): Promise<Crea
           centsToDecimalString(item.unitPriceCents),
           item.quantity,
           centsToDecimalString(item.lineTotalCents),
+          item.variantId ?? null,
+          item.variantTitle ?? null,
+          JSON.stringify(item.variantOptions ?? []),
+          item.weight ?? null,
+          item.weightUnit ?? null,
+          item.requiresShipping,
+          item.barcode ?? null,
         ]
       );
 
@@ -209,7 +312,7 @@ export async function createPaidOrder(input: CreatePaidOrderInput): Promise<Crea
             SET available = GREATEST(available - $3, 0),
                 allocated = allocated + $3,
                 updated_at = CURRENT_TIMESTAMP
-          WHERE store_id = $1 AND sku = $2`,
+          WHERE store_id = $1 AND lower(sku) = lower($2)`,
         [input.storeId, item.sku, item.quantity]
       );
     }
@@ -241,7 +344,7 @@ export async function createPaidOrder(input: CreatePaidOrderInput): Promise<Crea
       [input.stripeCheckoutSessionId, orderId, input.stripePaymentIntentId]
     );
 
-    return { orderId, orderNumber, alreadyExisted: false };
+    return { orderId, orderNumber, alreadyExisted: false, holdReason };
   });
 
   // Hand the order to ShipStation *after* the transaction commits, and only for a
@@ -254,7 +357,11 @@ export async function createPaidOrder(input: CreatePaidOrderInput): Promise<Crea
   // `orders.fulfillment_sync_status` and never throws, but it is still guarded here:
   // nothing about fulfilment may propagate into the paid-order path.
   if (!created.alreadyExisted) {
+    if (created.holdReason) {
+      console.error(`Order ${created.orderNumber} is paid and held back: ${created.holdReason}`);
+    }
     try {
+      // Refuses a held order itself, so every other way of sending one is covered too.
       await enqueueOrderPush({ orderId: created.orderId, storeId: input.storeId });
     } catch (error) {
       console.error(

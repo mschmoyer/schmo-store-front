@@ -4,10 +4,10 @@
  * Storefront checkout (flow B). Builds a Stripe Checkout Session for a shopper's cart.
  *
  * Trust model: the request supplies product identities, quantities, a coupon code, a shipping
- * method and contact details. **Every money value is computed on the server** from the `products`
- * table; a `price` field in the request body is ignored. Stock is validated against the
- * `inventory` ledger (falling back to `products.stock_quantity`), and the amount Stripe will charge
- * is asserted to equal the server total before the session is created.
+ * method and contact details. **Every money value is computed on the server** from the variant each
+ * line resolves to; a `price` field in the request body is ignored. Stock is validated and then held
+ * (`billing/reservations.ts`) for as long as the session can be paid, and the amount Stripe will
+ * charge is asserted to equal the server total before the session is created.
  *
  * Connect: the PaymentIntent is created with `on_behalf_of` and `transfer_data.destination` so funds
  * settle to the merchant. A store without a connected account that can take charges is refused; it
@@ -35,12 +35,24 @@ import {
 import { centsToDecimalString } from '@/lib/billing/money';
 import { createPaidOrder } from '@/lib/billing/orders';
 import { resolvePaymentReadiness } from '@/lib/billing/payment-readiness';
-import { ownMediaIds, withLiveThumbnails } from '@/lib/media/references';
+import { withLiveThumbnails } from '@/lib/media/references';
 import { scheduleStoreDrain } from '@/lib/services/afterResponse';
 import {
   computeApplicationFeeCents,
   getPaymentAccountForStore,
 } from '@/lib/billing/payment-accounts';
+import {
+  CHECKOUT_LIFETIME_SECONDS,
+  MAX_ITEMS_PER_ORDER,
+  MAX_UNITS_PER_ITEM,
+  abandonHold,
+  attachHoldToSession,
+  clientKey,
+  hasTooManyHolds,
+  holdStock,
+  releaseHold,
+} from '@/lib/billing/reservations';
+import { sourceOf } from '@/lib/auth/events';
 import type {
   CartTotals,
   CheckoutCustomerDetails,
@@ -48,6 +60,7 @@ import type {
   ClientCartItem,
   PricedCart,
   PricedLineItem,
+  RejectedLineItem,
 } from '@/lib/billing/types';
 import { StripeNotConfiguredError, getAppBaseUrl, getStripe, isStripeConfigured } from '@/lib/stripe/client';
 import { createOneTimeDiscountCoupon } from '@/lib/stripe/discounts';
@@ -64,6 +77,8 @@ interface CheckoutSessionRequest {
   shippingMethod?: string | null;
   customer?: Partial<CheckoutCustomerDetails>;
   shippingAddress?: Partial<CheckoutShippingAddress>;
+  /** From an earlier attempt in this browser that was not paid. */
+  previousHoldId?: string | null;
 }
 
 /** Minimum amount Stripe will accept for a USD card charge. */
@@ -137,6 +152,8 @@ interface PersistSessionInput {
   readonly shippingAddress: CheckoutShippingAddress;
   readonly shippingMethodId: string;
   readonly expiresAtSeconds: number;
+  /** The stock hold this session pays for. */
+  readonly holdId: string;
 }
 
 /**
@@ -153,14 +170,17 @@ interface PersistSessionInput {
  * @returns The items as recorded, which is what the order should be built from.
  */
 async function persistCheckoutSession(input: PersistSessionInput): Promise<PricedLineItem[]> {
-  const items = [...input.priced.items];
-  if (ownMediaIds(items.map((item) => item.imageUrl)).length === 0) {
-    await insertCheckoutSession(db, input, items);
-    return items;
-  }
+  // One transaction, so the webhook never finds a session without the hold that goes with it.
   return db.transaction(async (tx) => {
-    const live = await withLiveThumbnails(tx, items);
+    const live = await withLiveThumbnails(tx, input.priced.items);
     await insertCheckoutSession(tx, input, live);
+    await attachHoldToSession(
+      tx,
+      input.storeId,
+      input.holdId,
+      input.sessionId,
+      input.expiresAtSeconds
+    );
     return live;
   });
 }
@@ -233,6 +253,34 @@ function totalsPayload(totals: CartTotals): Record<string, number> {
 }
 
 /**
+ * The reply for a cart that cannot be bought as it stands.
+ *
+ * @param rejected - The lines, each saying why.
+ * @returns A 409 the checkout page knows how to show.
+ */
+function cartChanged(rejected: readonly RejectedLineItem[]): NextResponse {
+  return NextResponse.json(
+    {
+      success: false,
+      error: 'Some items in your cart are no longer available',
+      code: 'CART_CHANGED',
+      rejected,
+    },
+    { status: 409 }
+  );
+}
+
+/**
+ * Whether a value is a UUID, and so safe to compare with one in SQL.
+ *
+ * @param value - Anything the client sent.
+ * @returns True for a UUID string.
+ */
+function isUuid(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
+}
+
+/**
  * Create a storefront Stripe Checkout Session.
  *
  * @param request - The inbound request.
@@ -265,6 +313,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
   }
 
+  let held: { storeId: string; holdId: string } | null = null;
+
   try {
     const limited = await limitByIp(request, 'checkout', 40);
     if (limited) return limited;
@@ -293,6 +343,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       country: (body.shippingAddress?.country || 'US').trim().toUpperCase().slice(0, 2),
     };
 
+    // Coming back from the payment page and trying again: close the old attempt, so the shopper is
+    // not refused the unit they are themselves holding.
+    const previousHoldId = isUuid(body.previousHoldId) ? body.previousHoldId : null;
+    if (previousHoldId && isStripeConfigured()) {
+      await abandonHold(store.id, previousHoldId, (sessionId) =>
+        getStripe('storefront checkout').checkout.sessions.expire(sessionId)
+      );
+    }
+
     // ---- Server-side re-pricing. Nothing below trusts a client money value. ----
     const priced = await repriceCart({
       storeId: store.id,
@@ -319,23 +378,55 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     if (priced.rejected.length > 0) {
+      return cartChanged(priced.rejected);
+    }
+
+    const units = new Map<string, number>();
+    for (const item of priced.items) {
+      const id = item.variantId ?? item.productId;
+      units.set(id, (units.get(id) ?? 0) + item.quantity);
+    }
+    if (units.size > MAX_ITEMS_PER_ORDER || Math.max(...units.values()) > MAX_UNITS_PER_ITEM) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Some items in your cart are no longer available',
-          code: 'CART_CHANGED',
-          rejected: priced.rejected,
+          error: `One order can have up to ${MAX_UNITS_PER_ITEM} of an item and ${MAX_ITEMS_PER_ORDER} different items. Contact the store for more.`,
+          code: 'ORDER_TOO_LARGE',
         },
-        { status: 409 }
+        { status: 400 }
+      );
+    }
+
+    const client = clientKey(sourceOf(request.headers).ip);
+    if (await hasTooManyHolds(store.id, client)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Several checkouts from your network are still open. Finish one of them, or try again in an hour.',
+          code: 'TOO_MANY_CHECKOUTS',
+        },
+        { status: 429 }
       );
     }
 
     const shippingOption = resolveShippingOption(priced.shippingMethod);
+    const holdId = randomUUID();
+    held = { storeId: store.id, holdId };
 
     // ---- Free order: nothing to charge, so nothing to ask Stripe. ----
     if (priced.totals.totalCents === 0) {
       const sessionId = `free_${randomUUID().replace(/-/g, '')}`;
-      const nowSeconds = Math.floor(Date.now() / 1000);
+      const expiresAtSeconds = Math.floor(Date.now() / 1000) + CHECKOUT_LIFETIME_SECONDS;
+
+      // Nobody has paid yet, so a shortage here is refused rather than recorded.
+      const short = await holdStock({
+        storeId: store.id,
+        holdId,
+        items: priced.items,
+        sessionExpiresAtSeconds: expiresAtSeconds,
+        client,
+      });
+      if (short.length > 0) return cartChanged(short);
 
       const items = await persistCheckoutSession({
         storeId: store.id,
@@ -346,7 +437,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         customer,
         shippingAddress,
         shippingMethodId: shippingOption.id,
-        expiresAtSeconds: nowSeconds + 60 * 60,
+        expiresAtSeconds,
+        holdId,
       });
 
       // Writes the order, its items, the inventory movement and the coupon usage in one
@@ -446,6 +538,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       ...(applicationFeeCents > 0 ? { application_fee_amount: applicationFeeCents } : {}),
     };
 
+    // Held before Stripe is asked for anything, and until the session it returns can no longer be
+    // paid. Two shoppers after the last one: the second is told now, not after paying.
+    const expiresAtSeconds = Math.floor(Date.now() / 1000) + CHECKOUT_LIFETIME_SECONDS;
+    const short = await holdStock({
+      storeId: store.id,
+      holdId,
+      items: priced.items,
+      sessionExpiresAtSeconds: expiresAtSeconds,
+      client,
+    });
+    if (short.length > 0) return cartChanged(short);
+
     // A storefront coupon lives in our database, so it becomes a single-use Stripe coupon here.
     const discounts: Stripe.Checkout.SessionCreateParams.Discount[] = [];
     if (priced.coupon && priced.totals.discountCents > 0) {
@@ -480,7 +584,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       cancel_url: `${baseUrl}/store/${store.store_slug}/checkout?checkout=cancelled`,
       // Stripe requires at least 30 minutes; 60 leaves room for a slow shopper without letting a
       // stale cart snapshot linger for a day.
-      expires_at: Math.floor(Date.now() / 1000) + 60 * 60,
+      expires_at: expiresAtSeconds,
     });
 
     // Persist the server-priced snapshot the webhook will turn into an order.
@@ -493,7 +597,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       customer,
       shippingAddress,
       shippingMethodId: shippingOption.id,
-      expiresAtSeconds: session.expires_at ?? Math.floor(Date.now() / 1000) + 60 * 60,
+      expiresAtSeconds: session.expires_at ?? expiresAtSeconds,
+      holdId,
     });
 
     if (!session.url) {
@@ -507,6 +612,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         url: session.url,
         settlement: 'connected_account',
         free: false,
+        // Remembered by the browser and sent back if the shopper starts over.
+        holdId,
         totals: totalsPayload(priced.totals),
         coupon: priced.coupon
           ? { code: priced.coupon.code, discountCents: priced.coupon.discountCents }
@@ -514,6 +621,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       },
     });
   } catch (error) {
+    // No payment page reached the shopper, so nothing can pay for these units. If this fails too,
+    // the hold lapses by itself. A free order that was written has already ended its hold.
+    if (held) {
+      await releaseHold(db, held.storeId, held.holdId, 'cancelled').catch(() => undefined);
+    }
+
     if (error instanceof StripeNotConfiguredError) {
       return NextResponse.json(
         { success: false, error: error.message, code: error.code },

@@ -327,10 +327,11 @@ export async function fetchStockForSkus(
   sleep: (ms: number) => Promise<void> = realSleep
 ): Promise<Map<string, number>> {
   const stock = new Map<string, number>();
-  const wanted = new Set(skus);
+  // Keyed without regard to case, and answered in the caller's spelling.
+  const wanted = new Map(skus.map((sku) => [sku.toLowerCase(), sku]));
   if (wanted.size === 0) return stock;
 
-  const all = [...wanted];
+  const all = [...wanted.values()];
   for (let start = 0; start < all.length; start += MAX_SKUS_PER_LOOKUP) {
     let query: Record<string, string | number | string[]> = {
       limit: PAGE_SIZE,
@@ -343,9 +344,10 @@ export async function fetchStockForSkus(
 
       for (const raw of rows) {
         const item = raw as { sku?: string; available?: number };
-        if (!item.sku || !wanted.has(item.sku)) continue;
+        const sku = item.sku && wanted.get(item.sku.toLowerCase());
+        if (!sku) continue;
         const available = Number(item.available ?? 0);
-        stock.set(item.sku, (stock.get(item.sku) ?? 0) + (Number.isFinite(available) ? available : 0));
+        stock.set(sku, (stock.get(sku) ?? 0) + (Number.isFinite(available) ? available : 0));
       }
 
       const href = (body.links as { next?: { href?: string } | null } | undefined)?.next?.href;

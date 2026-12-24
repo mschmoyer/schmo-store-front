@@ -31,6 +31,7 @@ import { IconAlertTriangle, IconArrowRight } from '@tabler/icons-react';
 /** The product being moved. */
 export interface TransferTarget {
   product_id: string;
+  variant_id: string;
   sku: string;
   name: string;
 }
@@ -82,13 +83,13 @@ export function TransferStockModal({
     setError(null);
     setBalances([]);
 
-    fetch(`/api/admin/inventory/${target.product_id}`, {
+    fetch(`/api/admin/inventory/${target.product_id}?variant_id=${target.variant_id}`, {
     })
       .then((response) => (response.ok ? response.json() : null))
       .then((payload) => setBalances(payload?.data?.locations ?? []))
       .catch(() => setBalances([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target?.product_id]);
+  }, [target?.variant_id]);
 
   const byId = useMemo(
     () => Object.fromEntries(balances.map((b) => [b.location_id, b])),
@@ -146,6 +147,7 @@ export function TransferStockModal({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          variant_id: target.variant_id,
           from_location_id: from,
           to_location_id: to,
           quantity: moving,

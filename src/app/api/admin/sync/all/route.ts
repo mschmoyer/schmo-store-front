@@ -13,7 +13,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth/session';
 import { scheduleStoreDrain } from '@/lib/services/afterResponse';
-import { collectErrors, runManualSync, toCounts } from '@/lib/shipstation/manualSync';
+import { collectErrors, collectWarnings, runManualSync, toCounts } from '@/lib/shipstation/manualSync';
 import { statusForResult, syncErrorResponse } from '../_lib/respond';
 
 /** Node runtime: the sync writers talk to Postgres. */
@@ -61,6 +61,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           locations: by('inventory-warehouses', 'inventory-locations')
         },
         errors,
+        warnings: collectWarnings(result),
         truncated: result.operations.some((entry) => entry.truncated),
         durationMs: result.durationMs
       },

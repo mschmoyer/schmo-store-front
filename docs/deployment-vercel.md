@@ -477,6 +477,24 @@ so **no migrations run** and none are reverted.
 vercel rollback https://rebelshops-<hash>.vercel.app
 ```
 
+#### Before rolling back past product variants (migration 047)
+
+Older code does not know a product can have options. It would show one price, sell without asking for
+a size, and order the wrong SKU. Take those products offline **first**:
+
+```sql
+-- What would be affected
+SELECT p.store_id, p.id, p.name FROM products p
+ WHERE p.is_active AND EXISTS (SELECT 1 FROM product_options o WHERE o.product_id = p.id);
+```
+
+Set `is_active = false` on them and keep the list to restore later. Also let open checkouts finish or
+expire (70 minutes). With none in the list, rolling back is safe for shoppers. The migration stays
+applied; ShipStation stock syncs in the older code fail and roll back until you roll forward again.
+
+The same applies for the few minutes of a normal deploy between the migration and the new code going
+live: a stock sync in that window can fail, changes nothing, and catches up on its next run.
+
 ### Database
 
 There is no automatic down-migration. Two options:

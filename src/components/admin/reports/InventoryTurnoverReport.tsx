@@ -64,6 +64,7 @@ ChartJS.register(
 
 interface TurnoverData {
   product_id: string;
+  variant_id: string;
   sku: string;
   name: string;
   category: string;
@@ -621,7 +622,7 @@ export default function InventoryTurnoverReport({ }: InventoryTurnoverReportProp
                   </Table.Tr>
                 ) : (
                   filteredAndSortedData.map((item) => (
-                    <Table.Tr key={item.product_id}>
+                    <Table.Tr key={item.variant_id}>
                       <Table.Td>
                         <Text size="sm" fw={500}>{item.sku}</Text>
                       </Table.Td>
@@ -695,7 +696,7 @@ export default function InventoryTurnoverReport({ }: InventoryTurnoverReportProp
       ) : (
         <SimpleGrid cols={{ base: 1, sm: 2, md: 3, lg: 4 }} spacing="md">
           {filteredAndSortedData.map((item) => (
-            <Card key={item.product_id} shadow="sm" padding="lg" radius="md" withBorder>
+            <Card key={item.variant_id} shadow="sm" padding="lg" radius="md" withBorder>
               <Stack gap="sm">
                 <div>
                   <Text size="sm" c="dimmed">{item.sku}</Text>

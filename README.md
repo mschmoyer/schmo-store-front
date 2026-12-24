@@ -236,6 +236,8 @@ prove the seed is idempotent.
 ### Customer-Facing Features
 - **Multi-Store Platform**: Create and manage multiple storefronts
 - **Product Catalog**: Browse products with real-time inventory
+- **Product Options**: Up to three options such as size and color, each combination with its own price,
+  stock and picture, and a link that opens on it
 - **Shopping Cart**: Add/remove items with persistent storage
 - **Checkout Flow**: Complete order processing with ShipStation
 - **Blog System**: Per-store blog with markdown support
@@ -292,6 +294,10 @@ node scripts/grant-admin.js you@example.com --revoke
 - **Store Management**: Create, configure, and manage stores
 - **Product Catalogue**: Saved views, inline editing, bulk actions, CSV import/export, real image
   uploads, and a ShipStation sync that respects fields the merchant has edited
+- **Options and Variants**: Up to 2,048 combinations per product, each with its own SKU, barcode, price,
+  stock, weight and image, with bulk editing and Shopify-style CSV
+- **Held Orders**: A paid order that came up short is kept, flagged and not sent to ShipStation until
+  released
 - **Inventory**: On hand, committed, available, on order and days of cover shown apart from one
   another, backed by an append-only stock ledger with reasons
 - **Multiple locations**: Stock counted per location, with transfers recorded as a paired movement

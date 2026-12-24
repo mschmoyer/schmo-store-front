@@ -1,7 +1,7 @@
 import { storeSuspendedSql } from '@/lib/billing/grace';
 import { db } from '@/lib/database/connection';
 import { publicStoreSql } from '@/lib/database/public-store';
-import { sellableStockExpression, sellableStockLateral } from '@/lib/inventory/sellable';
+import { sellableProductLateral } from '@/lib/inventory/sellable';
 
 import type {
   CatalogueQuery,
@@ -216,6 +216,8 @@ export async function listPublicStores(): Promise<StoreRecord[]> {
  * ------------------------------------------------------------------ */
 
 interface ProductRow extends Record<string, unknown> {
+  has_options: boolean;
+  max_price: string | number | null;
   id: string;
   store_id: string;
   sku: string;
@@ -319,12 +321,14 @@ function toProduct(row: ProductRow): ProductRecord {
     requiresShipping: row.requires_shipping !== false,
     metaTitle: row.meta_title,
     metaDescription: row.meta_description,
+    hasOptions: row.has_options === true,
+    priceVaries: row.has_options === true && (toNumber(row.max_price) ?? 0) > price,
   };
 }
 
 const PRODUCT_COLUMNS = `p.id, p.store_id, p.sku, p.name, p.slug, p.short_description,
   p.long_description, p.description_html, p.base_price, p.sale_price, p.override_price,
-  p.override_name, p.track_inventory, p.low_stock_threshold,
+  p.override_name, p.low_stock_threshold,
   -- What a shopper can actually buy, not what is physically in the building.
   --
   -- This was p.stock_quantity, the sum of on_hand across every location, which subtracts neither
@@ -334,15 +338,15 @@ const PRODUCT_COLUMNS = `p.id, p.store_id, p.sku, p.name, p.slug, p.short_descri
   -- selling the quarantined units: 157 on hand with 100 quarantined showed the admin 53 available
   -- and offered the customer 157.
   --
-  -- COALESCE to stock_quantity covers a product with no levels rows at all, which is what an
-  -- untracked product looks like.
-  --
   -- The lateral behind this comes from src/lib/inventory/sellable.ts, shared with the cart and the
   -- checkout stock gate. It used to be spelled out here and differently there, and the two
   -- disagreed: this side subtracted quarantined units and that side did not, so the shop refused a
   -- sale the till would have allowed and the other way round.
-  ${sellableStockExpression('p', 'lv')} AS stock_quantity,
-  p.allow_backorder, p.weight, p.weight_unit, p.length, p.width, p.height,
+  lv.sellable AS stock_quantity,
+  -- A product with options is on sale while any one of its variants is.
+  (p.track_inventory AND NOT lv.untracked) AS track_inventory,
+  (p.allow_backorder OR lv.backorder) AS allow_backorder,
+  lv.has_options, lv.max_price, p.weight, p.weight_unit, p.length, p.width, p.height,
   p.dimension_unit, p.category_id, c.name AS category_name, c.slug AS category_slug,
   p.tags, p.featured_image_url, p.gallery_images, p.is_featured, p.requires_shipping,
   -- Brand and a product identifier. Both are populated and neither reached the storefront, so the
@@ -353,7 +357,7 @@ const PRODUCT_COLUMNS = `p.id, p.store_id, p.sku, p.name, p.slug, p.short_descri
 
 const PRODUCT_FROM = `FROM products p
   LEFT JOIN categories c ON c.id = p.category_id
-  ${sellableStockLateral('p', 'lv')}`;
+  ${sellableProductLateral('p', 'lv')}`;
 
 /** `ORDER BY` fragments, keyed by sort id. Never interpolate user input here. */
 const SORT_SQL: Record<SortKey, string> = {

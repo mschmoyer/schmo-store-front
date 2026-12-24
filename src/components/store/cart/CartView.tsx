@@ -60,7 +60,7 @@ export function CartView({ storeId, storeSlug, currency }: CartViewProps) {
   const base = `/store/${storeSlug}`;
 
   // A coupon validated against an older basket must not survive a change to it.
-  const signature = lines.map((line) => `${line.productId}:${line.quantity}`).join(',');
+  const signature = lines.map((line) => `${line.key}:${line.quantity}`).join(',');
   React.useEffect(() => {
     setCoupon(null);
   }, [signature]);
@@ -113,9 +113,12 @@ export function CartView({ storeId, storeSlug, currency }: CartViewProps) {
         <div>
           <ul className={styles.lines}>
             {lines.map((line) => {
-              const href = `${base}/product/${line.slug || line.productId}`;
+              const href =
+                `${base}/product/${line.slug || line.productId}` +
+                (line.variantTitle ? `?variant=${line.variantId}` : '');
+              const label = line.variantTitle ? `${line.name}, ${line.variantTitle}` : line.name;
               return (
-                <li key={line.productId} className={styles.line}>
+                <li key={line.key} className={styles.line}>
                   <Link href={href} className={styles.lineMedia} aria-hidden="true" tabIndex={-1}>
                     {line.thumbnailUrl ? (
                       <Image src={line.thumbnailUrl} alt="" fill sizes="96px" />
@@ -126,6 +129,9 @@ export function CartView({ storeId, storeSlug, currency }: CartViewProps) {
                     <Link href={href} className={styles.lineName}>
                       {line.name}
                     </Link>
+                    {line.variantTitle ? (
+                      <span className={styles.lineSku}>{line.variantTitle}</span>
+                    ) : null}
                     {line.sku ? <span className={styles.lineSku}>SKU {line.sku}</span> : null}
 
                     <div className={styles.lineControls}>
@@ -133,9 +139,9 @@ export function CartView({ storeId, storeSlug, currency }: CartViewProps) {
                         <button
                           type="button"
                           className={storeUi.qtyBtn}
-                          onClick={() => setQuantity(line.productId, line.quantity - 1)}
+                          onClick={() => setQuantity(line.key, line.quantity - 1)}
                           disabled={line.quantity <= 1}
-                          aria-label={`Decrease quantity of ${line.name}`}
+                          aria-label={`Decrease quantity of ${label}`}
                         >
                           <IconMinus size={15} aria-hidden="true" />
                         </button>
@@ -146,17 +152,17 @@ export function CartView({ storeId, storeSlug, currency }: CartViewProps) {
                           min={1}
                           max={line.maxQuantity}
                           value={line.quantity}
-                          aria-label={`Quantity of ${line.name}`}
+                          aria-label={`Quantity of ${label}`}
                           onChange={(event) =>
-                            setQuantity(line.productId, Number(event.target.value))
+                            setQuantity(line.key, Number(event.target.value))
                           }
                         />
                         <button
                           type="button"
                           className={storeUi.qtyBtn}
-                          onClick={() => setQuantity(line.productId, line.quantity + 1)}
+                          onClick={() => setQuantity(line.key, line.quantity + 1)}
                           disabled={line.quantity >= line.maxQuantity}
-                          aria-label={`Increase quantity of ${line.name}`}
+                          aria-label={`Increase quantity of ${label}`}
                         >
                           <IconPlus size={15} aria-hidden="true" />
                         </button>
@@ -165,7 +171,8 @@ export function CartView({ storeId, storeSlug, currency }: CartViewProps) {
                       <button
                         type="button"
                         className={styles.remove}
-                        onClick={() => removeItem(line.productId)}
+                        onClick={() => removeItem(line.key)}
+                        aria-label={`Remove ${label}`}
                       >
                         Remove
                       </button>

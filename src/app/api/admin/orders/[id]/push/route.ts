@@ -11,6 +11,7 @@ export const maxDuration = 120;
 interface PushStateRow {
   [key: string]: unknown;
   payment_status: string | null;
+  hold_reason: string | null;
   fulfillment_sync_error: string | null;
   shipstation_shipment_id: string | null;
 }
@@ -36,7 +37,9 @@ export async function POST(
     const readState = async (): Promise<PushStateRow | undefined> =>
       (
         await db.query<PushStateRow>(
-          `SELECT payment_status, fulfillment_sync_error, shipstation_shipment_id
+          `SELECT payment_status, fulfillment_sync_error, shipstation_shipment_id,
+                  CASE WHEN fulfillment_hold_released_at IS NULL THEN fulfillment_hold_reason END
+                    AS hold_reason
              FROM orders WHERE id = $1 AND store_id = $2`,
           [id, storeId]
         )
@@ -49,6 +52,13 @@ export async function POST(
     if (!['paid', 'partially_refunded'].includes(before.payment_status ?? '')) {
       return NextResponse.json(
         { success: false, error: 'Only a paid order can be sent to ShipStation.' },
+        { status: 409 }
+      );
+    }
+
+    if (before.hold_reason) {
+      return NextResponse.json(
+        { success: false, error: `This order is held back. Release it first. ${before.hold_reason}` },
         { status: 409 }
       );
     }

@@ -15,6 +15,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse } from '@/lib/api/adminError';
+import { findStockVariant, variantOptionsSql } from '@/lib/inventory/variantRows';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -28,9 +29,9 @@ const ALL_REASONS = new Set([
 /**
  * GET /api/admin/inventory/[id]/ledger
  *
- * The movements that produced this product's current balance, newest first.
+ * The movements that produced the current balance, newest first.
  *
- * Query parameters: `page`, `limit`, `reason`, `location_id`, `from`, `to`.
+ * Query parameters: `variant_id` (all variants when absent), `page`, `limit`, `reason`, `location_id`, `from`, `to`.
  *
  * @param request - The incoming request.
  * @param context - Route params carrying the product id.
@@ -59,6 +60,13 @@ export async function GET(
     const conditions = ['t.store_id = $1', 't.product_id = $2'];
     const values: unknown[] = [user.storeId, id];
     const next = () => `$${values.length + 1}`;
+
+    const namedVariant = searchParams.get('variant_id');
+    if (namedVariant) {
+      const variant = await findStockVariant(user.storeId, id, namedVariant);
+      conditions.push(`t.variant_id = ${next()}::uuid`);
+      values.push(variant.variant_id);
+    }
 
     const reason = searchParams.get('reason');
     if (reason && ALL_REASONS.has(reason)) {
@@ -91,7 +99,8 @@ export async function GET(
 
     const [entries, count, summary] = await Promise.all([
       db.query(
-        `SELECT t.id, t.reason, t.delta, t.balance_after, t.unit_cost, t.note, t.created_at,
+        `SELECT t.id, t.variant_id, t.sku, ${variantOptionsSql('t', 'variant_id')} AS options,
+                t.reason, t.delta, t.balance_after, t.unit_cost, t.note, t.created_at,
                 t.reference_type, t.reference_id,
                 l.name AS location_name,
                 NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), '') AS actor_name,

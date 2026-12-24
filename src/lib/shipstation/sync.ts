@@ -18,6 +18,7 @@
 
 import type { PoolClient } from 'pg';
 import { db } from '@/lib/database/connection';
+import { sameSku } from '@/lib/catalog/variants';
 import { enqueueOrderEmail } from '@/lib/email/order-emails';
 import { isDeadImage } from '@/lib/media/references';
 import { shipStationFetch, type ShipStationFetchOptions } from './client';
@@ -35,6 +36,8 @@ export interface PageSyncResult {
   hasMore: boolean;
   /** Where the next page starts, for the collections that page by cursor. Pass it back. */
   cursor?: string;
+  /** SKUs the merchant has to look at, a sentence each. Nothing failed, but something is not matched. */
+  warnings?: string[];
 }
 
 /** The paging part of a V2 list response. */
@@ -383,13 +386,19 @@ export async function syncInventoryPage(
        * the column that means what ShipStation means by it, so `available` — a generated column —
        * comes out right without anything computing it twice.
        */
-      const productRow = await client.query<{ id: string }>(
-        'SELECT id FROM products WHERE sku = $1 AND store_id = $2',
+      // By variant: every size and colour has its own SKU, and a product without options has one
+      // variant carrying its SKU. The product is locked first, in the order checkout takes them.
+      const owner = await client.query<{ variant_id: string; product_id: string }>(
+        `SELECT v.id AS variant_id, v.product_id
+           FROM product_variants v
+           JOIN products p ON p.id = v.product_id AND p.store_id = v.store_id
+          WHERE lower(v.sku) = lower($1) AND v.store_id = $2
+            FOR UPDATE OF p`,
         [level.sku, storeId]
       );
 
-      const productId = productRow.rows[0]?.id;
-      if (!productId) {
+      const { variant_id: variantId, product_id: productId } = owner.rows[0] ?? {};
+      if (!productId || !variantId) {
         /* A SKU ShipStation holds that this store does not carry. Not an error — the catalogue
          * sync may not have run yet, or the merchant may not list everything they warehouse. */
         continue;
@@ -419,17 +428,17 @@ export async function syncInventoryPage(
       const current = await client.query<{ on_hand: number }>(
         `SELECT COALESCE(SUM(on_hand), 0)::int AS on_hand
            FROM inventory_levels
-          WHERE store_id = $1 AND product_id = $2`,
-        [storeId, productId]
+          WHERE store_id = $1 AND variant_id = $2`,
+        [storeId, variantId]
       );
 
       /* The default location's row is what the correction is posted against, so it is the row that
        * has to be locked. */
       await client.query(
         `SELECT 1 FROM inventory_levels
-          WHERE store_id = $1 AND product_id = $2 AND location_id = $3
+          WHERE store_id = $1 AND variant_id = $2 AND location_id = $3
           FOR UPDATE`,
-        [storeId, productId, locationId]
+        [storeId, variantId, locationId]
       );
 
       const reportedOnHand = level.on_hand ?? level.available ?? 0;
@@ -438,7 +447,7 @@ export async function syncInventoryPage(
       if (drift !== 0) {
         await client.query(
           `SELECT post_inventory_movement($1, $2, $3, 'sync_correction'::inventory_reason,
-                                          $4, 'sync', NULL, NULL, $5)`,
+                                          $4, 'sync', NULL, NULL, $5, NULL, $6)`,
           [
             storeId,
             productId,
@@ -446,7 +455,8 @@ export async function syncInventoryPage(
             locationId,
             `ShipStation reported ${reportedOnHand} on hand across the account; our balance across `
               + `all locations was ${current.rows[0]?.on_hand ?? 0}. Difference applied here, `
-              + `because ShipStation does not say which location its units are in.`
+              + `because ShipStation does not say which location its units are in.`,
+            variantId
           ]
         );
       }
@@ -461,15 +471,15 @@ export async function syncInventoryPage(
        */
       await client.query(
         `UPDATE inventory_levels SET committed = 0, updated_at = NOW()
-          WHERE store_id = $1 AND product_id = $2 AND location_id <> $3 AND committed <> 0`,
-        [storeId, productId, locationId]
+          WHERE store_id = $1 AND variant_id = $2 AND location_id <> $3 AND committed <> 0`,
+        [storeId, variantId, locationId]
       );
       await client.query(
-        `INSERT INTO inventory_levels (store_id, product_id, location_id, committed)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (store_id, product_id, location_id)
+        `INSERT INTO inventory_levels (store_id, product_id, variant_id, location_id, committed)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (store_id, variant_id, location_id)
          DO UPDATE SET committed = EXCLUDED.committed, updated_at = NOW()`,
-        [storeId, productId, locationId, Math.max(0, level.allocated ?? 0)]
+        [storeId, productId, variantId, locationId, Math.max(0, level.allocated ?? 0)]
       );
     }
 
@@ -714,6 +724,84 @@ async function resolveCategoryId(
   return id;
 }
 
+/** What became of a ShipStation record: no variant here, linked, or matched with something to report. */
+export type VariantLink = { outcome: 'none' | 'linked' } | { outcome: 'check'; warning: string };
+
+/**
+ * Match a ShipStation product to a variant of a product that has options.
+ *
+ * Only the link and a missing weight are written. The name, price and picture of a variant are the
+ * merchant's: ShipStation holds one row per size and has nothing to say about how they are sold.
+ *
+ * Stock and orders go by SKU, so the SKU is what has to agree. Where the id and the SKU disagree
+ * nothing is changed, because guessing means shipping the wrong item, and the merchant is told.
+ *
+ * @param client - Transaction client.
+ * @param storeId - Owning store.
+ * @param shipStationId - ShipStation's product id, or null when the record has none.
+ * @param sku - ShipStation's SKU.
+ * @param weight - ShipStation's weight, if any.
+ * @returns What happened, with the merchant's warning when the two sides disagree.
+ */
+export async function linkVariant(
+  client: PoolClient,
+  storeId: string,
+  shipStationId: string | null,
+  sku: string,
+  weight: ShipStationWeight | null | undefined
+): Promise<VariantLink> {
+  const { rows } = await client.query<{ id: string; sku: string; shipstation_product_id: string | null }>(
+    `SELECT v.id, v.sku, v.shipstation_product_id FROM product_variants v
+      WHERE v.store_id = $1 AND (v.shipstation_product_id = $2::text OR lower(v.sku) = lower($3))
+        AND EXISTS (SELECT 1 FROM product_options o
+                     WHERE o.product_id = v.product_id AND o.store_id = v.store_id)`,
+    [storeId, shipStationId, sku]
+  );
+  if (rows.length === 0) return { outcome: 'none' };
+
+  const byId = rows.find((row) => shipStationId !== null && row.shipstation_product_id === shipStationId);
+  const bySku = rows.find((row) => sameSku(row.sku, sku));
+  if (!bySku) return { outcome: 'check', warning: changedSku(byId?.sku ?? '', sku) };
+  if (byId && byId !== bySku) {
+    return {
+      outcome: 'check',
+      warning: `ShipStation's ${sku} was linked to ${byId.sku} here. Check which is right.`
+    };
+  }
+  if (!byId && shipStationId !== null && bySku.shipstation_product_id) {
+    return {
+      outcome: 'check',
+      warning: `More than one ShipStation product has used SKU ${sku}. The first one stays linked.`
+    };
+  }
+
+  const stored = toStoredWeight(weight);
+  await client.query(
+    `UPDATE product_variants
+        SET shipstation_product_id = COALESCE($3::text, shipstation_product_id),
+            weight = COALESCE(weight, $4::numeric),
+            weight_unit = CASE WHEN weight IS NULL AND $4::numeric IS NOT NULL
+                               THEN $5::text ELSE weight_unit END,
+            updated_at = NOW()
+      WHERE id = $1 AND store_id = $2
+        AND (shipstation_product_id IS DISTINCT FROM COALESCE($3::text, shipstation_product_id)
+             OR (weight IS NULL AND $4::numeric IS NOT NULL))`,
+    [bySku.id, storeId, shipStationId, stored?.value ?? null, stored?.unit ?? 'lb']
+  );
+  return { outcome: 'linked' };
+}
+
+/**
+ * The warning for one item that has a different SKU on each side.
+ *
+ * @param ours - The SKU here.
+ * @param theirs - The SKU in ShipStation.
+ * @returns A sentence for the merchant.
+ */
+function changedSku(ours: string, theirs: string): string {
+  return `${ours} here is ${theirs} in ShipStation, so its stock is not updating. Make them match.`;
+}
+
 /**
  * Sync one page of the ShipStation product catalogue.
  *
@@ -746,11 +834,24 @@ export async function syncProductsPage(
     const categoryCache = new Map<string, string>();
     let added = 0;
     let updated = 0;
-    let duplicates = 0;
     let deadImages = 0;
+    const warnings: string[] = [];
 
     for (const product of products) {
       const sku = product.sku?.trim() || product.product_id;
+
+      // A size or colour of something already here. Importing it would make a second product
+      // competing for the variant's SKU.
+      const link = await linkVariant(client, storeId, product.product_id, sku, product.weight);
+      if (link.outcome === 'check') {
+        warnings.push(link.warning);
+        continue;
+      }
+      if (link.outcome === 'linked') {
+        updated++;
+        continue;
+      }
+
       const categoryId = await resolveCategoryId(
         client,
         storeId,
@@ -765,7 +866,7 @@ export async function syncProductsPage(
       // below collides with it and takes the whole page down.
       await client.query(
         `UPDATE products SET shipstation_product_id = $2
-          WHERE store_id = $1 AND sku = $3 AND shipstation_product_id IS NULL
+          WHERE store_id = $1 AND lower(sku) = lower($3) AND shipstation_product_id IS NULL
             AND NOT EXISTS (SELECT 1 FROM products WHERE store_id = $1 AND shipstation_product_id = $2)`,
         [storeId, product.product_id, sku]
       );
@@ -773,14 +874,14 @@ export async function syncProductsPage(
       // ShipStation allows two products to share a SKU; a store here does not. The first one linked
       // keeps it, and the other is reported rather than allowed to abort the page.
       const clash = await client.query<{ sku_taken: boolean | null; slug_taken: boolean | null }>(
-        `SELECT bool_or(sku = $3) AS sku_taken, bool_or(slug = $4) AS slug_taken
+        `SELECT bool_or(lower(sku) = lower($3)) AS sku_taken, bool_or(slug = $4) AS slug_taken
            FROM products
-          WHERE store_id = $1 AND (sku = $3 OR slug = $4)
+          WHERE store_id = $1 AND (lower(sku) = lower($3) OR slug = $4)
             AND shipstation_product_id IS DISTINCT FROM $2`,
         [storeId, product.product_id, sku, baseSlug]
       );
       if (clash.rows[0]?.sku_taken) {
-        duplicates++;
+        warnings.push(`More than one ShipStation product has used SKU ${sku}. The first one stays linked.`);
         continue;
       }
       // "A 1" and "A-1" are different SKUs that make the same slug.
@@ -843,7 +944,7 @@ export async function syncProductsPage(
                               THEN products.weight_unit ELSE EXCLUDED.weight_unit END,
            updated_at = NOW()
          WHERE products.store_id = $1
-         RETURNING (xmax <> 0) AS was_update`,
+         RETURNING (xmax <> 0) AS was_update, products.sku`,
         [
           storeId,
           product.product_id,
@@ -867,6 +968,8 @@ export async function syncProductsPage(
         continue;
       }
 
+      if (!sameSku(result.rows[0].sku, sku)) warnings.push(changedSku(result.rows[0].sku, sku));
+
       if (result.rows[0]?.was_update) {
         updated++;
       } else {
@@ -874,9 +977,10 @@ export async function syncProductsPage(
       }
     }
 
-    if (duplicates > 0) {
+    if (warnings.length > 0) {
       console.warn(
-        `ShipStation products page ${page} for store ${storeId}: skipped ${duplicates} with a SKU another product already has`
+        `ShipStation products page ${page} for store ${storeId}: ${warnings.length} to check. ` +
+          warnings.slice(0, 10).join(' ')
       );
     }
 
@@ -886,14 +990,15 @@ export async function syncProductsPage(
       );
     }
 
-    return { added, updated };
+    return { added, updated, warnings };
   });
 
   return {
     processed: products.length,
     added: counts.added,
     updated: counts.updated,
-    hasMore: products.length === PAGE_SIZE
+    hasMore: products.length === PAGE_SIZE,
+    warnings: counts.warnings
   };
 }
 

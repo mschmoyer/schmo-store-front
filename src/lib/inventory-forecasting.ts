@@ -49,11 +49,17 @@ export interface ForecastResult {
 }
 
 /**
- * Calculate inventory demand forecast for a given period
- * This function should be used server-side or via API routes
+ * Calculate demand forecast for one variant over a given period.
+ * This function should be used server-side or via API routes.
+ *
+ * @param storeId - The tenant.
+ * @param variantId - The variant.
+ * @param periodDays - How far ahead.
+ * @returns The forecast.
  */
 export async function calculateForecast(
-  productId: string,
+  storeId: string,
+  variantId: string,
   periodDays: ForecastPeriod
 ): Promise<ForecastResult> {
   // Check if we're running on the server
@@ -64,7 +70,9 @@ export async function calculateForecast(
   // Use dynamic import to avoid client-side bundling issues
   const { query } = await import('./database')
   
-  // Get sales data for the product
+  const { salesLineMatch } = await import('./inventory/variantRows')
+
+  // Get sales data for the variant
   const salesQuery = `
     SELECT 
       AVG(CASE WHEN o.created_at >= NOW() - INTERVAL '30 days' THEN oi.quantity ELSE 0 END) * 30 as avg_monthly_sales,
@@ -73,14 +81,16 @@ export async function calculateForecast(
       COALESCE(SUM(CASE WHEN o.created_at >= NOW() - INTERVAL '90 days' THEN oi.quantity ELSE 0 END), 0) as sales_last_90_days,
       COALESCE(SUM(CASE WHEN o.created_at >= NOW() - INTERVAL '180 days' THEN oi.quantity ELSE 0 END), 0) as sales_last_180_days,
       COALESCE(SUM(CASE WHEN o.created_at >= NOW() - INTERVAL '365 days' THEN oi.quantity ELSE 0 END), 0) as sales_last_365_days
-    FROM order_items oi
-    JOIN orders o ON oi.order_id = o.id
-    WHERE oi.product_id = $1
+    FROM product_variants v
+    JOIN order_items oi ON ${salesLineMatch('oi', 'v')}
+    JOIN orders o ON oi.order_id = o.id AND o.store_id = v.store_id
+    WHERE v.id = $1
+      AND v.store_id = $2
       AND o.status IN ('completed', 'shipped', 'delivered')
       AND o.created_at >= NOW() - INTERVAL '365 days'
   `
   
-  const salesResult = await query<SalesDataRow>(salesQuery, [productId])
+  const salesResult = await query<SalesDataRow>(salesQuery, [variantId, storeId])
   const salesData: SalesData = salesResult.rows[0] || {
     avg_monthly_sales: 0,
     sales_last_30_days: 0,
@@ -319,30 +329,35 @@ function getConfidenceScore(confidence: 'high' | 'medium' | 'low'): number {
 }
 
 /**
- * Get forecast for multiple products at once
+ * Get forecasts for several variants at once
+ *
+ * @param storeId - The tenant.
+ * @param variantIds - The variants.
+ * @param periodDays - How far ahead.
+ * @returns Forecasts keyed by variant id.
  */
 export async function calculateBatchForecast(
-  productIds: string[],
+  storeId: string,
+  variantIds: string[],
   periodDays: ForecastPeriod
 ): Promise<Record<string, ForecastResult>> {
   // Check if we're running on the server
   if (typeof window !== 'undefined') {
     throw new Error('calculateBatchForecast should only be called on the server side')
   }
-  
+
   const results: Record<string, ForecastResult> = {}
-  
+
   // Process in batches to avoid overwhelming the database
   const batchSize = 10
-  for (let i = 0; i < productIds.length; i += batchSize) {
-    const batch = productIds.slice(i, i + batchSize)
-    const batchPromises = batch.map(async (productId) => {
-      const forecast = await calculateForecast(productId, periodDays)
-      results[productId] = forecast
-    })
-    
-    await Promise.all(batchPromises)
+  for (let i = 0; i < variantIds.length; i += batchSize) {
+    const batch = variantIds.slice(i, i + batchSize)
+    await Promise.all(
+      batch.map(async (variantId) => {
+        results[variantId] = await calculateForecast(storeId, variantId, periodDays)
+      })
+    )
   }
-  
+
   return results
 }

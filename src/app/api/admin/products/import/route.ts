@@ -17,6 +17,9 @@
  *
  * A row that fails does not fail the file. Each row's outcome is reported with its line number, so
  * the merchant fixes eight rows rather than being told "import failed".
+ *
+ * **A product with options is one unit.** Its rows share a handle, one per variant, and are applied
+ * together or not at all. No variant is deleted for being absent, and stock is never touched.
  */
 
 import type { PoolClient } from 'pg';
@@ -24,7 +27,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse, AdminApiError } from '@/lib/api/adminError';
-import { mapColumns, parseCell, parseCsv, reconcilePrices } from '@/lib/catalog/csv';
+import { mapColumns, parseCell, parseCsv, reconcilePrices, weightToGrams } from '@/lib/catalog/csv';
+import { groupRows } from '@/lib/catalog/csv-grouping';
+import { applyVariantGroup, sameStoredValue, SYNCED_FIELDS } from '@/lib/catalog/csv-import-variants';
+import { textCell, type CsvRecord } from '@/lib/catalog/csv-variants';
 import { uniqueProductSlug, recordSlugChange, slugify } from '@/lib/catalog/slug';
 import { assertNewMediaStored } from '@/lib/media/references';
 
@@ -62,6 +68,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'Store not found' }, { status: 404 });
     }
     const storeId = user.storeId;
+    const userId = user.userId ?? null;
 
     const dryRun = new URL(request.url).searchParams.get('dry_run') === 'true';
 
@@ -122,13 +129,56 @@ export async function POST(request: NextRequest) {
     /* Category name to id, so a 5,000-row file resolves "Audio" once rather than 5,000 times. */
     const categoryCache = new Map<string, string>();
 
+    const records: CsvRecord[] = rows.slice(1).map((cells, at) => ({
+      line: at + 2,
+      cells: Object.fromEntries([
+        ...mapping.map(({ index, column }) => [column.column!, cells[index] ?? '']),
+        ['weight_header', mapping.some((m) => m.column.type === 'grams') ? 'grams' : '']
+      ])
+    }));
+    const columns = mapping.map((m) => m.column);
+    const done = new Set<object>();
+    let untouchedVariants = 0;
+
     await db.transaction(async (tx) => {
+      const { groups, byVariantId } = await groupRows(tx, storeId, records);
+
       for (let i = 1; i < rows.length; i++) {
         const line = i + 1;
         const cells = rows[i];
 
-        const sku = identity ? (cells[identity.index] ?? '').trim() : '';
-        const handle = handleColumn ? (cells[handleColumn.index] ?? '').trim() : '';
+        const sku = identity ? textCell(cells[identity.index]) : '';
+        const handle = handleColumn ? textCell(cells[handleColumn.index]) : '';
+
+        const group = groups.get(line);
+        if (group) {
+          if (done.has(group)) continue;
+          done.add(group);
+          const first = { line: group.records[0].line, sku, handle };
+          if (group.error) {
+            outcomes.push({ ...first, action: 'error', message: group.error });
+            continue;
+          }
+          await tx.query(`SAVEPOINT row_${i}`);
+          try {
+            const { untouched, ...result } = await applyVariantGroup(tx, {
+              storeId,
+              userId,
+              productId: group.productId,
+              handle: group.handle,
+              records: group.records,
+              columns,
+              resolveCategory: (name) => resolveCategoryByName(tx, storeId, name, categoryCache)
+            });
+            untouchedVariants += untouched;
+            outcomes.push({ line: first.line, ...result });
+          } catch (error) {
+            await tx.query(`ROLLBACK TO SAVEPOINT row_${i}`);
+            categoryCache.clear();
+            outcomes.push({ ...first, action: 'error', message: failureMessage(error) });
+          }
+          continue;
+        }
 
         if (!sku && !handle) {
           outcomes.push({ line, sku, handle, action: 'skip', message: 'No SKU or handle' });
@@ -136,14 +186,12 @@ export async function POST(request: NextRequest) {
         }
 
         /*
-         * A second row for a handle already seen is a variant, and this platform has no variants.
+         * A second row for a handle already seen, with no option values anywhere under that handle,
+         * cannot be told apart from the first.
          *
-         * Refusing it loudly is the only honest answer available until the variant model lands.
          * Overwriting the first row — what used to happen — produced a product with one variant's
          * SKU and another's price and barcode, which is a mis-pick in the warehouse. Creating three
-         * unrelated products instead would silently restructure the merchant's catalogue. Saying
-         * "this file describes variants and I cannot store them" is the one response that leaves
-         * the merchant able to decide.
+         * unrelated products instead would silently restructure the merchant's catalogue.
          */
         if (handle) {
           const seenAt = handlesSeen.get(handle);
@@ -154,10 +202,9 @@ export async function POST(request: NextRequest) {
               handle,
               action: 'error',
               message:
-                `Line ${line} is another variant of "${handle}" (first seen on line ${seenAt}). `
-                + 'This platform stores one SKU per product and cannot yet hold variants, so this '
-                + 'row was not imported. Give each variant its own Handle to import them as '
-                + 'separate products.'
+                `Line ${line} is another variant of "${handle}" (first seen on line ${seenAt}), but `
+                + 'neither says which option it is, so this row was not imported. Fill in Option1 '
+                + 'Name and Option1 Value on each variant row.'
             });
             continue;
           }
@@ -180,6 +227,7 @@ export async function POST(request: NextRequest) {
           /* The whole row, because the lock decision below compares each incoming cell against
            * what is stored. Selecting three columns and comparing against the rest made every
            * comparison "different" and claimed every field on every row. */
+          const namedProduct = byVariantId.get(line) ?? null;
           const existing = await tx.query<
             Record<string, unknown> & { id: string; slug: string; sku: string }
           >(
@@ -201,10 +249,11 @@ export async function POST(request: NextRequest) {
              */
             `SELECT * FROM products
               WHERE store_id = $1
-                AND CASE WHEN $2 <> '' THEN sku = $2 ELSE $3 <> '' AND slug = $3 END
+                AND CASE WHEN $4::uuid IS NOT NULL THEN id = $4::uuid
+                         WHEN $2 <> '' THEN lower(sku) = lower($2) ELSE $3 <> '' AND slug = $3 END
               LIMIT 1
               FOR UPDATE`,
-            [storeId, sku, handle]
+            [storeId, sku, handle, namedProduct]
           );
 
           const values: unknown[] = [];
@@ -234,9 +283,25 @@ export async function POST(request: NextRequest) {
            * the mug weighs three quarters of a gram, which the storefront prints, the schema.org
            * `QuantitativeValue` publishes, and the public product API returns.
            */
-          const gramsSupplied = mapping.some(
+          const gramsCell = mapping.find(
             (m) => m.column.type === 'grams' && (cells[m.index] ?? '').trim() !== ''
           );
+          /* The export rounds to whole grams. A figure that rounds to what is stored is what is
+           * stored, and converting it back would nudge the weight and change its unit. */
+          const sameWeight =
+            gramsCell !== undefined &&
+            current !== undefined &&
+            weightToGrams(current.weight as string | null, current.weight_unit as string | null) ===
+              Math.round(Number(cells[gramsCell.index].replace(/,/g, '')));
+          const gramsSupplied = gramsCell !== undefined && !sameWeight;
+
+          /* A Variant ID found this product, so a different SKU in the row is a new SKU. */
+          if (current !== undefined && namedProduct && sku && sku !== current.sku) {
+            values.push(sku);
+            assignments.push(`sku = $${values.length}`);
+            applied.push('sku');
+            locks.push('sku');
+          }
 
           if (gramsSupplied) {
             values.push('lb');
@@ -244,23 +309,19 @@ export async function POST(request: NextRequest) {
             applied.push('weight_unit');
           }
 
+          /* Only what differs is written, so an unchanged file changes nothing at all. */
           for (const [priceColumn, priceValue] of Object.entries(prices)) {
+            if (current !== undefined && sameStoredValue(current[priceColumn], priceValue)) continue;
             values.push(priceValue);
             assignments.push(`${priceColumn} = $${values.length}`);
             applied.push(priceColumn);
-            if (
-              current !== undefined &&
-              !sameStoredValue(current[priceColumn], priceValue) &&
-              SYNCED_FIELDS.includes(priceColumn)
-            ) {
-              locks.push(priceColumn);
-            } else if (current === undefined && SYNCED_FIELDS.includes(priceColumn)) {
-              locks.push(priceColumn);
-            }
+            if (SYNCED_FIELDS.includes(priceColumn)) locks.push(priceColumn);
           }
 
           for (const { index, column } of mapping) {
+            if (column.variantOnly) continue;
             if (column.column === 'slug' || column.column === 'sku') continue;
+            if (sameWeight && (column.column === 'weight' || column.column === 'weight_unit')) continue;
             /* Handled above, as a pair. */
             if (column.column === 'base_price' || column.column === 'sale_price') continue;
             if (column.column === 'weight_unit' && gramsSupplied) continue;
@@ -275,40 +336,20 @@ export async function POST(request: NextRequest) {
               if (parsed === undefined) continue;
             }
 
+            /*
+             * An imported value claims the field from ShipStation the same way a typed one does, but
+             * only when it differs from what is stored: a no-op round trip is a thing merchants do
+             * routinely, to check a file opens, and it must not sever every product from upstream.
+             */
+            if (current !== undefined && sameStoredValue(current[column.column!], parsed)) continue;
             values.push(parsed);
             assignments.push(`${column.column} = $${values.length}`);
             applied.push(column.column!);
-
-            /*
-             * An imported value claims the field from ShipStation the same way a typed one does —
-             * but only when it actually differs from what is stored.
-             *
-             * Locking every non-blank mapped cell meant exporting a catalogue and re-importing it
-             * unchanged severed name, description, price, image and status on *every* product from
-             * upstream forever. A no-op round trip is a thing merchants do routinely, to check a
-             * file opens, and it must not be a destructive operation. The single-edit route
-             * compares before locking for exactly this reason.
-             */
-            if (
-              SYNCED_FIELDS.includes(column.column!) &&
-              current !== undefined &&
-              !sameStoredValue(current[column.column!], parsed)
-            ) {
-              locks.push(column.column!);
-            } else if (SYNCED_FIELDS.includes(column.column!) && current === undefined) {
-              /* A newly created product has nothing to compare against, and every value in the file
-               * is the merchant's. */
-              locks.push(column.column!);
-            }
+            if (SYNCED_FIELDS.includes(column.column!)) locks.push(column.column!);
           }
 
           if (existing.rows.length > 0) {
             const product = existing.rows[0];
-
-            if (assignments.length === 0) {
-              outcomes.push({ line, sku, handle, action: 'skip', message: 'No changed fields' });
-              continue;
-            }
 
             /* A handle change on an existing product retires the old slug so links keep working. */
             let newSlug: string | null = null;
@@ -317,6 +358,11 @@ export async function POST(request: NextRequest) {
               values.push(newSlug);
               assignments.push(`slug = $${values.length}`);
               applied.push('slug');
+            }
+
+            if (assignments.length === 0) {
+              outcomes.push({ line, sku: product.sku, handle, action: 'skip', message: 'No changes' });
+              continue;
             }
 
             values.push(product.id, storeId);
@@ -346,7 +392,7 @@ export async function POST(request: NextRequest) {
           /* Creating. A new product needs an identity and a name; everything else may be filled in
            * later, which is what draft status is for. */
           const nameIndex = mapping.find((m) => m.column.column === 'name')?.index;
-          const name = nameIndex !== undefined ? (cells[nameIndex] ?? '').trim() : '';
+          const name = nameIndex !== undefined ? textCell(cells[nameIndex]) : '';
           if (!name) {
             outcomes.push({
               line,
@@ -381,6 +427,7 @@ export async function POST(request: NextRequest) {
           }
 
           for (const { index, column } of mapping) {
+            if (column.variantOnly) continue;
             if (column.column === 'slug' || column.column === 'sku') continue;
             if (column.column === 'base_price' || column.column === 'sale_price') continue;
             if (column.column === 'weight_unit' && gramsSupplied) continue;
@@ -419,20 +466,7 @@ export async function POST(request: NextRequest) {
           await tx.query(`ROLLBACK TO SAVEPOINT row_${i}`);
           /* A category this row created was undone with it, so later rows must not use its id. */
           categoryCache.clear();
-          /*
-           * One bad row does not fail the file. The message is the database's own where it is
-           * useful to a merchant — "duplicate key" on a SKU tells them exactly what to fix — and
-           * generic where it is not.
-           */
-          const message =
-            error instanceof AdminApiError
-              ? error.message
-              : error instanceof Error && /duplicate key/i.test(error.message)
-                ? 'A different product already uses that SKU or handle'
-                : error instanceof Error
-                  ? error.message.split('\n')[0].slice(0, 200)
-                  : 'Could not import this row';
-          outcomes.push({ line, sku, handle, action: 'error', message });
+          outcomes.push({ line, sku, handle, action: 'error', message: failureMessage(error) });
         }
       }
 
@@ -449,7 +483,9 @@ export async function POST(request: NextRequest) {
       created: outcomes.filter((o) => o.action === 'create').length,
       updated: outcomes.filter((o) => o.action === 'update').length,
       skipped: outcomes.filter((o) => o.action === 'skip').length,
-      failed: outcomes.filter((o) => o.action === 'error').length
+      failed: outcomes.filter((o) => o.action === 'error').length,
+      /* Variants of an updated product that the file does not mention. */
+      variants_left_unchanged: untouchedVariants
     };
 
     return NextResponse.json({
@@ -468,10 +504,10 @@ export async function POST(request: NextRequest) {
           ...outcomes.filter((o) => o.action !== 'error')
         ].slice(0, 500),
         message: dryRun
-          ? `Preview only — nothing was saved. ${summary.created} would be created, ${summary.updated} updated${
-              summary.failed ? `, ${summary.failed} would fail` : ''
-            }.`
-          : `${summary.created} created, ${summary.updated} updated${
+          ? `Preview only — nothing was saved. ${summary.created} would be created, ${summary.updated} updated, ${
+              summary.skipped
+            } unchanged${summary.failed ? `, ${summary.failed} would fail` : ''}.`
+          : `${summary.created} created, ${summary.updated} updated, ${summary.skipped} unchanged${
               summary.failed ? `, ${summary.failed} failed` : ''
             }.`
       }
@@ -516,51 +552,19 @@ async function readUpload(request: NextRequest): Promise<string> {
   return body;
 }
 
-/** The fields the ShipStation sync also writes, and so the only ones worth claiming. */
-const SYNCED_FIELDS = [
-  'name',
-  'short_description',
-  'base_price',
-  'featured_image_url',
-  'status',
-  'category_id',
-  'sku'
-];
-
 /**
- * Whether an imported cell matches what is already stored.
+ * Say why a row or a product failed.
  *
- * Compared loosely on purpose. A price arrives from Postgres as the string `"249.00"` and from the
- * file as the number `249`; a strict comparison would call those different and claim the field,
- * which is the defect this exists to prevent. Arrays compare element-wise so tag order is
- * significant — reordering tags *is* an edit.
+ * One bad row does not fail the file. The message is this platform's own where there is one, and
+ * the database's first line otherwise.
  *
- * @param stored - The value currently in the database.
- * @param incoming - The parsed cell.
- * @returns Whether they mean the same thing.
+ * @param error - What was thrown.
+ * @returns A sentence for the merchant.
  */
-function sameStoredValue(stored: unknown, incoming: unknown): boolean {
-  if (stored === null || stored === undefined) {
-    return incoming === null || incoming === undefined || incoming === '';
-  }
-
-  if (Array.isArray(stored) || Array.isArray(incoming)) {
-    const a = Array.isArray(stored) ? stored.map(String) : [String(stored)];
-    const b = Array.isArray(incoming) ? incoming.map(String) : [String(incoming)];
-    return a.length === b.length && a.every((v, i) => v === b[i]);
-  }
-
-  if (typeof incoming === 'number' || typeof stored === 'number') {
-    const a = Number(stored);
-    const b = Number(incoming);
-    if (Number.isFinite(a) && Number.isFinite(b)) return a === b;
-  }
-
-  if (typeof incoming === 'boolean' || typeof stored === 'boolean') {
-    return Boolean(stored) === Boolean(incoming);
-  }
-
-  return String(stored).trim() === String(incoming).trim();
+function failureMessage(error: unknown): string {
+  if (!(error instanceof Error)) return 'Could not import this row';
+  if (/duplicate key|exclusion constraint/i.test(error.message)) return 'A different product already uses that SKU or handle';
+  return error.message.split('\n')[0].slice(0, 500);
 }
 
 /**

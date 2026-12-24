@@ -228,6 +228,8 @@ export interface StorePriceProps {
   value: number;
   compareAt?: number | null;
   currency?: string;
+  /** The lowest of several prices. */
+  from?: boolean;
   size?: 'md' | 'lg';
   /** Show the "Save N%" note next to a discounted price. @default true */
   showSavings?: boolean;
@@ -248,6 +250,7 @@ export function StorePrice({
   value,
   compareAt = null,
   currency = 'USD',
+  from = false,
   size = 'md',
   showSavings = true,
 }: StorePriceProps) {
@@ -255,7 +258,10 @@ export function StorePrice({
 
   return (
     <span className={cx(styles.price, size === 'lg' && styles.priceLarge)}>
-      <span className={styles.priceNow}>{formatMoney(value, currency)}</span>
+      <span className={styles.priceNow}>
+        {from ? 'From ' : ''}
+        {formatMoney(value, currency)}
+      </span>
       {percent !== null && compareAt ? (
         <>
           <span className={styles.priceWas}>

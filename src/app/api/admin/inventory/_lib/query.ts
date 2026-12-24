@@ -8,19 +8,34 @@
  * into SQL. Sort keys are a lookup into a frozen map.
  */
 
+import {
+  hasOptionsSql,
+  purchaseLineMatch,
+  salesLineMatch,
+  variantOptionsSql
+} from '@/lib/inventory/variantRows';
+
+/** The price a shopper pays for the variant, as `variant_stock` defines it. */
+export const VARIANT_PRICE_SQL = 'COALESCE(p.override_price, NULLIF(v.sale_price, 0), v.base_price)';
+
+/** The reorder point in force for a variant: its own, else the product's. */
+const REORDER_POINT_SQL = 'COALESCE(v.reorder_point, p.reorder_point)';
+const LOW_THRESHOLD_SQL = 'COALESCE(v.low_stock_threshold, p.low_stock_threshold)';
+const POINT_OR_THRESHOLD_SQL = `COALESCE(${REORDER_POINT_SQL}, ${LOW_THRESHOLD_SQL}, 0)`;
+
 /** Sort keys the inventory grid offers, mapped to the SQL that orders by them. */
 export const INVENTORY_SORT_SQL = {
   name: 'p.name',
-  sku: 'p.sku',
+  sku: 'v.sku',
   on_hand: 'lv.on_hand',
   available: 'lv.available',
   committed: 'lv.committed',
   incoming: 'lv.incoming',
   /* What the shelf is worth at cost — the number that goes on an insurance schedule. */
-  value_at_cost: 'lv.on_hand * COALESCE(p.cost_price, 0)',
-  unit_cost: 'p.cost_price',
+  value_at_cost: 'lv.on_hand * COALESCE(v.cost_price, 0)',
+  unit_cost: 'v.cost_price',
   /* NULLS grouped by the direction, so "which have no reorder policy" is one click. */
-  reorder_point: 'COALESCE(p.reorder_point, p.low_stock_threshold)',
+  reorder_point: `COALESCE(${REORDER_POINT_SQL}, ${LOW_THRESHOLD_SQL})`,
   /* Demand over the last 90 days, the basis for everything downstream. */
   velocity: 'sv.units_90d',
   /* How long the shelf lasts at that rate. The single most useful ordering on this screen: it puts
@@ -78,14 +93,11 @@ export function resolveDirection(
 export const INVENTORY_STATE_SQL = {
   /* Sold more than we hold. Previously impossible to see, because the balance was clamped at 0. */
   oversold: 'lv.available < 0',
-  out_of_stock: 'p.track_inventory AND lv.available = 0',
-  low_stock:
-    'p.track_inventory AND lv.available > 0 AND lv.available <= COALESCE(p.reorder_point, p.low_stock_threshold, 0)',
-  in_stock:
-    'p.track_inventory AND lv.available > COALESCE(p.reorder_point, p.low_stock_threshold, 0)',
+  out_of_stock: 'v.track_inventory AND lv.available = 0',
+  low_stock: `v.track_inventory AND lv.available > 0 AND lv.available <= ${POINT_OR_THRESHOLD_SQL}`,
+  in_stock: `v.track_inventory AND lv.available > ${POINT_OR_THRESHOLD_SQL}`,
   /* Below the reorder point with nothing on order — the actual restock worklist. */
-  needs_reorder:
-    'p.track_inventory AND lv.available <= COALESCE(p.reorder_point, p.low_stock_threshold, 0) AND lv.incoming = 0',
+  needs_reorder: `v.track_inventory AND lv.available <= ${POINT_OR_THRESHOLD_SQL} AND lv.incoming = 0`,
   /* Held stock that has not sold in three months. Cash sitting on a shelf. */
   dead_stock:
     "lv.on_hand > 0 AND (sv.last_sale_date IS NULL OR sv.last_sale_date < NOW() - INTERVAL '90 days')",
@@ -93,8 +105,8 @@ export const INVENTORY_STATE_SQL = {
   unavailable: 'lv.unavailable > 0',
   incoming: 'lv.incoming > 0',
   /* Stock with no cost recorded. These are the SKUs that make a valuation report a guess. */
-  uncosted: 'lv.on_hand > 0 AND (p.cost_price IS NULL OR p.cost_price <= 0)',
-  not_tracked: 'p.track_inventory = false'
+  uncosted: 'lv.on_hand > 0 AND (v.cost_price IS NULL OR v.cost_price <= 0)',
+  not_tracked: 'v.track_inventory = false'
 } as const;
 
 export type InventoryState = keyof typeof INVENTORY_STATE_SQL;
@@ -122,25 +134,23 @@ export interface InventoryFilters {
 }
 
 /**
- * The FROM and JOIN clauses every inventory read shares.
+ * The FROM and JOIN clauses every inventory read shares. One row per variant.
  *
- * Three things about the shape are deliberate.
+ * `inventory_levels` is *aggregated* in a subquery rather than joined directly. A variant stocked
+ * in three locations has three level rows, and a plain join would put it in the grid three times
+ * and inflate every total. When a specific location is selected the aggregate is over that one
+ * location, so the same query serves both the roll-up and the per-location view.
  *
- * `inventory_levels` is *aggregated* in a subquery rather than joined directly. A product stocked
- * in three locations has three level rows, and a plain join put it in the grid three times and
- * inflated every total — which is exactly the fan-out defect this file's neighbours document having
- * fixed once already for `inventory_logs`. When a specific location is selected the aggregate is
- * over that one location, so the same query serves both the roll-up and the per-location view.
- *
- * Sales velocity is one aggregate over `order_items` for the whole store, joined by product, rather
- * than a correlated subquery per row. The windows key off the *order's* date, never the line item's
- * insert timestamp — keying off the latter made every window return the same number for an imported
- * catalogue, because every line was inserted on import day.
+ * Sales velocity keys off the *order's* date, never the line item's insert timestamp — keying off
+ * the latter made every window return the same number for an imported catalogue.
  *
  * `incoming` comes from open purchase orders rather than a stored column, so it cannot go stale.
+ * It is computed beside the levels aggregate, not inside it, so a variant with no level row yet
+ * still shows what is on its way.
  */
 export const INVENTORY_FROM = `
-  FROM products p
+  FROM product_variants v
+  JOIN products p ON p.id = v.product_id AND p.store_id = v.store_id
   LEFT JOIN categories c ON c.id = p.category_id AND c.store_id = p.store_id
   LEFT JOIN suppliers sup ON sup.id = p.supplier_id AND sup.store_id = p.store_id
   LEFT JOIN LATERAL (
@@ -154,15 +164,15 @@ export const INVENTORY_FROM = `
         SELECT SUM(poi.quantity_pending)::int
           FROM purchase_order_items poi
           JOIN purchase_orders po ON po.id = poi.purchase_order_id
-         WHERE po.store_id = p.store_id
-           AND poi.product_sku = p.sku
+         WHERE po.store_id = v.store_id
+           AND ${purchaseLineMatch('poi', 'v')}
            AND po.status NOT IN ('cancelled', 'closed', 'draft')
            AND poi.quantity_pending > 0
       ), 0)                                 AS incoming,
       MAX(l.updated_at)                     AS last_movement_at,
-      COUNT(*)                              AS location_count
+      COUNT(l.variant_id)                   AS location_count
     FROM inventory_levels l
-    WHERE l.product_id = p.id AND l.store_id = p.store_id
+    WHERE l.variant_id = v.id AND l.store_id = v.store_id
       AND ($LOCATION$::uuid IS NULL OR l.location_id = $LOCATION$::uuid)
   ) lv ON TRUE
   LEFT JOIN LATERAL (
@@ -174,7 +184,7 @@ export const INVENTORY_FROM = `
       MAX(o.created_at)                                                                      AS last_sale_date
     FROM order_items oi
     JOIN orders o ON o.id = oi.order_id
-    WHERE oi.product_id = p.id AND o.store_id = p.store_id AND o.status <> 'cancelled'
+    WHERE ${salesLineMatch('oi', 'v')} AND o.store_id = v.store_id AND o.status <> 'cancelled'
   ) sv ON TRUE
 `;
 
@@ -199,7 +209,7 @@ export interface WhereClause {
 export function buildInventoryWhere(storeId: string, filters: InventoryFilters): WhereClause {
   const params: unknown[] = [storeId, filters.locationId ?? null];
   const locationParam = '$2';
-  const conditions = ['p.store_id = $1'];
+  const conditions = ['v.store_id = $1'];
   const next = () => `$${params.length + 1}`;
 
   if (filters.search) {
@@ -208,7 +218,10 @@ export function buildInventoryWhere(storeId: string, filters: InventoryFilters):
      * calling `next()` per column silently produces unreferenced parameters. */
     params.push(term);
     const t = `$${params.length}`;
-    conditions.push(`(p.name ILIKE ${t} OR p.sku ILIKE ${t} OR COALESCE(p.barcode, '') ILIKE ${t})`);
+    conditions.push(
+      `(p.name ILIKE ${t} OR v.sku ILIKE ${t} OR COALESCE(v.barcode, '') ILIKE ${t}
+        OR (${hasOptionsSql('p')} AND v.title ILIKE ${t}))`
+    );
   }
 
   if (filters.categoryId) {
@@ -256,23 +269,27 @@ export function inventoryFrom(locationParam: string): string {
  */
 export function buildInventoryOrderBy(key: InventorySortKey, direction: 'ASC' | 'DESC'): string {
   const nulls = key === 'days_of_cover' ? 'NULLS LAST' : direction === 'DESC' ? 'NULLS LAST' : 'NULLS FIRST';
-  return `ORDER BY ${INVENTORY_SORT_SQL[key]} ${direction} ${nulls}, p.id ASC`;
+  return `ORDER BY ${INVENTORY_SORT_SQL[key]} ${direction} ${nulls}, p.id ASC, v.position ASC, v.id ASC`;
 }
 
 /** The columns every inventory read returns, so the grid and the CSV cannot drift apart. */
 export const INVENTORY_SELECT = `
   p.id                                            AS product_id,
-  p.sku,
+  v.id                                            AS variant_id,
+  ${hasOptionsSql('p')}                           AS has_options,
+  ${variantOptionsSql('v')}                       AS options,
+  COALESCE(v.sku, p.sku)                          AS sku,
   p.name,
-  p.barcode,
+  v.barcode,
   p.featured_image_url,
-  p.track_inventory,
+  v.track_inventory,
   p.status,
-  p.base_price,
-  p.sale_price,
-  p.cost_price                                    AS unit_cost,
-  p.low_stock_threshold,
-  p.reorder_point,
+  v.base_price,
+  v.sale_price,
+  ${VARIANT_PRICE_SQL}                            AS price,
+  v.cost_price                                    AS unit_cost,
+  ${LOW_THRESHOLD_SQL}                            AS low_stock_threshold,
+  ${REORDER_POINT_SQL}                            AS reorder_point,
   p.reorder_quantity,
   p.lead_time_days,
   p.safety_stock,
@@ -297,18 +314,18 @@ export const INVENTORY_SELECT = `
   /* Demand per day over 90 days. One rate, derived once, so nothing downstream can compute a
    * slightly different version of it and contradict the column beside it. */
   ROUND(COALESCE(sv.units_90d, 0) / 90.0, 4)      AS daily_demand,
-  COALESCE(lv.on_hand, 0) * COALESCE(p.cost_price, 0)  AS value_at_cost,
-  COALESCE(lv.on_hand, 0) * COALESCE(p.sale_price, p.base_price) AS value_at_retail,
+  COALESCE(lv.on_hand, 0) * COALESCE(v.cost_price, 0)  AS value_at_cost,
+  COALESCE(lv.on_hand, 0) * ${VARIANT_PRICE_SQL}       AS value_at_retail,
   /* Days of cover at the 90-day rate. NULL when nothing has sold: "never runs out" and "no demand
    * signal" are different answers and the grid must not conflate them. */
   CASE WHEN COALESCE(sv.units_90d, 0) > 0
        THEN ROUND(COALESCE(lv.available, 0) / (sv.units_90d / 90.0), 1)
        ELSE NULL END                              AS days_of_cover,
   CASE
-    WHEN p.track_inventory = false THEN 'not_tracked'
+    WHEN v.track_inventory = false THEN 'not_tracked'
     WHEN COALESCE(lv.available, 0) < 0 THEN 'oversold'
     WHEN COALESCE(lv.available, 0) = 0 THEN 'out_of_stock'
-    WHEN COALESCE(lv.available, 0) <= COALESCE(p.reorder_point, p.low_stock_threshold, 0) THEN 'low_stock'
+    WHEN COALESCE(lv.available, 0) <= ${POINT_OR_THRESHOLD_SQL} THEN 'low_stock'
     ELSE 'in_stock'
   END                                             AS state
 `;

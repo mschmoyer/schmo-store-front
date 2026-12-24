@@ -247,7 +247,8 @@ export default function NewProductPage(): React.ReactElement {
           />
 
           <Text size="xs" c="dimmed">
-            Images, dimensions, SEO and stock settings are on the product page after it is created.{' '}
+            Options such as size or colour can be added after saving. Images, dimensions, SEO and
+            stock settings are on the product page too.{' '}
             <Anchor component={Link} href="/admin/products?import=1" size="xs">
               Or import a spreadsheet
             </Anchor>{' '}

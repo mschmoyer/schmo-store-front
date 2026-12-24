@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { format, startOfDay, endOfDay, subDays } from 'date-fns';
+import { purchaseLineMatch, variantOptionsSql } from '@/lib/inventory/variantRows';
+import { variantName, type VariantChoice } from '@/lib/inventory/variantLabel';
 
 /** Aggregate inventory valuation figures for a store. */
 type InventoryValuationRow = {
@@ -77,145 +79,108 @@ export async function GET(request: NextRequest) {
     const endDate = endDateParam ? endOfDay(new Date(endDateParam)) : endOfDay(new Date());
     const startDate = startDateParam ? startOfDay(new Date(startDateParam)) : startOfDay(subDays(endDate, 30));
 
-    // Calculate current inventory value
-    const currentValueQuery = `
-      SELECT 
-        COUNT(DISTINCT p.id) as total_products,
-        COALESCE(SUM(p.stock_quantity), 0) as total_quantity,
-        COALESCE(SUM(p.stock_quantity * COALESCE(p.cost_price, p.base_price * 0.6)), 0) as total_cost_value,
-        COALESCE(SUM(p.stock_quantity * p.base_price), 0) as total_retail_value
-      FROM products p
-      WHERE p.store_id = $1
-        AND p.is_active = true
-        AND p.stock_quantity > 0
-    `;
+    /*
+     * One row per variant, priced at that variant's own cost and price. Valuing the product's total
+     * at one cost would price every size at whichever variant the product row happens to summarise.
+     */
+    const COST = 'COALESCE(vs.cost_price, vs.price * 0.6)';
+    const STOCKED = `vs.store_id = $1 AND vs.is_active AND vs.on_hand > 0`;
+    const MARGINS = `
+        -- Margin divides by RETAIL. Dividing by cost is markup, and it is why
+        -- this report once displayed 97.3% against a true 49.3%.
+        CASE WHEN SUM(vs.on_hand * vs.price) = 0 THEN 0
+             ELSE ((SUM(vs.on_hand * vs.price) - SUM(vs.on_hand * ${COST}))
+                   / SUM(vs.on_hand * vs.price)) * 100
+        END as margin_percentage`;
+    const TOTALS = `
+        COUNT(DISTINCT vs.product_id) as product_count,
+        COALESCE(SUM(vs.on_hand), 0) as quantity,
+        COALESCE(SUM(vs.on_hand * ${COST}), 0) as cost_value,
+        COALESCE(SUM(vs.on_hand * vs.price), 0) as retail_value`;
 
-    const currentValueResult = await db.query<InventoryValuationRow>(currentValueQuery, [user.storeId]);
+    // Calculate current inventory value
+    const currentValueResult = await db.query<InventoryValuationRow>(
+      `SELECT
+         COUNT(DISTINCT vs.product_id) as total_products,
+         COALESCE(SUM(vs.on_hand), 0) as total_quantity,
+         COALESCE(SUM(vs.on_hand * ${COST}), 0) as total_cost_value,
+         COALESCE(SUM(vs.on_hand * vs.price), 0) as total_retail_value
+       FROM variant_stock vs
+       WHERE ${STOCKED}`,
+      [user.storeId]
+    );
     const currentValue = currentValueResult.rows[0];
 
     // Get value by category
-    const categoryQuery = `
-      SELECT 
-        COALESCE(c.name, 'Uncategorized') as category,
-        COUNT(DISTINCT p.id) as product_count,
-        COALESCE(SUM(p.stock_quantity), 0) as quantity,
-        COALESCE(SUM(p.stock_quantity * COALESCE(p.cost_price, p.base_price * 0.6)), 0) as cost_value,
-        COALESCE(SUM(p.stock_quantity * p.base_price), 0) as retail_value,
-        -- Margin divides by RETAIL. Dividing by cost is markup, and it is why
-        -- this report displayed 97.3% against a true 49.3%.
-        CASE
-          WHEN SUM(p.stock_quantity * p.base_price) = 0 THEN 0
-          ELSE ((SUM(p.stock_quantity * p.base_price) - SUM(p.stock_quantity * COALESCE(p.cost_price, p.base_price * 0.6))) /
-                SUM(p.stock_quantity * p.base_price)) * 100
-        END as margin_percentage,
-        CASE
-          WHEN SUM(p.stock_quantity * COALESCE(p.cost_price, p.base_price * 0.6)) = 0 THEN 0
-          ELSE ((SUM(p.stock_quantity * p.base_price) - SUM(p.stock_quantity * COALESCE(p.cost_price, p.base_price * 0.6))) /
-                SUM(p.stock_quantity * COALESCE(p.cost_price, p.base_price * 0.6))) * 100
-        END as markup_percentage
-      FROM products p
-      LEFT JOIN categories c ON p.category_id = c.id
-      WHERE p.store_id = $1
-        AND p.is_active = true
-        AND p.stock_quantity > 0
-      GROUP BY c.name
-      ORDER BY cost_value DESC
-    `;
+    const categoryResult = await db.query(
+      `SELECT COALESCE(c.name, 'Uncategorized') as category, ${TOTALS}, ${MARGINS}
+         FROM variant_stock vs
+         LEFT JOIN categories c ON c.id = vs.category_id AND c.store_id = vs.store_id
+        WHERE ${STOCKED}
+        GROUP BY c.name
+        ORDER BY cost_value DESC`,
+      [user.storeId]
+    );
 
-    const categoryResult = await db.query(categoryQuery, [user.storeId]);
-
-    // Get value by supplier - wrap in try/catch in case tables don't exist
-    let supplierResult;
-    try {
-      const supplierQuery = `
-        SELECT 
-          s.id as supplier_id,
-          s.name as supplier_name,
-          COUNT(DISTINCT p.id) as product_count,
-          COALESCE(SUM(p.stock_quantity), 0) as quantity,
-          COALESCE(SUM(p.stock_quantity * COALESCE(p.cost_price, p.base_price * 0.6)), 0) as cost_value,
-          COALESCE(SUM(p.stock_quantity * p.base_price), 0) as retail_value,
-          CASE
-            WHEN SUM(p.stock_quantity * p.base_price) = 0 THEN 0
-            ELSE ((SUM(p.stock_quantity * p.base_price) - SUM(p.stock_quantity * COALESCE(p.cost_price, p.base_price * 0.6))) /
-                  SUM(p.stock_quantity * p.base_price)) * 100
-          END as margin_percentage,
-          CASE
-            WHEN SUM(p.stock_quantity * COALESCE(p.cost_price, p.base_price * 0.6)) = 0 THEN 0
-            ELSE ((SUM(p.stock_quantity * p.base_price) - SUM(p.stock_quantity * COALESCE(p.cost_price, p.base_price * 0.6))) /
-                  SUM(p.stock_quantity * COALESCE(p.cost_price, p.base_price * 0.6))) * 100
-          END as markup_percentage
-        FROM products p
-        LEFT JOIN purchase_order_items poi ON p.sku = poi.product_sku
-        LEFT JOIN purchase_orders po ON poi.purchase_order_id = po.id
-        LEFT JOIN suppliers s ON po.supplier_id = s.id
-        WHERE p.store_id = $1
-          AND p.is_active = true
-          AND p.stock_quantity > 0
-          AND s.id IS NOT NULL
+    /* Each variant belongs to one supplier: whoever it was last ordered from, else the product's.
+     * Joining every purchase line counted a variant's stock once per order it had ever been on. */
+    const supplierResult = await db.query(
+      `SELECT s.id as supplier_id, s.name as supplier_name, ${TOTALS}, ${MARGINS}
+         FROM variant_stock vs
+         JOIN products p ON p.id = vs.product_id AND p.store_id = vs.store_id
+         LEFT JOIN LATERAL (
+           SELECT po.supplier_id
+             FROM purchase_order_items poi
+             JOIN purchase_orders po ON po.id = poi.purchase_order_id
+            WHERE po.store_id = vs.store_id AND po.supplier_id IS NOT NULL
+              AND ${purchaseLineMatch('poi', 'vs', 'variant_id')}
+            ORDER BY po.created_at DESC, po.id
+            LIMIT 1
+         ) latest ON TRUE
+         JOIN suppliers s ON s.id = COALESCE(latest.supplier_id, p.supplier_id)
+                         AND s.store_id = vs.store_id
+        WHERE ${STOCKED}
         GROUP BY s.id, s.name
-        ORDER BY cost_value DESC
-      `;
+        ORDER BY cost_value DESC`,
+      [user.storeId]
+    );
 
-      supplierResult = await db.query(supplierQuery, [user.storeId]);
-    } catch (error) {
-      console.warn('Supplier query failed (likely missing tables):', error);
-      // Return empty result if supplier tables don't exist
-      supplierResult = { rows: [] };
-    }
+    // Get value by stock location, from the ledger's balances
+    const warehouseResult = await db.query(
+      `SELECT loc.id as warehouse_id, loc.name as warehouse_name,
+              COUNT(DISTINCT vs.product_id) as product_count,
+              COALESCE(SUM(l.on_hand), 0) as quantity,
+              COALESCE(SUM(l.on_hand * ${COST}), 0) as cost_value,
+              COALESCE(SUM(l.on_hand * vs.price), 0) as retail_value
+         FROM inventory_levels l
+         JOIN inventory_locations loc ON loc.id = l.location_id AND loc.store_id = l.store_id
+         JOIN variant_stock vs ON vs.variant_id = l.variant_id AND vs.store_id = l.store_id
+        WHERE l.store_id = $1 AND vs.is_active AND l.on_hand > 0
+        GROUP BY loc.id, loc.name
+        ORDER BY cost_value DESC`,
+      [user.storeId]
+    );
 
-    // Get value by warehouse
-    const warehouseQuery = `
-      SELECT 
-        i.warehouse_id,
-        i.warehouse_name,
-        COUNT(DISTINCT p.id) as product_count,
-        COALESCE(SUM(i.on_hand), 0) as quantity,
-        COALESCE(SUM(i.on_hand * COALESCE(p.cost_price, p.base_price * 0.6)), 0) as cost_value,
-        COALESCE(SUM(i.on_hand * p.base_price), 0) as retail_value
-      FROM inventory i
-      JOIN products p ON i.sku = p.sku AND i.store_id = p.store_id
-      WHERE i.store_id = $1
-        AND p.is_active = true
-        AND i.on_hand > 0
-      GROUP BY i.warehouse_id, i.warehouse_name
-      ORDER BY cost_value DESC
-    `;
-
-    const warehouseResult = await db.query(warehouseQuery, [user.storeId]);
-
-    // Get top 10 most valuable products
-    const topProductsQuery = `
-      SELECT 
-        p.id as product_id,
-        p.sku,
-        p.name,
-        COALESCE(c.name, 'Uncategorized') as category,
-        p.stock_quantity as quantity,
-        COALESCE(p.cost_price, p.base_price * 0.6) as cost_price,
-        p.base_price as retail_price,
-        p.stock_quantity * COALESCE(p.cost_price, p.base_price * 0.6) as total_cost_value,
-        p.stock_quantity * p.base_price as total_retail_value,
-        -- Per-row values of 108%, 117% and 110% were the giveaway: a margin
-        -- above 100% is arithmetically impossible. Those were markups.
-        CASE
-          WHEN p.base_price = 0 THEN 0
-          ELSE ((p.base_price - COALESCE(p.cost_price, p.base_price * 0.6)) / p.base_price) * 100
-        END as margin_percentage,
-        CASE
-          WHEN COALESCE(p.cost_price, p.base_price * 0.6) = 0 THEN 0
-          ELSE ((p.base_price - COALESCE(p.cost_price, p.base_price * 0.6)) / COALESCE(p.cost_price, p.base_price * 0.6)) * 100
-        END as markup_percentage
-      FROM products p
-      LEFT JOIN categories c ON p.category_id = c.id
-      WHERE p.store_id = $1
-        AND p.is_active = true
-        AND p.stock_quantity > 0
-      ORDER BY total_cost_value DESC
-      LIMIT 10
-    `;
-
-    const topProductsResult = await db.query(topProductsQuery, [user.storeId]);
+    // Get top 10 most valuable variants
+    const topProductsResult = await db.query(
+      `SELECT
+         vs.product_id, vs.variant_id, vs.sku, vs.product_name as name,
+         ${variantOptionsSql('vs', 'variant_id')} as options,
+         COALESCE(c.name, 'Uncategorized') as category,
+         vs.on_hand as quantity,
+         ${COST} as cost_price,
+         vs.price as retail_price,
+         vs.on_hand * ${COST} as total_cost_value,
+         vs.on_hand * vs.price as total_retail_value,
+         CASE WHEN vs.price = 0 THEN 0 ELSE ((vs.price - ${COST}) / vs.price) * 100 END
+           as margin_percentage
+       FROM variant_stock vs
+       LEFT JOIN categories c ON c.id = vs.category_id AND c.store_id = vs.store_id
+       WHERE ${STOCKED}
+       ORDER BY total_cost_value DESC, vs.product_id, vs.position
+       LIMIT 10`,
+      [user.storeId]
+    );
 
     // Get historical value trend from inventory_snapshots
     const historicalQuery = `
@@ -381,8 +346,9 @@ export async function GET(request: NextRequest) {
         })),
         top_products: topProductsResult.rows.map(row => ({
           product_id: row.product_id,
+          variant_id: row.variant_id,
           sku: row.sku,
-          name: row.name,
+          name: variantName(String(row.name), row.options as VariantChoice[]),
           category: row.category,
           quantity: Number(row.quantity) || 0,
           cost_price: Number(row.cost_price) || 0,

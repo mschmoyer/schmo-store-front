@@ -8,9 +8,21 @@
  * A store without a connected Stripe account used to be charged into RebelShops' own. These pin that
  * no session is created unless the money settles to the merchant.
  */
-jest.mock('../../../../../lib/database/connection', () => ({ db: { query: jest.fn() } }));
+jest.mock('../../../../../lib/database/connection', () => ({
+  db: { query: jest.fn(), transaction: jest.fn() },
+}));
 jest.mock('../../../../../lib/auth/public-limit', () => ({ limitByIp: jest.fn(async () => null) }));
 jest.mock('../../../../../lib/billing/cart', () => ({ repriceCart: jest.fn() }));
+// Holding stock is locks and constraints; `variants.db.test.ts` runs it on a real database.
+jest.mock('../../../../../lib/billing/reservations', () => ({
+  ...jest.requireActual<object>('../../../../../lib/billing/reservations'),
+  hasTooManyHolds: async () => false,
+  CHECKOUT_LIFETIME_SECONDS: 3600,
+  holdStock: jest.fn(async () => []),
+  attachHoldToSession: jest.fn(),
+  releaseHold: jest.fn(),
+  abandonHold: jest.fn(),
+}));
 jest.mock('../../../../../lib/billing/orders', () => ({ createPaidOrder: jest.fn() }));
 jest.mock('../../../../../lib/services/afterResponse', () => ({ scheduleStoreDrain: jest.fn() }));
 jest.mock('../../../../../lib/billing/payment-accounts', () => ({
@@ -73,6 +85,7 @@ describe('POST /api/checkout/session — settlement', () => {
     (db.query as unknown as Mock).mockResolvedValue({
       rows: [{ id: 'store-1', store_name: 'Mugs', store_slug: 'mugs', currency: 'USD' }],
     });
+    (db.transaction as unknown as Mock).mockImplementation(async (work: (tx: typeof db) => unknown) => work(db));
     (repriceCart as unknown as Mock).mockResolvedValue(pricedCart(2000));
     createSession.mockResolvedValue({ id: 'cs_1', url: 'https://stripe.test/cs_1', expires_at: 1 });
     (getStripe as unknown as Mock).mockReturnValue({ checkout: { sessions: { create: createSession } } });

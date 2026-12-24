@@ -17,6 +17,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import {
+  PRODUCT_STOCK_STATUS_SQL,
   buildOrderBy,
   buildProductWhere,
   resolveIssue,
@@ -113,12 +114,7 @@ export async function GET(request: NextRequest) {
         COALESCE(w.units_90d, 0)::int                              AS units_90d,
         p.stock_quantity * COALESCE(p.cost_price, 0)               AS inventory_value_at_cost,
         p.stock_quantity * COALESCE(p.sale_price, p.base_price)    AS inventory_value_at_retail,
-        CASE
-          WHEN p.track_inventory = false THEN 'not_tracked'
-          WHEN p.stock_quantity <= 0 THEN 'out_of_stock'
-          WHEN p.stock_quantity <= COALESCE(p.low_stock_threshold, 0) THEN 'low_stock'
-          ELSE 'in_stock'
-        END                                                        AS stock_status,
+        ${PRODUCT_STOCK_STATUS_SQL}                                AS stock_status,
         /* Days of cover: at the last 90 days' rate, how long the shelf lasts. NULL when nothing
          * has sold, because "infinite cover" and "no demand signal" are different answers. */
         CASE
@@ -166,10 +162,9 @@ export async function GET(request: NextRequest) {
         COUNT(*) FILTER (WHERE status = 'active')::int                             AS active,
         COUNT(*) FILTER (WHERE status = 'draft')::int                              AS draft,
         COUNT(*) FILTER (WHERE status = 'archived')::int                           AS archived,
-        COUNT(*) FILTER (WHERE track_inventory AND stock_quantity > COALESCE(low_stock_threshold, 0))::int AS in_stock,
-        COUNT(*) FILTER (WHERE track_inventory AND stock_quantity > 0
-                           AND stock_quantity <= COALESCE(low_stock_threshold, 0))::int AS low_stock,
-        COUNT(*) FILTER (WHERE track_inventory AND stock_quantity <= 0)::int        AS out_of_stock,
+        COUNT(*) FILTER (WHERE st.stock_status = 'in_stock')::int                  AS in_stock,
+        COUNT(*) FILTER (WHERE st.stock_status = 'low_stock')::int                 AS low_stock,
+        COUNT(*) FILTER (WHERE st.stock_status = 'out_of_stock')::int              AS out_of_stock,
         /* Counts exactly what the "Needs attention" view filters on — see ISSUE_SQL.incomplete.
          * A tab whose badge disagrees with the list it opens is worse than no badge. */
         COUNT(*) FILTER (WHERE featured_image_url IS NULL OR featured_image_url = ''
@@ -181,7 +176,8 @@ export async function GET(request: NextRequest) {
                            AND COALESCE(sale_price, base_price) <= cost_price)::int AS negative_margin,
         COALESCE(SUM(CASE WHEN track_inventory THEN stock_quantity * COALESCE(cost_price, 0) END), 0)::numeric AS inventory_value_at_cost,
         COALESCE(SUM(CASE WHEN track_inventory THEN stock_quantity * COALESCE(sale_price, base_price) END), 0)::numeric AS inventory_value_at_retail
-      FROM products
+      FROM products p
+      CROSS JOIN LATERAL (SELECT ${PRODUCT_STOCK_STATUS_SQL} AS stock_status) st
       WHERE store_id = $1
     `;
 
@@ -350,7 +346,7 @@ export async function POST(request: NextRequest) {
     if (body.unique_sku === true) {
       sku = await freeSku(user.storeId, sku);
     } else {
-      const skuConflict = await db.query('SELECT id FROM products WHERE sku = $1 AND store_id = $2', [
+      const skuConflict = await db.query('SELECT id FROM product_variants WHERE lower(sku) = lower($1) AND store_id = $2', [
         sku,
         user.storeId
       ]);
@@ -516,16 +512,16 @@ function intOrNull(value: unknown): number | null {
  */
 async function freeSku(storeId: string, desired: string): Promise<string> {
   const taken = await db.query<{ sku: string }>(
-    `SELECT sku FROM products
-      WHERE store_id = $1 AND (sku = $2 OR sku LIKE $2 || '-%')`,
+    `SELECT lower(sku) AS sku FROM product_variants
+      WHERE store_id = $1 AND starts_with(lower(sku), lower($2))`,
     [storeId, desired]
   );
   const used = new Set(taken.rows.map((r) => r.sku));
-  if (!used.has(desired)) return desired;
+  if (!used.has(desired.toLowerCase())) return desired;
 
   for (let suffix = 2; suffix < 1000; suffix += 1) {
     const candidate = `${desired}-${suffix}`;
-    if (!used.has(candidate)) return candidate;
+    if (!used.has(candidate.toLowerCase())) return candidate;
   }
   return `${desired}-${Date.now().toString(36)}`;
 }

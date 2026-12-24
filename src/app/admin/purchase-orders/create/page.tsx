@@ -44,14 +44,28 @@ import {
 import { useAdmin } from '@/contexts/AdminContext';
 import { useRouter } from 'next/navigation';
 import { EmptyState } from '@/components/ui';
+import { variantName, type VariantChoice } from '@/lib/inventory/variantLabel';
 import table from '@/components/admin/adminTable.module.css';
 
 // Types
+/** A row of the inventory endpoint: one variant. */
+interface InventoryVariant {
+  product_id: string;
+  variant_id: string;
+  name: string;
+  options: VariantChoice[];
+  sku: string | null;
+  unit_cost: number | null;
+  on_hand: number;
+  featured_image_url: string | null;
+}
+
+/** Something that can be ordered: one variant, identified by `id`. */
 interface Product {
   id: string;
+  product_id: string;
   name: string;
   sku: string;
-  base_price: number;
   /* What the product costs *us*. A purchase order is priced in this, not in retail. */
   cost_price: number | null;
   stock_quantity: number;
@@ -68,6 +82,7 @@ interface Supplier {
 interface PurchaseOrderItem {
   id: string;
   product_id: string;
+  variant_id: string;
   product_name: string;
   product_sku: string;
   quantity: number;
@@ -125,7 +140,6 @@ export default function CreatePurchaseOrderPage() {
   
   // Product search
   const [productSearch, setProductSearch] = useState('');
-  const [filteredProducts, setFilteredProducts] = useState<Product[]>([]);
   
   // Modals
   const [productModalOpened, { open: openProductModal, close: closeProductModal }] = useDisclosure(false);
@@ -159,14 +173,16 @@ export default function CreatePurchaseOrderPage() {
     }
   }, []);
 
-  const fetchProducts = useCallback(async () => {
+  /* One choice per variant, searched on the server so a large catalogue is all reachable. */
+  const fetchProducts = useCallback(async (search: string) => {
     setLoading(true);
     setError(null);
     
     try {
+      const query = new URLSearchParams({ limit: '100', sort_by: 'name' });
+      if (search.trim()) query.set('search', search.trim());
 
-      const response = await fetch('/api/admin/products?limit=100', {
-      });
+      const response = await fetch(`/api/admin/inventory?${query.toString()}`);
       
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
@@ -178,9 +194,18 @@ export default function CreatePurchaseOrderPage() {
         throw new Error(result.error || 'Failed to fetch products');
       }
       
-      const productList = result.data.products || [];
-      setProducts(productList);
-      setFilteredProducts(productList);
+      const rows: InventoryVariant[] = result.data.items || [];
+      setProducts(
+        rows.map((row) => ({
+          id: row.variant_id,
+          product_id: row.product_id,
+          name: variantName(row.name, row.options),
+          sku: row.sku ?? '',
+          cost_price: row.unit_cost,
+          stock_quantity: row.on_hand,
+          featured_image_url: row.featured_image_url ?? ''
+        }))
+      );
       
     } catch (err) {
       console.error('Error fetching products:', err);
@@ -189,27 +214,27 @@ export default function CreatePurchaseOrderPage() {
       setLoading(false);
     }
   }, []);
-  
-  /**
-   * Filter products based on search query
-   */
+
   useEffect(() => {
-    if (productSearch) {
-      const filtered = products.filter(product =>
-        product.name.toLowerCase().includes(productSearch.toLowerCase()) ||
-        product.sku.toLowerCase().includes(productSearch.toLowerCase())
-      );
-      setFilteredProducts(filtered);
-    } else {
-      setFilteredProducts(products);
+    if (!isAuthenticated) return;
+    const timer = setTimeout(() => void fetchProducts(productSearch), productSearch ? 250 : 0);
+    return () => clearTimeout(timer);
+  }, [isAuthenticated, productSearch, fetchProducts]);
+  
+  /* A link from the stock grid ("Order more") names the SKU: open the picker already narrowed. */
+  useEffect(() => {
+    const sku = new URLSearchParams(window.location.search).get('sku');
+    if (sku) {
+      setProductSearch(sku);
+      openProductModal();
     }
-  }, [productSearch, products]);
+  }, [openProductModal]);
   
   /**
    * Add item to purchase order
    */
   const addItemToPurchaseOrder = (product: Product, quantity: number, unitCost: number) => {
-    const existingItemIndex = form.items.findIndex(item => item.product_id === product.id);
+    const existingItemIndex = form.items.findIndex(item => item.variant_id === product.id);
     
     if (existingItemIndex >= 0) {
       // Update existing item
@@ -225,7 +250,8 @@ export default function CreatePurchaseOrderPage() {
       // Add new item
       const newItem: PurchaseOrderItem = {
         id: `temp-${Date.now()}`,
-        product_id: product.id,
+        product_id: product.product_id,
+        variant_id: product.id,
         product_name: product.name,
         product_sku: product.sku,
         quantity,
@@ -327,6 +353,7 @@ export default function CreatePurchaseOrderPage() {
         notes: form.notes,
         items: form.items.map(item => ({
           product_id: item.product_id,
+          variant_id: item.variant_id,
           product_sku: item.product_sku,
           product_name: item.product_name,
           quantity: item.quantity,
@@ -387,10 +414,9 @@ export default function CreatePurchaseOrderPage() {
   // Fetch products on component mount
   useEffect(() => {
     if (isAuthenticated) {
-      fetchProducts();
       fetchSuppliers();
     }
-  }, [isAuthenticated, fetchProducts]);
+  }, [isAuthenticated, fetchSuppliers]);
   
   const totals = calculateTotals();
   
@@ -570,7 +596,8 @@ export default function CreatePurchaseOrderPage() {
                       onChange={(value) => updateItem(item.id, 'quantity', Number(value) || 0)}
                       min={1}
                       size="sm"
-                      style={{ width: 80 }}
+                      w={80}
+                      aria-label={`Quantity of ${item.product_name}`}
                     />
                   </Table.Td>
                   
@@ -584,7 +611,8 @@ export default function CreatePurchaseOrderPage() {
                       fixedDecimalScale
                       prefix="$"
                       size="sm"
-                      style={{ width: 120 }}
+                      w={120}
+                      aria-label={`Unit cost of ${item.product_name}`}
                     />
                   </Table.Td>
                   
@@ -596,6 +624,7 @@ export default function CreatePurchaseOrderPage() {
                     <ActionIcon
                       variant="light"
                       color="red"
+                      aria-label={`Remove ${item.product_name}`}
                       onClick={() => removeItem(item.id)}
                     >
                       <IconTrash size={16} />
@@ -680,8 +709,8 @@ export default function CreatePurchaseOrderPage() {
                 placeholder="Search products..."
               />
               <Combobox.Options>
-                {filteredProducts.length > 0 ? (
-                  filteredProducts.map((product) => (
+                {products.length > 0 ? (
+                  products.map((product) => (
                     <Combobox.Option value={product.id} key={product.id}>
                       <Group gap="sm">
                         <Avatar src={product.featured_image_url} size="sm" radius="sm">

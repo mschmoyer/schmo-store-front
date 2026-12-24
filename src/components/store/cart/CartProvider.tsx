@@ -2,6 +2,8 @@
 
 import * as React from 'react';
 
+import { cartLineKey, readHold } from './cart-lines';
+
 /**
  * Storefront cart state.
  *
@@ -26,9 +28,11 @@ const STORAGE_KEY = 'cart';
 /** Fired on the window so a non-React listener (the nav badge) can follow along. */
 const CART_EVENT = 'cartUpdated';
 
-/** A line as persisted. Only `product_id`, `quantity` and `store_id` are trusted. */
+/** A line as persisted. Only the ids and `quantity` are read back as anything but a hint. */
 export interface StoredCartLine {
   product_id: string;
+  /** The combination chosen. Missing on carts saved before products had options. */
+  variant_id?: string;
   quantity: number;
   store_id: string;
   /** Cached for older readers and for first paint; re-derived from the server. */
@@ -37,17 +41,27 @@ export interface StoredCartLine {
   thumbnail_url: string;
 }
 
+/** A line the server would not sell, and why. */
+interface RemovedLine {
+  product_id: string;
+  variant_id: string | null;
+  message: string;
+}
+
 /** A line after the server has re-priced it. This is what the UI renders. */
 export interface CartLine {
+  /** From `cartLineKey`. Pass it to `setQuantity` and `removeItem`. */
+  key: string;
   productId: string;
+  variantId: string | null;
+  /** For example `Black / XL`. */
+  variantTitle: string | null;
   sku: string;
   name: string;
   slug: string;
   price: number;
-  compareAtPrice: number | null;
   quantity: number;
   thumbnailUrl: string;
-  stockState: string;
   maxQuantity: number;
 }
 
@@ -61,13 +75,13 @@ export interface CartState {
   loading: boolean;
   /** Lines dropped because the product went away or sold out. */
   removedNotice: string | null;
-  addItem: (productId: string, quantity?: number) => Promise<void>;
-  setQuantity: (productId: string, quantity: number) => void;
-  removeItem: (productId: string) => void;
+  addItem: (productId: string, quantity?: number, variantId?: string | null) => Promise<void>;
+  setQuantity: (key: string, quantity: number) => void;
+  removeItem: (key: string) => void;
   /** Restore the most recently removed line. Powers undo. */
   undoRemove: () => void;
   /** The line waiting to be undone, if any. */
-  pendingUndo: { name: string; productId: string } | null;
+  pendingUndo: { name: string } | null;
   clearUndo: () => void;
   clear: () => void;
 }
@@ -95,6 +109,9 @@ function readStorage(): StoredCartLine[] {
       return [
         {
           product_id: id,
+          ...(typeof item.variant_id === 'string' && item.variant_id
+            ? { variant_id: item.variant_id }
+            : {}),
           quantity,
           store_id: typeof item.store_id === 'string' ? item.store_id : '',
           name: typeof item.name === 'string' ? item.name : '',
@@ -107,6 +124,13 @@ function readStorage(): StoredCartLine[] {
     return [];
   }
 }
+
+/**
+ * The key of a stored line.
+ * @param line - The line
+ * @returns Its cart key
+ */
+const keyOf = (line: StoredCartLine): string => cartLineKey(line.product_id, line.variant_id);
 
 /**
  * Persist the cart and tell the rest of the page.
@@ -167,7 +191,7 @@ export function CartProvider({ storeId, children }: CartProviderProps) {
   }, [storeId]);
 
   // Re-price against the server whenever the set of ids or quantities changes.
-  const signature = stored.map((line) => `${line.product_id}:${line.quantity}`).join(',');
+  const signature = stored.map((line) => `${keyOf(line)}:${line.quantity}`).join(',');
 
   React.useEffect(() => {
     let cancelled = false;
@@ -189,8 +213,10 @@ export function CartProvider({ storeId, children }: CartProviderProps) {
           body: JSON.stringify({
             items: stored.map((line) => ({
               product_id: line.product_id,
+              variant_id: line.variant_id ?? null,
               quantity: line.quantity,
             })),
+            previousHoldId: readHold(storeId),
           }),
         });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -198,25 +224,23 @@ export function CartProvider({ storeId, children }: CartProviderProps) {
         if (cancelled) return;
 
         const items = Array.isArray(payload?.data?.items) ? payload.data.items : [];
-        const removed: string[] = Array.isArray(payload?.data?.removed)
+        const removed: RemovedLine[] = Array.isArray(payload?.data?.removed)
           ? payload.data.removed
           : [];
 
         setLines(
           items.map(
             (item: Record<string, unknown>): CartLine => ({
+              key: cartLineKey(String(item.product_id), item.variant_id as string | null),
               productId: String(item.product_id),
+              variantId: typeof item.variant_id === 'string' ? item.variant_id : null,
+              variantTitle: typeof item.variant_title === 'string' ? item.variant_title : null,
               sku: String(item.sku ?? ''),
               name: String(item.name ?? ''),
               slug: String(item.slug ?? ''),
               price: Number(item.price) || 0,
-              compareAtPrice:
-                item.compare_at_price === null || item.compare_at_price === undefined
-                  ? null
-                  : Number(item.compare_at_price),
               quantity: Number(item.quantity) || 1,
               thumbnailUrl: String(item.thumbnail_url ?? ''),
-              stockState: String(item.stock_state ?? 'untracked'),
               maxQuantity: Number(item.max_quantity) || 99,
             }),
           ),
@@ -224,32 +248,31 @@ export function CartProvider({ storeId, children }: CartProviderProps) {
 
         if (removed.length > 0) {
           setRemovedNotice(
-            removed.length === 1
-              ? 'An item was removed from your cart because it is no longer available.'
-              : `${removed.length} items were removed from your cart because they are no longer available.`,
+            `Removed from your cart: ${removed.map((line) => line.message).join(' ')}`,
           );
-          // Prune the dead ids so we stop asking about them.
-          const dead = new Set(removed);
-          const survivors = stored.filter((line) => !dead.has(line.product_id));
+          // Prune the dead lines so we stop asking about them.
+          const dead = new Set(removed.map((line) => cartLineKey(line.product_id, line.variant_id)));
+          const survivors = stored.filter((line) => !dead.has(keyOf(line)));
           if (survivors.length !== stored.length) writeStorage(survivors);
-        } else {
-          setRemovedNotice(null);
         }
+        // Not cleared here: pruning the line is what triggers the next check, which finds nothing
+        // wrong, and the shopper would never see why it went.
       } catch {
         // Offline or a failing endpoint: show what we have rather than an empty
         // cart, but keep it clearly derived from stored hints only.
         if (!cancelled) {
           setLines(
             stored.map((line) => ({
+              key: keyOf(line),
               productId: line.product_id,
+              variantId: line.variant_id ?? null,
+              variantTitle: null,
               sku: '',
               name: line.name || 'Item',
               slug: '',
               price: line.price,
-              compareAtPrice: null,
               quantity: line.quantity,
               thumbnailUrl: line.thumbnail_url,
-              stockState: 'untracked',
               maxQuantity: 99,
             })),
           );
@@ -272,12 +295,14 @@ export function CartProvider({ storeId, children }: CartProviderProps) {
    * @param next - The lines to persist
    */
   const commit = React.useCallback((next: StoredCartLine[]) => {
+    setRemovedNotice(null);
     setStored(next);
     writeStorage(next);
   }, []);
 
   const addItem = React.useCallback(
-    async (productId: string, quantity = 1) => {
+    async (productId: string, quantity = 1, variantId: string | null = null) => {
+      const key = cartLineKey(productId, variantId);
       const all = readStorage();
       // Adding from a different shop replaces the cart: one checkout can only
       // ever quote one merchant's catalogue.
@@ -285,10 +310,10 @@ export function CartProvider({ storeId, children }: CartProviderProps) {
       const foreign = all.length !== sameStore.length;
       const base = foreign ? [] : sameStore;
 
-      const existing = base.find((line) => line.product_id === productId);
+      const existing = base.find((line) => keyOf(line) === key);
       const next = existing
         ? base.map((line) =>
-            line.product_id === productId
+            keyOf(line) === key
               ? { ...line, quantity: Math.min(line.quantity + quantity, 99) }
               : line,
           )
@@ -296,6 +321,7 @@ export function CartProvider({ storeId, children }: CartProviderProps) {
             ...base,
             {
               product_id: productId,
+              ...(variantId ? { variant_id: variantId } : {}),
               quantity: Math.min(Math.max(quantity, 1), 99),
               store_id: storeId,
               name: '',
@@ -310,11 +336,11 @@ export function CartProvider({ storeId, children }: CartProviderProps) {
   );
 
   const setQuantity = React.useCallback(
-    (productId: string, quantity: number) => {
+    (key: string, quantity: number) => {
       const clamped = Math.min(Math.max(Math.floor(quantity) || 1, 1), 99);
       commit(
         stored.map((line) =>
-          line.product_id === productId ? { ...line, quantity: clamped } : line,
+          keyOf(line) === key ? { ...line, quantity: clamped } : line,
         ),
       );
     },
@@ -322,14 +348,17 @@ export function CartProvider({ storeId, children }: CartProviderProps) {
   );
 
   const removeItem = React.useCallback(
-    (productId: string) => {
-      const victim = stored.find((line) => line.product_id === productId);
+    (key: string) => {
+      const victim = stored.find((line) => keyOf(line) === key);
       if (victim) {
         undoRef.current = victim;
-        const display = lines.find((line) => line.productId === productId);
-        setPendingUndo({ name: display?.name || 'Item', productId });
+        const display = lines.find((line) => line.key === key);
+        const name = display?.name || 'Item';
+        setPendingUndo({
+          name: display?.variantTitle ? `${name} (${display.variantTitle})` : name,
+        });
       }
-      commit(stored.filter((line) => line.product_id !== productId));
+      commit(stored.filter((line) => keyOf(line) !== key));
     },
     [commit, stored, lines],
   );

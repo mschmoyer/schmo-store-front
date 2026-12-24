@@ -29,6 +29,8 @@ import styles from './Checkout.module.css';
 /** A confirmed order line. */
 interface ConfirmedItem {
   name: string;
+  /** The options bought, for example `Black / XL`. */
+  variantTitle: string | null;
   sku: string;
   quantity: number;
   unitPrice: string;
@@ -148,6 +150,7 @@ export function OrderConfirmation({ storeSlug, storeName, sessionId }: OrderConf
         // The order exists server-side, so the local cart is now safe to clear.
         clear();
         window.localStorage.removeItem('appliedCoupon');
+        window.localStorage.removeItem('checkoutHold');
         setShowConfetti(true);
       }
 
@@ -319,10 +322,12 @@ export function OrderConfirmation({ storeSlug, storeName, sessionId }: OrderConf
 
       {order && order.items.length > 0 ? (
         <ul className={cx(styles.confirmItems, storeUi.muted)}>
-          {order.items.map((item) => (
-            <li key={`${item.sku}-${item.name}`} className={styles.row}>
+          {order.items.map((item, index) => (
+            // The list never reorders, and two lines can share a SKU, so the position identifies one.
+            <li key={`${index}-${item.sku}`} className={styles.row}>
               <span>
-                {item.name} × {item.quantity}
+                {item.name}
+                {item.variantTitle ? ` (${item.variantTitle})` : ''} × {item.quantity}
               </span>
               <span className={styles.rowValue}>
                 {formatAmount(item.totalPrice, order.currency)}

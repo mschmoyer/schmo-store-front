@@ -42,7 +42,14 @@ interface RowResult {
 /** The endpoint's summary. */
 interface ImportReport {
   dry_run: boolean;
-  summary: { rows: number; created: number; updated: number; skipped: number; failed: number };
+  summary: {
+    rows: number;
+    created: number;
+    updated: number;
+    skipped: number;
+    failed: number;
+    variants_left_unchanged: number;
+  };
   unrecognised_columns: string[];
   results: RowResult[];
   message: string;
@@ -114,6 +121,7 @@ export function ImportModal({ opened, onClose, onImported }: ImportModalProps): 
   };
 
   const failures = report?.results.filter((row) => row.action === 'error') ?? [];
+  const notes = report?.results.filter((row) => row.action !== 'error' && row.message && row.message !== 'No changes') ?? [];
 
   return (
     <Modal
@@ -145,9 +153,10 @@ export function ImportModal({ opened, onClose, onImported }: ImportModalProps): 
 
         <Alert variant="light" icon={<IconInfoCircle size={16} />}>
           <Text size="sm">
-            Rows are matched on <strong>Variant SKU</strong> or <strong>Handle</strong>. A blank cell
-            leaves that field as it is, so you can edit one column and re-import without clearing
-            everything else. Stock quantities are ignored — stock moves through the inventory page,
+            Rows are matched on <strong>Variant SKU</strong> or <strong>Handle</strong>. For a
+            product with options, give each variant its own row under one Handle. A blank cell leaves
+            that field as it is, and a variant with no row is left alone, never deleted. Stock
+            quantities are ignored — stock moves through the inventory page,
             where a reason is recorded.
           </Text>
         </Alert>
@@ -186,6 +195,18 @@ export function ImportModal({ opened, onClose, onImported }: ImportModalProps): 
               <Alert color="yellow" icon={<IconAlertTriangle size={16} />} title="Columns that will be ignored">
                 <Text size="sm">{report.unrecognised_columns.join(', ')}</Text>
               </Alert>
+            )}
+
+            {notes.length > 0 && (
+              <ScrollArea.Autosize mah={140}>
+                <List size="sm" spacing={2} aria-label="Notes on imported products">
+                  {notes.slice(0, 100).map((row) => (
+                    <List.Item key={row.line}>
+                      {row.handle || row.sku}: {row.message}
+                    </List.Item>
+                  ))}
+                </List>
+              </ScrollArea.Autosize>
             )}
 
             {failures.length > 0 && (

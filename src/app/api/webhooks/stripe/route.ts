@@ -18,7 +18,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import type Stripe from 'stripe';
-import { getCheckoutSnapshot, markCheckoutSessionStatus } from '@/lib/billing/checkout-sessions';
+import { expireCheckout, getCheckoutSnapshot } from '@/lib/billing/checkout-sessions';
 import { createPaidOrder, recordRefund } from '@/lib/billing/orders';
 import { savePaymentAccountStatus } from '@/lib/billing/payment-accounts';
 import {
@@ -170,7 +170,7 @@ export async function syncSubscriptionFromCheckout(session: Stripe.Checkout.Sess
  */
 async function handleCheckoutExpired(event: Stripe.Event): Promise<void> {
   const session = event.data.object as Stripe.Checkout.Session;
-  await markCheckoutSessionStatus(session.id, 'expired');
+  await expireCheckout(session.id);
 }
 
 /**

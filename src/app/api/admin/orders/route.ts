@@ -4,6 +4,7 @@ import { requireAuth } from '@/lib/auth/session';
 import {
   AGEING_THRESHOLD_DAYS,
   NOT_IN_SHIPSTATION_SQL,
+  ORDER_HELD_SQL,
   ORDER_LIST_SELECT,
   ORDER_STATUSES,
   ORDER_UNSHIPPED_STATUSES,
@@ -23,7 +24,8 @@ import {
  * Query parameters
  * ----------------
  * - `status`     one of {@link ORDER_STATUSES}, or `unshipped` for the
- *                pending+processing bucket that actually needs action.
+ *                pending+processing bucket that actually needs action, `held` for paid orders
+ *                waiting to be released, or `not_in_shipstation` (held orders are not in it).
  * - `ageing`     `true` to restrict to unshipped orders older than
  *                {@link AGEING_THRESHOLD_DAYS}.
  * - `search`     order number, customer name, email, or tracking number.
@@ -60,6 +62,8 @@ export async function GET(request: NextRequest) {
       i++;
     } else if (status === 'not_in_shipstation') {
       conditions.push(NOT_IN_SHIPSTATION_SQL);
+    } else if (status === 'held') {
+      conditions.push(ORDER_HELD_SQL);
     } else if (status && ORDER_STATUSES.includes(status)) {
       conditions.push(`o.status = $${i}`);
       params.push(status);
@@ -125,6 +129,7 @@ export async function GET(request: NextRequest) {
         oldest_unshipped_days: string | null;
         awaiting_tracking: string;
         not_in_shipstation: string;
+        held: string;
       }>(
         `SELECT
            COUNT(*)                                                        AS total_orders,
@@ -146,7 +151,8 @@ export async function GET(request: NextRequest) {
            COUNT(*) FILTER (
              WHERE status IN ('shipped', 'completed') AND tracking_number IS NULL
            )                                                               AS awaiting_tracking,
-           COUNT(*) FILTER (WHERE ${NOT_IN_SHIPSTATION_SQL})               AS not_in_shipstation
+           COUNT(*) FILTER (WHERE ${NOT_IN_SHIPSTATION_SQL})               AS not_in_shipstation,
+           COUNT(*) FILTER (WHERE ${ORDER_HELD_SQL})                       AS held
          FROM orders o
          WHERE store_id = $1`,
         [user.storeId, `{${ORDER_UNSHIPPED_STATUSES.join(',')}}`, AGEING_THRESHOLD_DAYS]
@@ -180,6 +186,7 @@ export async function GET(request: NextRequest) {
             : 0,
           awaitingTracking: parseInt(s?.awaiting_tracking || '0', 10),
           notInShipStation: parseInt(s?.not_in_shipstation || '0', 10),
+          held: parseInt(s?.held || '0', 10),
           ageingThresholdDays: AGEING_THRESHOLD_DAYS,
         },
       },

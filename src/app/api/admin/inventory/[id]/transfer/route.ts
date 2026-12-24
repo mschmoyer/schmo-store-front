@@ -16,11 +16,12 @@ import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse, AdminApiError } from '@/lib/api/adminError';
 import { transferStock } from '@/lib/inventory/ledger';
+import { findStockVariant } from '@/lib/inventory/variantRows';
 
 /**
  * POST /api/admin/inventory/[id]/transfer
  *
- * @param request - The incoming request, with `{ from_location_id, to_location_id, quantity, note }`.
+ * @param request - The incoming request, with `{ variant_id?, from_location_id, to_location_id, quantity, note }`.
  * @param context - Route params carrying the product id.
  * @returns Both ledger entries and the balances they left behind.
  */
@@ -60,17 +61,12 @@ export async function POST(
       throw new AdminApiError(`${destination.name} is closed — stock cannot be moved into it`, 400);
     }
 
-    const owned = await db.query<{ sku: string; name: string }>(
-      'SELECT sku, name FROM products WHERE id = $1 AND store_id = $2',
-      [productId, user.storeId]
-    );
-    if (owned.rows.length === 0) {
-      throw new AdminApiError('That product is not in this store', 404);
-    }
+    const variant = await findStockVariant(user.storeId, productId, body.variant_id);
 
     const [out, into] = await transferStock({
       storeId: user.storeId,
       productId,
+      variantId: variant.variant_id,
       fromLocationId,
       toLocationId,
       quantity: Number(body.quantity),
@@ -85,7 +81,8 @@ export async function POST(
     return NextResponse.json({
       success: true,
       data: {
-        sku: owned.rows[0].sku,
+        sku: variant.sku,
+        variant_id: variant.variant_id,
         moved,
         from: { location_id: fromLocationId, name: fromName, balance_after: out.balance_after },
         to: { location_id: toLocationId, name: toName, balance_after: into.balance_after },

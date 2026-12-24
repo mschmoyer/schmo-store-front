@@ -56,17 +56,33 @@ export const ORDER_REVENUE_STATUSES: readonly OrderStatus[] = [
 export const AGEING_THRESHOLD_DAYS = 7;
 
 /**
+ * SQL: a paid order held back from fulfilment until the merchant releases it. Expects `orders o`.
+ *
+ * Held is its own state, not a failed send: nothing may retry it, and only the release route clears
+ * it. A cancelled, refunded or already dispatched order is no longer waiting on anyone.
+ */
+export const ORDER_HELD_SQL = `(
+  o.fulfillment_hold_reason IS NOT NULL
+  AND o.fulfillment_hold_released_at IS NULL
+  AND o.status IN ('pending', 'processing')
+  AND o.payment_status IS DISTINCT FROM 'refunded'
+)`;
+
+/**
  * SQL: a paid order that should be in the merchant's ShipStation and is not. Expects `orders o`.
  *
  * Covers a failed push, an order placed before ShipStation was connected, and one stuck in the queue.
- * Only stores with a live connection qualify: for the rest there is nowhere for the order to be.
+ * A held order is left out: it is not there on purpose. A released one gets the same grace period as a
+ * new one before it counts. Only stores with a live connection qualify: for the rest there is nowhere for the order to be.
  */
 export const NOT_IN_SHIPSTATION_SQL = `(
   o.status IN ('pending', 'processing')
   AND o.payment_status IN ('paid', 'partially_refunded')
   AND o.shipstation_shipment_id IS NULL
   AND (o.fulfillment_sync_status IN ('failed', 'not_applicable')
-       OR o.created_at < LOCALTIMESTAMP - INTERVAL '15 minutes')
+       OR GREATEST(o.created_at, o.fulfillment_hold_released_at::timestamp)
+          < LOCALTIMESTAMP - INTERVAL '15 minutes')
+  AND NOT (o.fulfillment_hold_reason IS NOT NULL AND o.fulfillment_hold_released_at IS NULL)
   AND EXISTS (
     SELECT 1 FROM store_integrations si
      WHERE si.store_id = o.store_id
@@ -102,6 +118,8 @@ export const ORDER_LIST_SELECT = `
     o.created_at,
     o.shipped_at,
     ${NOT_IN_SHIPSTATION_SQL} AS not_in_shipstation,
+    ${ORDER_HELD_SQL} AS is_held,
+    o.fulfillment_hold_reason,
     (CURRENT_DATE - o.created_at::date) AS age_days,
     COALESCE(SUM(oi.quantity), 0)       AS item_count
   FROM orders o
@@ -130,6 +148,8 @@ export interface OrderListRow {
   created_at: Date | string;
   shipped_at: Date | string | null;
   not_in_shipstation: boolean;
+  is_held: boolean;
+  fulfillment_hold_reason: string | null;
   age_days: string | number;
   item_count: string | number;
 }
@@ -158,6 +178,8 @@ export interface AdminOrderListItem {
   isAgeing: boolean;
   /** Paid and unshipped, but ShipStation does not have it. See {@link NOT_IN_SHIPSTATION_SQL}. */
   notInShipStation: boolean;
+  /** Why the order is held back, or null when it is not. See {@link ORDER_HELD_SQL}. */
+  holdReason: string | null;
 }
 
 /**
@@ -191,7 +213,29 @@ export function mapOrderListRow(row: OrderListRow): AdminOrderListItem {
     itemCount: Number(row.item_count) || 0,
     isAgeing: unshipped && ageDays > AGEING_THRESHOLD_DAYS,
     notInShipStation: row.not_in_shipstation === true,
+    holdReason: row.is_held === true ? row.fulfillment_hold_reason : null,
   };
+}
+
+/** One chosen option on an order line, as `order_items.variant_options` stores it. */
+export interface LineOption {
+  name: string;
+  value: string;
+}
+
+/**
+ * Say which variant an order line sold.
+ *
+ * Reads the snapshot on the line, never the catalogue, so it still says what was bought after the
+ * variant has been renamed or deleted.
+ *
+ * @param title - `order_items.variant_title`.
+ * @param options - `order_items.variant_options`.
+ * @returns For example `Size: L, Color: Black`, or null for a product with no choices.
+ */
+export function describeLineVariant(title: string | null, options?: LineOption[] | null): string | null {
+  const chosen = (options ?? []).map((option) => `${option.name}: ${option.value}`).join(', ');
+  return chosen || (title && title !== 'Default Title' ? title : null);
 }
 
 /**

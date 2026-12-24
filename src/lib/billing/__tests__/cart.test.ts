@@ -39,18 +39,33 @@ function productRow(overrides: Record<string, unknown> = {}): Record<string, unk
 }
 
 /**
- * Queue the product lookup result for the next `repriceCart` call.
+ * Queue the two lookups the next `repriceCart` call makes: the products, then their variants. A
+ * product without options has one variant that mirrors it.
  *
  * @param rows - Rows the products query should return.
  */
 function mockProducts(rows: Array<Record<string, unknown>>): void {
-  query.mockResolvedValueOnce({
-    rows,
-    command: 'SELECT',
-    rowCount: rows.length,
-    oid: 0,
-    fields: [],
-  } as never);
+  const variants = rows.map((row) => ({
+    ...row,
+    id: `${String(row.id).slice(0, -1)}f`,
+    product_id: row.id,
+    has_options: false,
+    image_url: row.featured_image_url,
+    available: row.stock_quantity,
+    choices: [],
+    weight: null,
+    weight_unit: 'lb',
+    barcode: null,
+  }));
+  for (const result of rows.length ? [rows, variants] : [rows]) {
+    query.mockResolvedValueOnce({
+      rows: result,
+      command: 'SELECT',
+      rowCount: result.length,
+      oid: 0,
+      fields: [],
+    } as never);
+  }
 }
 
 describe('unit price resolution', () => {
@@ -138,22 +153,12 @@ describe('server-side cart re-pricing', () => {
     expect(priced.rejected).toEqual([
       {
         requestedId: LAPTOP_ID,
+        variantId: expect.any(String),
         reason: 'insufficient_stock',
         message: 'Only 2 of Ultra-Light Laptop left in stock.',
         available: 2,
       },
     ]);
-  });
-
-  it('prefers the synced inventory ledger over products.stock_quantity', async () => {
-    mockProducts([productRow({ stock_quantity: 99, inventory_available: '1' })]);
-
-    const priced = await repriceCart({
-      storeId: STORE_ID,
-      items: [{ product_id: LAPTOP_ID, quantity: 2 }],
-    });
-
-    expect(priced.rejected[0]).toMatchObject({ reason: 'insufficient_stock', available: 1 });
   });
 
   it('allows over-selling when the product allows backorders', async () => {

@@ -1,5 +1,5 @@
 /**
- * One product's inventory: its stock across locations, and the policy that governs restocking it.
+ * One variant's inventory: its stock across locations, and the policy that governs restocking it.
  *
  * The split matters. This route changes *settings* — reorder point, lead time, supplier, cost. It
  * cannot change stock. Moving stock is `./[id]/adjust`, which takes a delta and a reason and posts
@@ -18,15 +18,21 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse, AdminApiError } from '@/lib/api/adminError';
+import {
+  findStockVariant,
+  purchaseLineMatch,
+  salesLineMatch
+} from '@/lib/inventory/variantRows';
+import { applySettings, parseSettings, VARIANT_SETTINGS } from '../_lib/settings';
 
 /** A product id is a uuid. Anything else is a bad route, not a database error. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * GET /api/admin/inventory/[id]
+ * GET /api/admin/inventory/[id]?variant_id=
  *
- * A product's stock position: the roll-up, the per-location breakdown, measured demand, what is on
- * order, and the last movements.
+ * A variant's stock position: the roll-up, the per-location breakdown, measured demand, what is on
+ * order, and the last movements. `variant_id` may be left out while the product has one variant.
  *
  * @param request - The incoming request.
  * @param context - Route params carrying the product id.
@@ -47,6 +53,13 @@ export async function GET(
       return NextResponse.json({ success: false, error: 'Product not found' }, { status: 404 });
     }
 
+    const variant = await findStockVariant(
+      user.storeId,
+      id,
+      new URL(request.url).searchParams.get('variant_id')
+    );
+    const variantId = variant.variant_id;
+
     /*
      * Demand windows key off the *order's* date, and count everything not cancelled.
      *
@@ -59,10 +72,13 @@ export async function GET(
      */
     const detail = await db.query(
       `SELECT
-         p.id, p.sku, p.name, p.barcode, p.featured_image_url, p.track_inventory, p.status,
-         p.base_price, p.sale_price, p.cost_price, p.low_stock_threshold,
-         p.reorder_point, p.reorder_quantity, p.lead_time_days, p.safety_stock,
-         p.supplier_id, p.allow_backorder,
+         p.id, v.id AS variant_id, COALESCE(v.sku, p.sku) AS sku, p.name, v.barcode,
+         p.featured_image_url, v.track_inventory, p.status,
+         v.base_price, v.sale_price, v.cost_price,
+         COALESCE(v.low_stock_threshold, p.low_stock_threshold) AS low_stock_threshold,
+         COALESCE(v.reorder_point, p.reorder_point) AS reorder_point,
+         p.reorder_quantity, p.lead_time_days, p.safety_stock,
+         p.supplier_id, v.allow_backorder,
          c.name AS category_name,
          sup.name AS supplier_name,
          sup.payment_terms AS supplier_terms,
@@ -77,19 +93,20 @@ export async function GET(
          COALESCE(sv.units_365d, 0)    AS units_365d,
          sv.last_sale_date,
          ROUND(COALESCE(sv.units_90d, 0) / 90.0, 4) AS daily_demand
-       FROM products p
+       FROM product_variants v
+       JOIN products p ON p.id = v.product_id AND p.store_id = v.store_id
        LEFT JOIN categories c ON c.id = p.category_id AND c.store_id = p.store_id
        LEFT JOIN suppliers sup ON sup.id = p.supplier_id AND sup.store_id = p.store_id
        LEFT JOIN LATERAL (
          SELECT SUM(on_hand) AS on_hand, SUM(committed) AS committed, SUM(reserved) AS reserved,
                 SUM(unavailable) AS unavailable, SUM(available) AS available
-           FROM inventory_levels l WHERE l.product_id = p.id AND l.store_id = p.store_id
+           FROM inventory_levels l WHERE l.variant_id = v.id AND l.store_id = v.store_id
        ) agg ON TRUE
        LEFT JOIN LATERAL (
          SELECT SUM(poi.quantity_pending)::int AS incoming
            FROM purchase_order_items poi
            JOIN purchase_orders po ON po.id = poi.purchase_order_id
-          WHERE po.store_id = p.store_id AND poi.product_sku = p.sku
+          WHERE po.store_id = v.store_id AND ${purchaseLineMatch('poi', 'v')}
             AND po.status NOT IN ('cancelled', 'closed', 'draft') AND poi.quantity_pending > 0
        ) inc ON TRUE
        LEFT JOIN LATERAL (
@@ -100,10 +117,10 @@ export async function GET(
            MAX(o.created_at) AS last_sale_date
            FROM order_items oi
            JOIN orders o ON o.id = oi.order_id
-          WHERE oi.product_id = p.id AND o.store_id = p.store_id AND o.status <> 'cancelled'
+          WHERE ${salesLineMatch('oi', 'v')} AND o.store_id = v.store_id AND o.status <> 'cancelled'
        ) sv ON TRUE
-       WHERE p.id = $1 AND p.store_id = $2`,
-      [id, user.storeId]
+       WHERE v.id = $1 AND v.store_id = $2`,
+      [variantId, user.storeId]
     );
 
     if (detail.rows.length === 0) {
@@ -126,10 +143,10 @@ export async function GET(
                 lv.updated_at AS last_movement_at
            FROM inventory_locations l
            LEFT JOIN inventory_levels lv
-             ON lv.location_id = l.id AND lv.product_id = $2 AND lv.store_id = l.store_id
+             ON lv.location_id = l.id AND lv.variant_id = $2 AND lv.store_id = l.store_id
           WHERE l.store_id = $1 AND l.is_active
           ORDER BY l.is_default DESC, l.priority, l.name`,
-        [user.storeId, id]
+        [user.storeId, variantId]
       ),
       db.query(
         `SELECT po.id AS purchase_order_id, po.po_number, po.status, po.expected_delivery,
@@ -137,11 +154,12 @@ export async function GET(
                 poi.unit_cost
            FROM purchase_order_items poi
            JOIN purchase_orders po ON po.id = poi.purchase_order_id
-          WHERE po.store_id = $1 AND poi.product_sku = (SELECT sku FROM products WHERE id = $2)
+           JOIN product_variants v ON v.id = $2 AND v.store_id = po.store_id
+          WHERE po.store_id = $1 AND ${purchaseLineMatch('poi', 'v')}
             AND po.status NOT IN ('cancelled', 'closed')
           ORDER BY po.expected_delivery NULLS LAST, po.created_at DESC
           LIMIT 20`,
-        [user.storeId, id]
+        [user.storeId, variantId]
       ),
       db.query(
         `SELECT t.id, t.reason, t.delta, t.balance_after, t.note, t.created_at,
@@ -151,10 +169,10 @@ export async function GET(
            FROM inventory_transactions t
            JOIN inventory_locations l ON l.id = t.location_id
            LEFT JOIN users u ON u.id = t.actor_user_id
-          WHERE t.store_id = $1 AND t.product_id = $2
+          WHERE t.store_id = $1 AND t.variant_id = $2
           ORDER BY t.sequence DESC   -- never created_at: NOW() is transaction start time (migration 034)
           LIMIT 20`,
-        [user.storeId, id]
+        [user.storeId, variantId]
       )
     ]);
 
@@ -166,6 +184,8 @@ export async function GET(
       data: {
         product: {
           ...product,
+          has_options: variant.has_options,
+          options: variant.options,
           base_price: Number(product.base_price) || 0,
           sale_price: product.sale_price === null ? null : Number(product.sale_price),
           cost_price: product.cost_price === null ? null : Number(product.cost_price),
@@ -189,23 +209,17 @@ export async function GET(
   }
 }
 
-/** Settings this route may change, with how each is coerced. Anything absent is left alone. */
-const INTEGER_SETTINGS = [
-  'low_stock_threshold',
-  'reorder_point',
-  'reorder_quantity',
-  'lead_time_days',
-  'safety_stock'
-] as const;
-
 /**
  * PUT /api/admin/inventory/[id]
  *
- * Update a product's replenishment policy. This never moves stock — see `./adjust` for that.
+ * Update replenishment policy. This never moves stock — see `./adjust` for that.
+ *
+ * Body: settings plus `variant_id`, which may be left out while the product has one variant, or when
+ * every setting sent is a product-level one.
  *
  * @param request - The incoming request.
  * @param context - Route params carrying the product id.
- * @returns The fields that were applied, so the client can tell if anything it sent was ignored.
+ * @returns The values now stored and the fields that were applied.
  */
 export async function PUT(
   request: NextRequest,
@@ -216,6 +230,7 @@ export async function PUT(
     if (!user.storeId) {
       return NextResponse.json({ success: false, error: 'Store not found' }, { status: 404 });
     }
+    const storeId = user.storeId;
 
     const { id } = await params;
     if (!UUID.test(id)) {
@@ -235,94 +250,44 @@ export async function PUT(
       );
     }
 
-    const fields: string[] = [];
-    const values: unknown[] = [];
+    const settings = parseSettings(body);
+    const applied = Object.keys(settings);
+    if (applied.length === 0) throw new AdminApiError('Nothing to update', 400);
 
-    for (const field of INTEGER_SETTINGS) {
-      if (body[field] === undefined) continue;
-      if (body[field] === null) {
-        fields.push(`${field} = NULL`);
-        continue;
+    const stored = await db.transaction(async (tx) => {
+      const needsVariant = applied.some((column) => VARIANT_SETTINGS.includes(column));
+      let variantId: unknown = body.variant_id;
+      /* A product-level change applies to every variant, so any one of them will carry it. */
+      if (!needsVariant && !variantId) {
+        const first = await tx.query<{ id: string }>(
+          `SELECT id FROM product_variants WHERE product_id = $1 AND store_id = $2
+            ORDER BY position, id LIMIT 1`,
+          [id, storeId]
+        );
+        variantId = first.rows[0]?.id;
       }
-      const parsed = Math.trunc(Number(body[field]));
-      if (!Number.isFinite(parsed) || parsed < 0) {
-        throw new AdminApiError(`${field.replace(/_/g, ' ')} must be 0 or more`, 400);
-      }
-      values.push(parsed);
-      fields.push(`${field} = $${values.length}`);
-    }
+      const variant = await findStockVariant(storeId, id, variantId, tx);
+      await applySettings(tx, storeId, variant, settings);
 
-    /* Cost is money, so it is validated as money: non-negative, and null means "not known" rather
-     * than zero. The valuation reports depend on being able to tell those apart — a product with a
-     * genuinely unknown cost must be excluded and counted, not valued at nothing. */
-    if (body.unit_cost !== undefined || body.cost_price !== undefined) {
-      const raw = body.unit_cost ?? body.cost_price;
-      if (raw === null || raw === '') {
-        fields.push('cost_price = NULL');
-      } else {
-        const cost = Number(raw);
-        if (!Number.isFinite(cost) || cost < 0) {
-          throw new AdminApiError('Unit cost must be 0 or more', 400);
-        }
-        values.push(cost);
-        fields.push(`cost_price = $${values.length}`);
-      }
-    }
-
-    if (body.supplier_id !== undefined) {
-      if (body.supplier_id === null || body.supplier_id === '') {
-        fields.push('supplier_id = NULL');
-      } else {
-        /* The composite foreign key added in migration 026 would refuse a supplier from another
-         * store anyway; checking here turns a constraint violation into a sentence. */
-        const supplier = await db.query('SELECT id FROM suppliers WHERE id = $1 AND store_id = $2', [
-          body.supplier_id,
-          user.storeId
-        ]);
-        if (supplier.rows.length === 0) {
-          throw new AdminApiError('That supplier is not in this store', 400);
-        }
-        values.push(body.supplier_id);
-        fields.push(`supplier_id = $${values.length}`);
-      }
-    }
-
-    if (body.track_inventory !== undefined) {
-      values.push(Boolean(body.track_inventory));
-      fields.push(`track_inventory = $${values.length}`);
-    }
-
-    if (body.allow_backorder !== undefined) {
-      values.push(Boolean(body.allow_backorder));
-      fields.push(`allow_backorder = $${values.length}`);
-    }
-
-    if (fields.length === 0) {
-      throw new AdminApiError('Nothing to update', 400);
-    }
-
-    values.push(id, user.storeId);
-    const updated = await db.query(
-      `UPDATE products SET ${fields.join(', ')}, updated_at = NOW()
-        WHERE id = $${values.length - 1} AND store_id = $${values.length}
-        RETURNING id, sku, low_stock_threshold, reorder_point, reorder_quantity,
-                  lead_time_days, safety_stock, cost_price, supplier_id,
-                  track_inventory, allow_backorder`,
-      values
-    );
-
-    if (updated.rows.length === 0) {
-      return NextResponse.json({ success: false, error: 'Product not found' }, { status: 404 });
-    }
+      const result = await tx.query(
+        `SELECT p.id, v.id AS variant_id, COALESCE(v.sku, p.sku) AS sku,
+                COALESCE(v.low_stock_threshold, p.low_stock_threshold) AS low_stock_threshold,
+                COALESCE(v.reorder_point, p.reorder_point) AS reorder_point,
+                p.reorder_quantity, p.lead_time_days, p.safety_stock, v.cost_price, p.supplier_id,
+                v.track_inventory, v.allow_backorder
+           FROM product_variants v
+           JOIN products p ON p.id = v.product_id AND p.store_id = v.store_id
+          WHERE v.id = $1 AND v.store_id = $2`,
+        [variant.variant_id, storeId]
+      );
+      return result.rows[0];
+    });
 
     return NextResponse.json({
       success: true,
-      data: {
-        product: updated.rows[0],
-        /* Echoing what was applied lets the client detect a field it sent that the server does not
-         * accept, instead of showing a success message over a silent drop. */
-        applied: fields.map((f) => f.split(' ')[0])
-      }
+      /* Echoing what was applied lets the client detect a field it sent that the server does not
+       * accept, instead of showing a success message over a silent drop. */
+      data: { product: stored, applied }
     });
   } catch (error) {
     return adminErrorResponse(error, 'inventory.settings');

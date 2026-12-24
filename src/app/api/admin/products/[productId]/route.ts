@@ -102,6 +102,24 @@ const FIELDS: Record<string, FieldSpec> = {
   is_featured: { column: 'is_featured', coerce: 'boolean' }
 };
 
+/**
+ * Columns the database writes from the variants once a product has options (migration 047). A value
+ * sent for one would be replaced by the trigger, so it is reported as ignored rather than applied.
+ */
+const VARIANT_SUMMARY = new Set([
+  'sku',
+  'barcode',
+  'base_price',
+  'sale_price',
+  'cost_price',
+  'override_price',
+  'weight',
+  'weight_unit',
+  'requires_shipping',
+  'track_inventory',
+  'allow_backorder'
+]);
+
 /** Aliases a client may send instead of the canonical name. */
 const ALIASES: Record<string, string> = {
   /* The edit form has always sent `images` while the column is `gallery_images`. */
@@ -294,6 +312,11 @@ export async function GET(
 
     const product = result.rows[0];
 
+    const options = await db.query(
+      'SELECT 1 FROM product_options WHERE store_id = $1 AND product_id = $2 LIMIT 1',
+      [user.storeId, productId]
+    );
+
     const movements = await db.query(
       `SELECT t.id, t.reason, t.delta, t.balance_after, t.note, t.created_at,
               l.name AS location_name,
@@ -338,6 +361,7 @@ export async function GET(
       data: {
         product: {
           ...product,
+          has_options: options.rows.length > 0,
           base_price: Number(product.base_price) || 0,
           sale_price: product.sale_price === null ? null : Number(product.sale_price),
           cost_price: cost,
@@ -404,12 +428,20 @@ async function applyUpdate(request: NextRequest, productId: string): Promise<Nex
     return NextResponse.json({ success: false, error: 'Product not found' }, { status: 404 });
   }
   const before = existing.rows[0];
+  const hasOptions =
+    (
+      await db.query('SELECT 1 FROM product_options WHERE store_id = $1 AND product_id = $2 LIMIT 1', [
+        storeId,
+        productId
+      ])
+    ).rows.length > 0;
 
   const assignments: string[] = [];
   const values: unknown[] = [];
   const applied: string[] = [];
   const ignored: string[] = [];
   const locks: string[] = [];
+  const perVariant: string[] = [];
 
   for (const [rawKey, rawValue] of Object.entries(body)) {
     const key = ALIASES[rawKey] ?? rawKey;
@@ -428,6 +460,11 @@ async function applyUpdate(request: NextRequest, productId: string): Promise<Nex
       if (!['id', 'store_id', 'created_at', 'updated_at', 'slug', 'status'].includes(key)) {
         ignored.push(rawKey);
       }
+      continue;
+    }
+
+    if (hasOptions && VARIANT_SUMMARY.has(spec.column)) {
+      perVariant.push(rawKey);
       continue;
     }
 
@@ -458,7 +495,7 @@ async function applyUpdate(request: NextRequest, productId: string): Promise<Nex
           ? 'active'
           : 'draft';
 
-    if (nextStatus === 'active' && !Number(body.base_price ?? before.base_price)) {
+    if (nextStatus === 'active' && !Number((hasOptions ? undefined : body.base_price) ?? before.base_price)) {
       throw new AdminApiError('Set a price before publishing this product', 400);
     }
 
@@ -488,6 +525,13 @@ async function applyUpdate(request: NextRequest, productId: string): Promise<Nex
   }
 
   if (assignments.length === 0) {
+    if (perVariant.length > 0) {
+      throw new AdminApiError(
+        `Nothing was updated. This product has options, so ${perVariant.join(', ').replace(/_/g, ' ')} ` +
+          'is set per variant.',
+        400
+      );
+    }
     throw new AdminApiError(
       ignored.length > 0
         ? `Nothing was updated. This product has no ${ignored.join(', ')} field.`
@@ -560,12 +604,17 @@ async function applyUpdate(request: NextRequest, productId: string): Promise<Nex
       /* Both lists are returned so a client can verify what happened rather than trusting a
        * blanket success message over a silent drop. */
       applied,
-      ignored,
+      ignored: [...ignored, ...perVariant],
       locked: locks,
-      message:
+      message: [
+        'Saved.',
         ignored.length > 0
-          ? `Saved. ${ignored.length} field${ignored.length === 1 ? '' : 's'} could not be stored: ${ignored.join(', ')}.`
-          : 'Saved.'
+          ? `${ignored.length} field${ignored.length === 1 ? '' : 's'} could not be stored: ${ignored.join(', ')}.`
+          : '',
+        perVariant.length > 0 ? `Set per variant, so not changed here: ${perVariant.join(', ')}.` : ''
+      ]
+        .filter(Boolean)
+        .join(' ')
     }
   });
 }
@@ -625,6 +674,9 @@ export async function PATCH(
  * Archiving is the right answer and is now what happens, rather than an instruction the merchant
  * has to follow by hand.
  *
+ * Refused while a shopper is paying for one of its variants: deleting would drop the hold, and
+ * archiving would pull the product out from under a checkout already in progress.
+ *
  * @param request - The incoming request.
  * @param context - Route params carrying the product id.
  * @returns What happened, and why, in terms a merchant can act on.
@@ -651,6 +703,21 @@ export async function DELETE(
       );
       if (existing.rows.length === 0) return null;
       const product = existing.rows[0];
+
+      /* Under the product lock, which checkout also takes to place a hold. */
+      const held = await tx.query(
+        `SELECT 1 FROM checkout_reservations
+          WHERE store_id = $1 AND product_id = $2 AND released_at IS NULL AND expires_at > NOW()
+          LIMIT 1`,
+        [user.storeId, productId]
+      );
+      if (held.rows.length > 0) {
+        throw new AdminApiError(
+          `A shopper is paying for ${product.name} right now, so it cannot be deleted. Unlist it ` +
+            'instead, or try again once the checkout has finished or expired (up to 70 minutes).',
+          409
+        );
+      }
 
       const orders = await tx.query<{ count: string }>(
         `SELECT COUNT(*) AS count FROM order_items oi

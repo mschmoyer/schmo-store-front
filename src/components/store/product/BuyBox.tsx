@@ -9,10 +9,14 @@ import styles from './ProductDetail.module.css';
 
 export interface BuyBoxProps {
   productId: string;
+  /** The chosen combination, for a product with options. */
+  variantId?: string | null;
   productName: string;
   /** Upper bound on the quantity a shopper may add. */
   maxQuantity: number;
   disabled: boolean;
+  /** What the button says while it cannot be pressed. @default 'Out of stock' */
+  disabledLabel?: string;
   cartHref: string;
 }
 
@@ -29,16 +33,20 @@ export interface BuyBoxProps {
  */
 export function BuyBox({
   productId,
+  variantId = null,
   productName,
   maxQuantity,
   disabled,
+  disabledLabel = 'Out of stock',
   cartHref,
 }: BuyBoxProps) {
-  const [quantity, setQuantity] = React.useState(1);
+  const [wanted, setWanted] = React.useState(1);
   const [draft, setDraft] = React.useState('1');
   const inputId = React.useId();
 
   const cap = Math.max(1, Math.min(maxQuantity, 99));
+  // Switching to a size with fewer left lowers the quantity; switching back restores it.
+  const quantity = Math.min(wanted, cap);
 
   /**
    * Commit a quantity, clamped into range.
@@ -46,7 +54,7 @@ export function BuyBox({
    */
   const commit = (value: number): void => {
     const next = Math.min(Math.max(Math.floor(value) || 1, 1), cap);
-    setQuantity(next);
+    setWanted(next);
     setDraft(String(next));
   };
 
@@ -73,7 +81,7 @@ export function BuyBox({
             inputMode="numeric"
             min={1}
             max={cap}
-            value={draft}
+            value={Number(draft) > cap ? String(cap) : draft}
             disabled={disabled}
             onChange={(event) => setDraft(event.target.value)}
             onBlur={(event) => commit(Number(event.target.value))}
@@ -93,12 +101,13 @@ export function BuyBox({
       <div className={styles.addWrap}>
         <AddToCartButton
           productId={productId}
+          variantId={variantId}
           productName={productName}
           quantity={quantity}
           disabled={disabled}
           size="lg"
           block
-          label={disabled ? 'Out of stock' : 'Add to cart'}
+          label={disabled ? disabledLabel : 'Add to cart'}
         />
       </div>
 

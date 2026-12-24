@@ -1,27 +1,33 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { getProductsForCart } from '@/app/store/_lib/queries';
-import { isPurchasable, stockState } from '@/app/store/_lib/present';
+import { repriceCart } from '@/lib/billing/cart';
+import { isHoldId } from '@/lib/billing/reservations';
+import type { ClientCartItem } from '@/lib/billing/types';
+import { isPublicStore } from '@/lib/database/public-store';
+
+const UUID = /^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$/;
 
 /**
  * `POST /api/stores/[storeId]/cart/validate`
  *
  * Re-price a cart from the database.
  *
- * The storefront cart lives in `localStorage`, which means every number in it
- * is attacker-controlled: a shopper can open devtools and set `price` to `0.01`
- * before checking out. This endpoint is the answer. The client sends only
- * product ids and quantities — the two things it is allowed to have an opinion
- * about — and gets back the authoritative name, price, image and stock for
- * each, which is what the cart then renders and totals.
+ * The storefront cart lives in `localStorage`, which means every number in it is attacker-controlled:
+ * a shopper can open devtools and set `price` to `0.01` before checking out. The client sends only
+ * which variant and how many, and gets back the authoritative name, price, image and stock.
  *
- * It is deliberately unauthenticated and read-only: it exposes nothing a
- * shopper cannot already see on the product page, and checkout re-quotes
- * independently before taking any money.
+ * It prices through `repriceCart`, the function checkout charges from, so the cart cannot show a
+ * price or accept a combination that checkout would then refuse. A line for more than there is comes
+ * back reduced to what is left. A line for a product that has since gained options comes back removed,
+ * with a message asking the shopper to choose, because picking a size for them would be a guess.
  *
- * @param request - Carries `{ items: [{ product_id, quantity }] }`
+ * It is deliberately unauthenticated and read-only: it exposes nothing a shopper cannot already see
+ * on the product page.
+ *
+ * @param request - `{ items: [{ product_id, variant_id, quantity }], previousHoldId }`
  * @param context - Route params holding the store id
- * @returns Live line data, plus ids that are no longer purchasable
+ * @returns Live line data, plus the lines that cannot be bought and why
  */
 export async function POST(
   request: NextRequest,
@@ -29,69 +35,100 @@ export async function POST(
 ) {
   try {
     const { storeId } = await context.params;
-
-    if (!/^[0-9a-fA-F-]{36}$/.test(storeId)) {
+    if (!UUID.test(storeId)) {
       return NextResponse.json({ success: false, error: 'Invalid store' }, { status: 400 });
     }
-
-    const body: unknown = await request.json().catch(() => null);
-    const rawItems =
-      body && typeof body === 'object' && Array.isArray((body as { items?: unknown }).items)
-        ? ((body as { items: unknown[] }).items as unknown[])
-        : [];
-
-    // Collapse duplicates and clamp quantities before touching the database.
-    const wanted = new Map<string, number>();
-    for (const entry of rawItems.slice(0, 100)) {
-      if (typeof entry !== 'object' || entry === null) continue;
-      const item = entry as { product_id?: unknown; quantity?: unknown };
-      const id = typeof item.product_id === 'string' ? item.product_id : '';
-      if (!/^[0-9a-fA-F-]{36}$/.test(id)) continue;
-      const quantity = Math.min(Math.max(Math.floor(Number(item.quantity) || 1), 1), 99);
-      wanted.set(id, Math.min((wanted.get(id) ?? 0) + quantity, 99));
+    if (!(await isPublicStore(storeId))) {
+      return NextResponse.json({ success: false, error: 'Store not found' }, { status: 404 });
     }
 
-    if (wanted.size === 0) {
+    const body = (await request.json().catch(() => null)) as {
+      items?: unknown;
+      previousHoldId?: unknown;
+    } | null;
+    const wanted = (Array.isArray(body?.items) ? body.items : [])
+      .slice(0, 100)
+      .flatMap((entry: unknown): ClientCartItem[] => {
+        const item = (entry ?? {}) as Partial<Record<keyof ClientCartItem, unknown>>;
+        if (typeof item.product_id !== 'string' || !UUID.test(item.product_id)) return [];
+        return [
+          {
+            product_id: item.product_id,
+            variant_id: typeof item.variant_id === 'string' ? item.variant_id : null,
+            quantity: Math.min(Math.max(Math.floor(Number(item.quantity) || 1), 1), 99),
+          },
+        ];
+      });
+
+    if (wanted.length === 0) {
       return NextResponse.json({ success: true, data: { items: [], removed: [] } });
     }
 
-    const products = await getProductsForCart(storeId, [...wanted.keys()]);
-    const found = new Set(products.map((product) => product.id));
+    const ownHoldId = isHoldId(body?.previousHoldId) ? body.previousHoldId : null;
+    let priced = await repriceCart({ storeId, items: wanted, ownHoldId });
 
-    const items = products
-      .filter(isPurchasable)
-      .map((product) => {
-        const requested = wanted.get(product.id) ?? 1;
-        // Never let a line exceed what is actually on the shelf.
-        const cap =
-          product.trackInventory && !product.allowBackorder
-            ? Math.max(product.stockQuantity, 0)
-            : 99;
-        const quantity = Math.max(1, Math.min(requested, cap || 1));
-
-        return {
-          product_id: product.id,
-          sku: product.sku,
-          name: product.name,
-          slug: product.slug,
-          price: product.price,
-          compare_at_price: product.compareAtPrice,
-          quantity,
-          /** True when we had to reduce the line to match stock. */
-          quantity_adjusted: quantity !== requested,
-          thumbnail_url: product.featuredImageUrl ?? '',
-          stock_state: stockState(product),
-          stock_quantity: product.stockQuantity,
-          max_quantity: cap || 1,
-        };
+    // Reduce a line to what is left rather than dropping it.
+    const short = priced.rejected.filter(
+      (line) => line.reason === 'insufficient_stock' && (line.available ?? 0) > 0,
+    );
+    if (short.length > 0) {
+      const rest = priced.rejected.filter((line) => !short.includes(line));
+      priced = await repriceCart({
+        storeId,
+        ownHoldId,
+        items: [
+          ...priced.items.map((item) => ({
+            product_id: item.productId,
+            variant_id: item.variantId,
+            quantity: item.quantity,
+          })),
+          ...short.map((line) => ({
+            product_id: line.requestedId,
+            variant_id: line.variantId,
+            quantity: line.available ?? 1,
+          })),
+        ],
       });
+      priced.rejected.push(...rest);
+    }
 
-    const purchasable = new Set(items.map((item) => item.product_id));
-    const removed = [...wanted.keys()].filter(
-      (id) => !found.has(id) || !purchasable.has(id),
+    /**
+     * The key the browser stored a line under. A product without options is stored without a variant,
+     * and has to be answered the same way or the browser would not recognise its own line.
+     */
+    const storedVariant = (productId: string, variantId: string | null | undefined) =>
+      wanted.some((line) => line.product_id === productId && line.variant_id === variantId)
+        ? (variantId ?? null)
+        : null;
+
+    const slugs = new Map(
+      (await getProductsForCart(storeId, priced.items.map((item) => item.productId))).map(
+        (product) => [product.id, product.slug],
+      ),
     );
 
-    return NextResponse.json({ success: true, data: { items, removed } });
+    return NextResponse.json({
+      success: true,
+      data: {
+        items: priced.items.map((item) => ({
+          product_id: item.productId,
+          variant_id: storedVariant(item.productId, item.variantId),
+          variant_title: item.variantTitle ?? null,
+          sku: item.sku,
+          name: item.name,
+          slug: slugs.get(item.productId) ?? '',
+          price: item.unitPriceCents / 100,
+          quantity: item.quantity,
+          thumbnail_url: item.imageUrl ?? '',
+          max_quantity: Math.min(priced.stock[item.variantId ?? ''] ?? 99, 99),
+        })),
+        removed: priced.rejected.map((line) => ({
+          product_id: line.requestedId,
+          variant_id: storedVariant(line.requestedId, line.variantId),
+          message: line.message,
+        })),
+      },
+    });
   } catch (error) {
     console.error('[storefront] cart validation failed', error);
     return NextResponse.json(

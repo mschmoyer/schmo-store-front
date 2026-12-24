@@ -17,8 +17,10 @@ import {
 import { IconAlertTriangle, IconArrowLeft } from '@tabler/icons-react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { ShipStationOrderStatus } from '@/components/admin/ShipStationOrderStatus';
+import { ReleaseHeldOrder } from '@/components/admin/ReleaseHeldOrder';
 import { StatCard, StatGrid } from '@/components/admin/StatCard';
 import { Badge, Price } from '@/components/ui';
+import { describeLineVariant, type LineOption } from '@/lib/services/orders';
 import table from '@/components/admin/adminTable.module.css';
 import styles from '../orders.module.css';
 
@@ -57,6 +59,8 @@ interface OrderDetail {
   ageing_threshold_days: number;
   notes: string | null;
   not_in_shipstation: boolean;
+  is_held: boolean;
+  fulfillment_hold_reason: string | null;
   shipstation_shipment_id: string | null;
   fulfillment_sync_error: string | null;
 }
@@ -65,6 +69,8 @@ interface OrderLine {
   id: string;
   sku: string;
   name: string;
+  variantTitle: string | null;
+  variantOptions: LineOption[];
   unitPrice: number;
   unitCost: number | null;
   quantity: number;
@@ -195,6 +201,7 @@ export default function OrderDetailPage(): React.ReactElement {
         }
         actions={
           <Group gap="xs">
+            {order.is_held ? <Badge tone="amber">Held</Badge> : null}
             <Badge tone={STATUS_TONE[order.status] ?? 'neutral'} dot>
               {order.status}
             </Badge>
@@ -206,6 +213,10 @@ export default function OrderDetailPage(): React.ReactElement {
           </Group>
         }
       />
+
+      {order.is_held && order.fulfillment_hold_reason ? (
+        <ReleaseHeldOrder orderId={order.id} reason={order.fulfillment_hold_reason} onReleased={fetchOrder} />
+      ) : null}
 
       <ShipStationOrderStatus
         orderId={order.id}
@@ -253,7 +264,7 @@ export default function OrderDetailPage(): React.ReactElement {
         <StatCard
           label="Items"
           value={items.reduce((sum, line) => sum + line.quantity, 0)}
-          meta={`${items.length} product${items.length === 1 ? '' : 's'}`}
+          meta={`${items.length} line${items.length === 1 ? '' : 's'}`}
         />
         <StatCard
           label="Tracking"
@@ -331,6 +342,11 @@ export default function OrderDetailPage(): React.ReactElement {
                     <Text size="sm" fw={500}>
                       {line.name}
                     </Text>
+                    {describeLineVariant(line.variantTitle, line.variantOptions) ? (
+                      <Text size="xs" c="dimmed">
+                        {describeLineVariant(line.variantTitle, line.variantOptions)}
+                      </Text>
+                    ) : null}
                     <Text className={table.code}>{line.sku}</Text>
                   </Table.Td>
                   <Table.Td className={table.numeric}>{line.quantity}</Table.Td>

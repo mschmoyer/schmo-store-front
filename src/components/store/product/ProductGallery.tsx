@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { ProductMark } from './ProductMark';
 import { cx, storeUi } from '../ui';
 import styles from './ProductDetail.module.css';
+import { useVariantSelection } from './VariantSelection';
 
 export interface ProductGalleryProps {
   images: string[];
@@ -22,6 +23,8 @@ export interface ProductGalleryProps {
  * the tab order — so a shopper tabbing through the page steps over the gallery
  * in one press instead of eight.
  *
+ * Choosing a variant that has its own picture moves the stage to it, until the shopper picks another.
+ *
  * With a single image the thumbnail strip is omitted entirely; with none, the
  * themed generated mark stands in.
  *
@@ -29,7 +32,15 @@ export interface ProductGalleryProps {
  * @returns An image stage with an optional thumbnail strip
  */
 export function ProductGallery({ images, name, sku }: ProductGalleryProps) {
-  const [active, setActive] = React.useState(0);
+  const variantImage = useVariantSelection()?.selected?.imageUrl ?? null;
+  const [active, setActive] = React.useState(() => Math.max(images.indexOf(variantImage ?? ''), 0));
+  // Set while rendering, not in an effect, so the old picture is never painted under the new choice.
+  const [followed, setFollowed] = React.useState(variantImage);
+  if (variantImage !== followed) {
+    setFollowed(variantImage);
+    const at = images.indexOf(variantImage ?? '');
+    if (at >= 0) setActive(at);
+  }
   const thumbRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
 
   const count = images.length;
