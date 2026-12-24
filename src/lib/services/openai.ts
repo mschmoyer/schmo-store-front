@@ -5,6 +5,8 @@ interface OpenAIConfig {
   model?: string;
   temperature?: number;
   maxTokens?: number;
+  /** Network boundary, injectable for tests. */
+  fetchImpl?: typeof fetch;
 }
 
 export class OpenAIService {
@@ -21,6 +23,7 @@ export class OpenAIService {
     
     this.client = new OpenAI({
       apiKey: this.config.apiKey,
+      fetch: this.config.fetchImpl,
     });
   }
 
@@ -52,7 +55,7 @@ export class OpenAIService {
 
       const toolCall = response.choices[0]?.message?.tool_calls?.[0];
       
-      if (!toolCall || !toolCall.function.arguments) {
+      if (toolCall?.type !== 'function' || !toolCall.function.arguments) {
         throw new Error('No function call returned from OpenAI');
       }
 

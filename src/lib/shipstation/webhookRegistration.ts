@@ -16,6 +16,7 @@
  * duplicated, so saving a key twice does not get two deliveries per event.
  */
 
+import type { NextRequest } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { shipStationFetch, type ShipStationFetchOptions } from './client';
 import { buildWebhookUrl, getIntegration } from './credentials';
@@ -44,7 +45,7 @@ export interface WebhookRegistrationResult {
 /** Injected network primitives, for tests. */
 export type RegistrationNetworkOptions = Pick<
   ShipStationFetchOptions,
-  'fetchImpl' | 'sleepImpl' | 'randomImpl' | 'maxAttempts' | 'baseDelayMs' | 'timeoutMs'
+  'fetchImpl' | 'sleepImpl' | 'randomImpl' | 'maxAttempts' | 'baseDelayMs' | 'maxDelayMs' | 'timeoutMs'
 >;
 
 /** A webhook as ShipStation reports it. */
@@ -52,6 +53,23 @@ interface RemoteWebhook {
   webhook_id?: string;
   url?: string;
   event?: string;
+}
+
+/**
+ * The public origin webhook URLs are built from.
+ *
+ * @param request - Incoming request, used as a last resort in local development.
+ * @returns Absolute origin with no trailing slash.
+ */
+export function webhookBaseUrl(request: NextRequest): string {
+  const configured =
+    process.env.NEXT_PUBLIC_APP_URL ??
+    process.env.NEXT_PUBLIC_BASE_URL ??
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : undefined);
+
+  return (configured ?? request.nextUrl.origin).replace(/\/+$/, '');
 }
 
 /**

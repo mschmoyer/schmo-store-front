@@ -15,6 +15,16 @@
   font-size: var(--text-sm);
 }
 
+.waiting {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--text);
+  font-size: var(--text-sm);
+  background: var(--surface-2, var(--surface));
+  border-left: 3px solid var(--warning);
+  border-radius: var(--radius-sm);
+}
+
 .dev {
   display: grid;
   gap: 12px;

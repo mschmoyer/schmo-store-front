@@ -20,33 +20,13 @@ import { requireStepUp } from '@/lib/auth/mfa/policy';
 import { requireAuth } from '@/lib/auth/session';
 import { db } from '@/lib/database/connection';
 import { ShipStationKeyError, isEncryptionConfigured } from '@/lib/shipstation/crypto';
-import {
-  deleteIntegration,
-  getIntegrationSummary,
-  saveCredentials
-} from '@/lib/shipstation/credentials';
+import { deleteIntegration, getIntegrationSummary } from '@/lib/shipstation/credentials';
+import { saveConnection } from '@/lib/shipstation/saveConnection';
 import { getOrCreateWebhookSecret } from '@/lib/shipstation/webhookSecurity';
-import { registerStoreWebhook, unregisterStoreWebhook } from '@/lib/shipstation/webhookRegistration';
+import { unregisterStoreWebhook, webhookBaseUrl } from '@/lib/shipstation/webhookRegistration';
 
 /** Node runtime: encryption and Postgres. */
 export const runtime = 'nodejs';
-
-/**
- * Resolve the public origin for building webhook URLs.
- *
- * @param request - Incoming request, used as a last resort in local development.
- * @returns Absolute origin with no trailing slash.
- */
-function resolveBaseUrl(request: NextRequest): string {
-  const configured =
-    process.env.NEXT_PUBLIC_APP_URL ??
-    process.env.NEXT_PUBLIC_BASE_URL ??
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL
-      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : undefined);
-
-  return (configured ?? request.nextUrl.origin).replace(/\/+$/, '');
-}
 
 /**
  * Resolve the store the authenticated user administers.
@@ -103,7 +83,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       return NextResponse.json({ success: false, error: 'Store not found' }, { status: 404 });
     }
 
-    const summary = await getIntegrationSummary(storeId, resolveBaseUrl(request));
+    const summary = await getIntegrationSummary(storeId, webhookBaseUrl(request));
 
     return NextResponse.json({
       success: true,
@@ -121,8 +101,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
  * POST — save the merchant's ShipStation API key and settings.
  *
  * Registers the webhooks with ShipStation in the same call. That was an opt-in flag no screen ever
- * sent, so no store was ever subscribed (P0-8). Registration failure does not fail the save: the credentials are still stored, and the
- * merchant is told the subscription needs a retry.
+ * sent, so no store was ever subscribed (P0-8). `webhookRegistration` in the answer says how it went.
  *
  * @param request - Incoming request.
  * @returns The updated configuration summary.
@@ -146,7 +125,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       shipFromAddress?: Record<string, unknown> | null;
     };
 
-    const summaryBefore = await getIntegrationSummary(storeId, resolveBaseUrl(request));
+    const summaryBefore = await getIntegrationSummary(storeId, webhookBaseUrl(request));
 
     if (!body.apiKey && !summaryBefore.connected) {
       return NextResponse.json(
@@ -155,26 +134,22 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    await saveCredentials({
-      storeId,
-      apiKey: body.apiKey,
-      isActive: body.isActive ?? true,
-      autoSyncEnabled: body.autoSyncEnabled,
-      autoSyncInterval: body.autoSyncInterval,
-      configuration: body.shipFromAddress ? { shipFromAddress: body.shipFromAddress } : undefined
-    });
-
-    await recordAuthEvent(user.userId, 'shipstation_credentials_changed', sourceOf(request.headers));
+    const webhookRegistration = await saveConnection(
+      {
+        storeId,
+        apiKey: body.apiKey,
+        isActive: body.isActive ?? true,
+        autoSyncEnabled: body.autoSyncEnabled,
+        autoSyncInterval: body.autoSyncInterval,
+        configuration: body.shipFromAddress ? { shipFromAddress: body.shipFromAddress } : undefined
+      },
+      { userId: user.userId, headers: request.headers, baseUrl: webhookBaseUrl(request) }
+    );
 
     // Provision the webhook secret eagerly so the merchant's URL is usable the moment it is shown.
     await getOrCreateWebhookSecret(storeId);
 
-    const webhookRegistration = await registerStoreWebhook(storeId, resolveBaseUrl(request));
-    if (!webhookRegistration.ok) {
-      console.warn('ShipStation webhook not registered:', webhookRegistration.error);
-    }
-
-    const summary = await getIntegrationSummary(storeId, resolveBaseUrl(request));
+    const summary = await getIntegrationSummary(storeId, webhookBaseUrl(request));
 
     return NextResponse.json({
       success: true,

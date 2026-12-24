@@ -92,12 +92,11 @@ export const pageSlugSchema = z
   .string()
   .trim()
   .min(1, 'A page needs a URL slug')
-  .max(160)
+  .max(160, 'Keep the URL slug to 160 characters or fewer')
   .regex(SLUG_PATTERN, 'Use lowercase letters, numbers and hyphens, like shipping-returns')
-  .refine(
-    (slug) => !RESERVED_PAGE_SLUGS.includes(slug),
-    (slug) => ({ message: `"${slug}" is reserved by the storefront` }),
-  );
+  .refine((slug) => !RESERVED_PAGE_SLUGS.includes(slug), {
+    error: (issue) => `"${String(issue.input)}" is reserved by the storefront`,
+  });
 
 /* ------------------------------------------------------------------ *
  * Pages

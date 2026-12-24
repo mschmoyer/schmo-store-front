@@ -19,6 +19,57 @@ on every linked size was called a duplicate. Every fake sent strings, so no test
 **Links are never moved automatically.** The record a link leaves behind is imported as a new product by the
 next sync, and published if it is active. Stock and orders go by SKU, so an old link can wait for a person.
 
+### Dependencies with known vulnerabilities (3.22.2)
+
+**Problem**: `npm audit` listed 33 packages, nine of them reaching production. The one the app relies on is
+zod below 4.6.6, which can be made to use unbounded memory checking an oversized list
+(GHSA-mrhx-c7xc-m3w5). Theme, page, menu, product option and store settings saves all pass through it.
+
+- [x] zod 4 and `openai` 7. `openai` had no flaw of its own; its old version only accepted zod 3
+- [x] `critters` removed. It is unmaintained and never ran: `optimizeCss` applies to the Pages Router only
+- [x] Tailwind, Jest and Playwright updated. **Production dependencies now have no known vulnerabilities**
+- [ ] Two test-only packages, `minimatch` and `parse5`, wait on Jest and jsdom. They read only our own files
+- [ ] Turn on Dependabot alerts for the repository. They are off, so nothing told us about any of this
+
+**How zod 4 was checked**: 20,881 altered inputs went through every exported schema under both versions.
+Six gave a different answer, all because `z.uuid()` now refuses ids Postgres accepts, so product options use `z.guid()`.
+zod's own error text also changed, so the limits a merchant can hit in menus and page addresses now have
+our wording.
+
+**Playwright stays at 1.63** until session containers ship a newer browser: 1.64 and later want a video helper
+that is not installed there, and every spec fails.
+
+### Plan: run your store from Claude or ChatGPT
+
+**Problem**: merchants want to check orders and sales, run a sync, and add products or orders from the
+assistant they already use. Nothing is built; the plan is `docs/plans/mcp-server.md`.
+
+- [ ] Owner decisions (§10): second factor for every connection, unpaid manual orders, reviewer sign-in,
+      plugin repository, publishing from an assistant
+- [x] Phase 0a, spike: prove sign-in locally with the real Claude Code and Codex command-line apps
+- [ ] Phase 0b, spike: the same with hosted Claude and ChatGPT, on a project with its own database
+- [x] Upgrade zod to 4 and `openai` to 6 or later; the MCP library will not install without it
+- [ ] Phase 1: move orders, products and reports logic out of route handlers into shared services
+- [ ] Phase 2: sign-in for apps, consent page, and Connected apps on `/admin/security`
+- [ ] Phase 3: read-only tools, the `/docs` pages, and the ways into them from the admin: a section on
+      Integrations, **Documentation** in the left navigation, and links from Security. First release
+- [ ] Phase 4: sync, draft products, and manual orders with **Add order** and **Cancel** in the admin
+- [ ] Phase 5: plugin and skills
+- [ ] Phase 6: directory listings, blocked on published privacy and terms pages
+
+**RebelShops becomes its own authorization server**, through Better Auth's MCP plugin. The alternatives
+were pasted keys, which ChatGPT refuses, or passing Google's token through, which the MCP spec forbids.
+
+**Every call checks the database.** The plugin's access tokens stay valid until they expire, so each call
+also looks up its connection. Otherwise **Disconnect** would take up to ten minutes to mean anything.
+
+**Phase 0a held up the design.** The results are in §7 of the plan. It changed three things: tokens from before
+a reconnect must be refused, sign-in errors need a real page, and Codex asks for every permission we list,
+so the change permissions must start switched off on the consent page.
+
+**Found while planning:** the admin cannot create or cancel an order, and no report uses the store's time
+zone. Both are gaps with or without this feature.
+
 ## 2026-12-23
 
 ### Heroes that are more than a rectangle
@@ -65,7 +116,8 @@ sync failed on every run, and stock past the first page never loaded.
       links existing SKUs, and survives duplicate SKUs
 - [x] Inventory pages by cursor; onboarding asks for stock in the form ShipStation accepts
 - [x] The mock and test fakes copy the observed behaviour, listed in `src/lib/shipstation/CLAUDE.md`
-- [ ] After deploy: confirm a real webhook arrives. Stores connected earlier must save their key again
+- [ ] After deploy: confirm a real webhook arrives. Stores connected earlier must press Save Integration
+      once; the key can stay blank
 - [x] Email shoppers when an order ships
 - [ ] Cancel in ShipStation when an order is cancelled or refunded here
 
@@ -135,8 +187,7 @@ second step before money or credentials move. See `docs/authentication.md`.
       Fixed, with unpublished products and private stores being publicly readable; pinned in
       `src/lib/auth/__tests__/tenant-boundaries.test.ts`
 - [x] Next.js 16.4.6, sharp 0.35.6 and other vulnerable dependencies upgraded
-- [ ] Dependency advisories left: zod 4, openai 7 and critters need major upgrades; Playwright is
-      development-only
+- [x] Dependency advisories left: zod 4, openai 7 and critters. Done in 3.22.2
 - [ ] About 30 admin routes still return raw `error.message` in a 500; move them to `adminErrorResponse`
 - [x] Development sign-in, local operator account and mock ShipStation (`npm run dev:mock`)
 - [ ] Set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in Vercel **before** deploying
@@ -4567,6 +4618,42 @@ failure inside it cannot abort an order somebody has paid for.
 - [x] `scripts/sync-products.ts` has the dead-link check. Nothing can run it as it stands (no npm command,
       and neither Node nor `jiti` gets as far as its `main`), so deleting it is still an option.
 - [ ] Images stored before this are not compressed.
+
+---
+
+## Setting up two-step verification no longer loses a ShipStation key (2026-12-24)
+
+- [x] The first factor is set up inside the dialog that asks for it, and the paused save then goes through
+- [x] The ShipStation card says two-step verification is needed before a key is typed
+- [x] The card shows which key is stored, marks a typed one "New key not saved", and keeps a failed save on
+      screen. A passed test says the key is not saved yet
+- [x] A blank key field keeps the stored key, so sync settings can be saved without finding it again
+- [x] Saving from the card registers ShipStation's webhooks, as onboarding did, and says when it could not
+
+**Why**: a merchant tested a key, pressed Save and met "Set up two-step verification". Their steps were in
+the right order. The dialog's only button opened the Security page and the dialog came along, covering it.
+Closing it reported "Failed to update", and the key had been lost with the page. With a Google sign-in over
+15 minutes old, "Sign in again" opened *behind* the authenticator dialog, where nobody could press it.
+
+### Decisions
+
+**The key lives in the page and nowhere else.** Keeping it in browser storage would have made the trip to
+Google painless too, at the price of a credential sitting where any injected script can read it.
+
+**The rules for when a second step is needed did not change.** Saving settings without a key needs one too.
+
+**A lost answer is not reported as "not saved".** If the server never replied, the save may have happened.
+
+**One function saves a connection.** Three routes repeated the steps and the card's had missed the webhooks,
+so a store told to "save its key again" to get them never did. Every save registers, not only one with a new
+key, which is how those stores catch up. A different key also clears the recorded subscription: it belonged
+to the old account.
+
+### TODO
+
+- [ ] Replacing a key with another account's leaves the old account's webhooks behind. Harmless extra syncs.
+- [ ] `/admin/integrations/shipstation` is linked from nowhere and describes the removed Custom Store.
+- [ ] Square and PayPal still show Connect and a key form, and the server refuses both.
 
 ---
 

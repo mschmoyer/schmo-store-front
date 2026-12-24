@@ -236,6 +236,8 @@ export interface CreateStoreConfigInput {
 // =================
 
 export interface IntegrationConfiguration {
+  /** The stored key as it may be shown, e.g. `••••••••2f9c`. Written by the server; a value sent in is ignored. */
+  apiKeyMasked?: string;
   api_url?: string;
   api_version?: string;
   webhook_url?: string;

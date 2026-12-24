@@ -1,8 +1,8 @@
 # ShipStation Integration
 
 Scope: `src/lib/shipstation/**`, `src/app/api/shipstation/**`, `src/app/api/admin/sync/**`,
-`src/app/api/admin/integrations/shipstation/**`, `src/app/api/cron/sync`, `src/app/api/jobs/process`,
-`src/app/api/onboarding/shipstation`, `scripts/shipstation-probe.mjs`. The scheduling side —
+`src/app/api/admin/integrations/route.ts` and `shipstation/**` beside it, `src/app/api/cron/sync`,
+`src/app/api/jobs/process`, `src/app/api/onboarding/shipstation`, `scripts/shipstation-probe.mjs`. The scheduling side —
 `src/lib/services/storeRefresh.ts` (refresh-on-visit) and `src/lib/services/afterResponse.ts`
 (post-response drains) — decides *when* this library runs; read [When sync runs](#when-sync-runs).
 
@@ -92,10 +92,12 @@ These are not style preferences. Each one closes a defect that reached productio
 ```
 Merchant pastes V2 API key
   └─ POST /api/onboarding/shipstation  (validates live, then saves)
+     or POST /api/admin/integrations  (the settings card)
      or POST /api/admin/integrations/shipstation
-        └─ credentials.saveCredentials  → store_integrations (AES-256-GCM)
-        └─ webhookRegistration.registerStoreWebhook
-              → POST /v2/environment/webhooks  (URL + x-rebelshops-webhook-secret header)
+        └─ saveConnection.saveConnection
+              └─ credentials.saveCredentials  → store_integrations (AES-256-GCM)
+              └─ webhookRegistration.registerStoreWebhook
+                    → POST /v2/environment/webhooks  (URL + x-rebelshops-webhook-secret header)
 
 Catalogue in ────────────────────────────────────────────────────────────────
   Storefront view → /store/[storeSlug]/layout.tsx → after(): storeRefresh.refreshStoreIfStale()
@@ -153,13 +155,14 @@ one.
 |---|---|---|
 | `client.ts` | The only HTTP entry point. Retry, backoff, `Retry-After`, discriminated `ShipStationResult`. | Add a second fetch wrapper. Throw instead of returning a failure. |
 | `credentials.ts` | Read/write of `store_integrations`. Masking, webhook URL building, sync status. | Decrypt anywhere else. Query without a `storeId`. |
+| `saveConnection.ts` | The one way a route saves a key or its settings: store, log, register webhooks. Gives up on ShipStation in seconds, because someone is waiting. | Call `saveCredentials` from a route. Fail a save because registration failed. |
 | `crypto.ts` | AES-256-GCM at rest, `ssenc:v1:` / legacy `b64v0:` formats, self-healing upgrade. | Add a third format. Make a missing key non-fatal. |
 | `sync.ts` | One page of one operation, written in one transaction. `SYNC_OPERATIONS` dependency order. | Loop pages here. Reorder operations (`products` must precede `inventory`). |
 | `syncOrchestrator.ts` | Turning "sync this store" into chained `job_queue` rows; `sync_runs` cursor. | Build a second queue. `jobQueueService` already is one. |
 | `manualSync.ts` | Operator-triggered sync that finishes in its own request. `PAGE_CAP`, `DEFAULT_BUDGET_MS`. | Remove the bounds. Fork the writers — it must call `runSyncPage`. |
 | `orderPush.ts` | Queued order push to `POST /v2/shipments`, enqueued by `billing/orders.ts::createPaidOrder` after the transaction commits. Sets `external_shipment_id` to the order number. | Push inline from a checkout path. Fail a paid checkout on a ShipStation error. |
 | `webhookSecurity.ts` | Inbound auth: path token → store, shared-secret header, optional body HMAC. | Trust anything in the payload to identify the tenant. |
-| `webhookRegistration.ts` | `POST`/`DELETE /v2/environment/webhooks`. Idempotent by URL and event. Runs on every key save. | Register without the secret header. |
+| `webhookRegistration.ts` | `POST`/`DELETE /v2/environment/webhooks`. Idempotent by URL and event. Runs on every save that leaves the integration on, with or without a new key. | Register without the secret header. |
 | `webhookPayload.ts` | V1 `ITEM_*_NOTIFY` parsing, for old queued jobs only. V2 never sends these. | Use it for V2 deliveries. |
 | `skuConflicts.ts` | Wording for catalogue mismatches, judged once the list has been read. | Word a warning where a single record is handled; it cannot tell a duplicate from an old link. |
 | `weight.ts` | Weight units, ours and theirs. | Convert weights anywhere else. |
@@ -196,6 +199,7 @@ cannot catch.
 |---|---|---|---|
 | POST | `/api/shipstation/webhook/[storeToken]` | Path token + `x-rebelshops-webhook-secret`, optional `x-shipstation-signature` HMAC | The live webhook receiver. 401 before the body is parsed. Body capped at 512 KB. |
 | POST/GET | `/api/shipstation/webhook` | none | **Retired.** Returns 410 with an explanation. Do not revive; it could not identify a tenant (P0-7). |
+| GET/POST | `/api/admin/integrations` | merchant session | What the settings card uses. A blank `apiKey` keeps the stored one. `webhookRegistration` in the answer says whether tracking events were subscribed. |
 | GET/POST/DELETE | `/api/admin/integrations/shipstation` | merchant session | Read masked config / save key + register webhook / disconnect. Returns only what the server will honour — never a credential it invented (P0-1). |
 | POST | `/api/admin/integrations/shipstation/test` | merchant session | Live `GET /v2/warehouses` against the submitted key, else the stored one. Routed through `shipStationFetch`. |
 | POST | `/api/admin/integrations/test` | merchant session | Generic tester (`{ integrationType: 'shipstation' \| 'stripe' }`). Also hits `/v2/warehouses`, but with a raw `fetch` — see Known gaps. |
@@ -376,6 +380,8 @@ Live at the time of writing. Confirm against `docs/decision-log.md` before actin
   old orders.
 - **Cancelling or refunding here does not cancel in ShipStation.**
 - **A multi-parcel order shows only its newest tracking number.**
+- **Replacing a key with another account's leaves the old account's webhooks in place.** They only trigger
+  an extra tracking sync, against the new account. Disconnecting first removes them.
 
 - **The queue drains only when something happens.** Since 2026-10-21 there is no frequent drain:
   sync pages chain through visits, the enqueuing request's `after()` drain, and one daily cron. A
