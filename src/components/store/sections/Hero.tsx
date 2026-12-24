@@ -21,6 +21,8 @@ import styles from './Sections.module.css';
  */
 const OVERLAY_SCRIM_FLOOR = 55;
 
+const LAYOUTS = ['split', 'overlay', 'panel', 'text-only'] as const;
+
 /**
  * Read a hero string setting, but only when the merchant actually wrote it.
  *
@@ -51,20 +53,46 @@ function merchantCopy(
   return value === presetSectionDefault(ctx.theme.preset, 'hero', key).trim() ? '' : value;
 }
 
+const FOCUS_CLASS = {
+  // What `object-fit` does anyway.
+  center: undefined,
+  top: styles.focusTop,
+  bottom: styles.focusBottom,
+  left: styles.focusLeft,
+  right: styles.focusRight,
+};
+
+/**
+ * Length of the longest run a browser cannot wrap, so an oversized headline can
+ * be capped before a word outgrows its column.
+ * @param text - The headline
+ * @returns Letters in the longest word, at least 1
+ */
+function longestWord(text: string): number {
+  return Math.max(1, ...text.split(/[\s-]+/).map((word) => [...word].length));
+}
+
 /**
  * The hero section.
  *
- * Three layouts, all from the merchant's settings:
+ * Four layouts, all from the merchant's settings:
  *
  *  - `split` — copy beside a photograph, stacking to copy-under-image on a
  *    phone (the image moves *above* the copy, because a headline pushed below
  *    the fold by a tall image is a worse first screen than the reverse).
  *  - `overlay` — copy over the photograph, with a dimming scrim whose opacity
  *    the merchant controls, so text stays readable over a busy image.
+ *  - `panel` — copy on a solid panel overlapping the photograph, so neither the
+ *    picture nor the text gives anything up for the other.
  *  - `text-only` — no image at all.
  *
  * When a layout wants an image and none is set, it degrades to `text-only`
  * rather than reserving an empty grey rectangle.
+ *
+ * `width`, `background`, `headingSize`, `imageFrame`, `imageFocus` and
+ * `overlayStyle` only ever **add** classes. At their defaults the markup is
+ * exactly what it was before they existed, which is what keeps a published shop
+ * unchanged; `Hero.test.tsx` holds that.
  *
  * The headline is the page's `h1`. Hero copy falls back to the store's own
  * `hero_title` / `hero_description`, and the art falls back to the store's
@@ -98,12 +126,32 @@ export function Hero({ section, ctx }: SectionProps) {
   // store settings should not have to re-enter it here — the same fallback the
   // headline and the lead already do, two lines up.
   const image = imageSrc(settings, 'image') || store.heroImageUrl || '';
-  const requested = pick(settings, 'layout', ['split', 'overlay', 'text-only'] as const, 'split');
+  const requested = pick(settings, 'layout', LAYOUTS, 'split');
   const layout = image ? requested : 'text-only';
   const height = pick(settings, 'height', ['small', 'medium', 'large'] as const, 'medium');
   const align = pick(settings, 'align', ['left', 'center'] as const, 'left');
   const scrim =
     Math.max(num(settings, 'overlayOpacity', 35, 0, 80), OVERLAY_SCRIM_FLOOR) / 100;
+
+  const full = pick(settings, 'width', ['contained', 'full'] as const, 'contained') === 'full';
+  const brand = pick(settings, 'background', ['surface', 'brand'] as const, 'surface') === 'brand';
+  const headingSize = pick(
+    settings,
+    'headingSize',
+    ['theme', 'large', 'display'] as const,
+    'theme',
+  );
+  const cutout = pick(settings, 'imageFrame', ['framed', 'cutout'] as const, 'framed') === 'cutout';
+  const fade = pick(settings, 'overlayStyle', ['even', 'fade'] as const, 'even') === 'fade';
+  const focusClass =
+    FOCUS_CLASS[
+      pick(settings, 'imageFocus', ['center', 'top', 'bottom', 'left', 'right'] as const, 'center')
+    ];
+
+  // Which layouts put the copy on something other than the page. The plain
+  // overlay keeps the ink rules it shipped with.
+  const overlayInk = layout === 'overlay' && (full || brand || fade);
+  const inked = overlayInk || (brand && layout !== 'overlay');
 
   const heightClass = {
     small: styles.heightSmall,
@@ -112,7 +160,20 @@ export function Hero({ section, ctx }: SectionProps) {
   }[height];
 
   const copy = (
-    <div className={cx(styles.heroCopy, align === 'center' && styles.heroCopyCenter)}>
+    <div
+      className={cx(
+        styles.heroCopy,
+        align === 'center' && styles.heroCopyCenter,
+        headingSize === 'large' && styles.heroLarge,
+        headingSize === 'display' && styles.heroDisplay,
+        inked && styles.heroInk,
+      )}
+      style={
+        headingSize === 'theme'
+          ? undefined
+          : ({ '--_word': longestWord(heading) } as React.CSSProperties)
+      }
+    >
       {eyebrow ? (
         <span className={cx(storeUi.eyebrow, styles.heroEyebrow)}>{eyebrow}</span>
       ) : null}
@@ -135,49 +196,102 @@ export function Hero({ section, ctx }: SectionProps) {
     </div>
   );
 
+  // Edge to edge, the art leaves the page container but the words stay on its
+  // margins, so the headline still lines up with the header and what follows.
+  const framed = (hero: React.ReactElement) =>
+    full ? hero : <StoreContainer>{hero}</StoreContainer>;
+  const words = full ? <StoreContainer>{copy}</StoreContainer> : copy;
+  const bandClass = cx(styles.hero, full && styles.heroFull);
+
   if (layout === 'overlay') {
     return (
-      <StoreBand tone="surface" className={styles.hero} tight>
-        <StoreContainer>
+      <StoreBand tone="surface" className={bandClass} tight>
+        {framed(
           <div
-            className={cx(styles.heroOverlay, heightClass)}
+            className={cx(
+              styles.heroOverlay,
+              heightClass,
+              full && styles.heroOverlayFull,
+              overlayInk && (brand ? styles.heroOnTint : styles.heroOnShade),
+              fade && styles.heroFade,
+              fade && align === 'center' && styles.heroFadeUp,
+            )}
             style={{ '--_scrim': scrim } as React.CSSProperties}
           >
-            <div className={styles.heroOverlayImage}>
+            <div className={cx(styles.heroOverlayImage, focusClass)}>
               <Image src={image} alt="" fill priority sizes="100vw" aria-hidden="true" />
             </div>
-            <div className={styles.heroScrim} aria-hidden="true" />
-            {copy}
-          </div>
-        </StoreContainer>
+            {fade ? null : <div className={styles.heroScrim} aria-hidden="true" />}
+            {words}
+          </div>,
+        )}
       </StoreBand>
     );
   }
 
   if (layout === 'text-only') {
     return (
-      <StoreBand tone="surface" className={styles.hero} tight>
-        <StoreContainer>
+      <StoreBand tone="surface" className={bandClass} tight>
+        {framed(
           <div
             className={cx(
               styles.heroPlain,
               align === 'left' && styles.heroPlainStart,
               heightClass,
+              full && styles.heroPlainFull,
+              brand && styles.heroOnBrand,
             )}
           >
-            {copy}
-          </div>
-        </StoreContainer>
+            {words}
+          </div>,
+        )}
+      </StoreBand>
+    );
+  }
+
+  if (layout === 'panel') {
+    return (
+      <StoreBand tone="surface" className={bandClass} tight>
+        {framed(
+          <div
+            className={cx(
+              styles.heroPanel,
+              heightClass,
+              full && styles.heroPanelFull,
+              align === 'center' && styles.heroPanelCenter,
+            )}
+          >
+            <div className={cx(styles.heroPanelMedia, focusClass)}>
+              <Image
+                src={image}
+                alt=""
+                fill
+                priority
+                sizes="(max-width: 860px) 100vw, 75vw"
+                aria-hidden="true"
+              />
+            </div>
+            <div className={cx(styles.heroPanelBox, brand && styles.heroOnBrand)}>{copy}</div>
+          </div>,
+        )}
       </StoreBand>
     );
   }
 
   return (
-    <StoreBand tone="surface" className={styles.hero}>
-      <StoreContainer>
-        <div className={cx(styles.heroSplit, heightClass)}>
+    <StoreBand tone="surface" className={bandClass}>
+      {framed(
+        <div
+          className={cx(
+            styles.heroSplit,
+            heightClass,
+            full && styles.heroSplitFull,
+            brand && styles.heroOnBrand,
+            brand && !full && styles.heroBlock,
+          )}
+        >
           {copy}
-          <div className={styles.heroMedia}>
+          <div className={cx(styles.heroMedia, cutout && styles.heroCutout, focusClass)}>
             <Image
               src={image}
               alt=""
@@ -187,8 +301,8 @@ export function Hero({ section, ctx }: SectionProps) {
               aria-hidden="true"
             />
           </div>
-        </div>
-      </StoreContainer>
+        </div>,
+      )}
     </StoreBand>
   );
 }

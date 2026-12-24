@@ -2,6 +2,24 @@
 
 ## 2026-12-23
 
+### Heroes that are more than a rectangle
+
+**Problem**: every hero was a rounded box inside the page container, its photo centre-cropped under one
+flat dim and its headline capped near 58px. No combination of settings produced anything else.
+
+- [x] Hero settings: edge-to-edge width, brand color ground, larger headline sizes, a text panel over the
+      image, cutout images, image focus and a one-sided fade. Each default is the old look
+- [x] Settings can declare `visibleWhen`, so the customizer offers only what the current layout uses
+- [x] The preview re-renders after an autosave. Before, section copy and layout edits never reached it
+- [x] Saves return a fresh preview token, since a refresh on an expired one shows the published shop
+- [ ] On light themes, "Text over image" with the original settings paints its secondary button in dark
+      ink on a dark scrim. Left alone here because fixing it changes live stores
+
+**Contrast is computed, not left to the merchant.** `scrimFloor` finds the lowest dimming that keeps text
+at AA over a pure white and a pure black photo, and the dimming slider cannot go below it on the new looks.
+
+**Headlines are capped by their longest word**, so a large size never breaks a word on a phone.
+
 ### Order confirmation and shipping emails
 
 - [x] Shoppers are emailed when an order is paid and when it ships (`src/lib/email/order-emails.ts`)

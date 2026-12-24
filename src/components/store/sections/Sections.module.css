@@ -194,6 +194,378 @@
   }
 }
 
+/* -- Hero: opt-in composition --------------------------------------------- */
+
+/*
+ * Nothing below applies to a hero left at its defaults, and nothing above may
+ * be edited to make something below work: the rules above are what published
+ * shops are wearing.
+ */
+
+/* Ink that differs from the page's. `Hero.tsx` puts a ground on the box and
+   `.heroInk` on the copy inside it. Two elements, because one that both read
+   and re-pointed `--st-brand` would be a cycle. */
+.heroOnBrand {
+  --_ground: var(--st-brand);
+  --_ink: var(--st-on-brand);
+  background: var(--_ground);
+}
+
+.heroOnTint {
+  --_ground: var(--stx-hero-tint);
+  --_ink: var(--stx-hero-tint-ink);
+  --_floor: var(--stx-hero-tint-floor);
+}
+
+.heroOnShade {
+  --_ground: var(--stx-hero-scrim);
+  --_ink: var(--stx-hero-scrim-ink);
+  --_floor: var(--stx-hero-scrim-floor);
+}
+
+/* Re-pointing the tokens, rather than colouring each element, carries the
+   buttons, the eyebrow and the focus ring along with the headline. */
+.heroInk {
+  --st-text: var(--_ink);
+  --st-text-muted: var(--_ink);
+  --st-surface-raised: var(--_ink);
+  --st-surface-sunken: transparent;
+  --st-border-strong: var(--_ink);
+  --st-brand: var(--_ink);
+  --stx-btn-bg: var(--_ink);
+  --stx-btn-fg: var(--_ground);
+  --stx-btn-border: var(--_ink);
+  --stx-btn-bg-hover: transparent;
+  --stx-btn-fg-hover: var(--_ink);
+  --stx-btn-border-hover: var(--_ink);
+  color: var(--_ink);
+}
+
+.heroInk .heroActions a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.heroOverlay .heroInk .heroEyebrow {
+  opacity: 1;
+}
+
+/*
+ * Headline size: never smaller than the theme's own `h1`, and never so big that
+ * the longest word (`--_word` letters, from `Hero.tsx`) is wider than the column
+ * and gets cut in half. `anywhere` is the fallback for lettering wider than the
+ * theme's average.
+ */
+.heroLarge {
+  --_size: clamp(2.375rem, calc(6.4vw * var(--_span, 1)), calc(5.25rem * var(--_span, 1)));
+}
+
+.heroDisplay {
+  --_size: clamp(2.625rem, calc(7.6vw * var(--_span, 1)), calc(6.75rem * var(--_span, 1)));
+}
+
+.heroLarge,
+.heroDisplay {
+  container-type: inline-size;
+  width: 100%;
+}
+
+.heroLarge h1,
+.heroDisplay h1 {
+  font-size: min(
+    max(var(--st-h1), var(--_size)),
+    calc(100cqi / (var(--_word) * var(--stx-heading-advance)))
+  );
+  line-height: 1.04;
+  overflow-wrap: anywhere;
+}
+
+/* Buttons that wrap stay centred with the copy above them. */
+.heroCopyCenter:is(.heroInk, .heroLarge, .heroDisplay) .heroActions,
+:is(.heroFull, .heroPanel) .heroCopyCenter .heroActions {
+  justify-content: center;
+}
+
+.heroPlain .heroLarge,
+.heroPlain .heroDisplay,
+.heroCopyCenter.heroDisplay {
+  max-width: 100%;
+}
+
+/* Image focus */
+.focusTop img { object-position: 50% 0; }
+.focusBottom img { object-position: 50% 100%; }
+.focusLeft img { object-position: 0 50%; }
+.focusRight img { object-position: 100% 50%; }
+
+/* Edge to edge */
+.heroFull {
+  padding-block: 0;
+}
+
+.heroOverlayFull,
+.heroPlainFull {
+  border-radius: 0;
+}
+
+.heroOverlayFull .heroCopy,
+.heroPlainFull .heroCopy {
+  padding-inline: 0;
+}
+
+.heroPlainFull .heroCopyCenter {
+  margin-inline: auto;
+}
+
+/* Scrims above the floor the palette needs, whatever the merchant asked for. */
+.heroOnTint .heroScrim,
+.heroOnShade .heroScrim {
+  background-color: var(--_ground);
+  opacity: max(var(--_scrim), var(--_floor));
+}
+
+/*
+ * The fade hangs off the copy, not the picture. At full strength under the whole
+ * copy box and dissolving only beyond it, the text is legible however long it
+ * runs, and the rest of the photograph is left alone.
+ */
+.heroFade .heroCopy {
+  position: relative;
+  max-width: min(100%, 44rem);
+}
+
+.heroFade .heroDisplay {
+  max-width: min(100%, 60%);
+}
+
+.heroFade .heroCopy::before {
+  --_reach: clamp(8rem, 24vw, 24rem);
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -100vmax calc(-1 * var(--_reach)) -100vmax -100vmax;
+  background: linear-gradient(to left, transparent, var(--_ground) var(--_reach));
+  opacity: max(var(--_scrim), var(--_floor));
+}
+
+/* Centred copy has no free side, so the picture shows above it instead. */
+.heroFadeUp {
+  align-items: end;
+  padding-top: clamp(8rem, 24vw, 24rem);
+}
+
+.heroFadeUp .heroCopy {
+  max-width: min(100%, 60rem);
+}
+
+.heroFadeUp .heroCopy::before {
+  inset: calc(-0.6 * var(--_reach)) -100vmax -100vmax;
+  background: linear-gradient(to bottom, transparent, var(--_ground) calc(0.6 * var(--_reach)));
+}
+
+/* Text beside image */
+.heroSplit,
+.heroPanel {
+  --_span: 0.58;
+}
+
+.heroBlock {
+  padding: var(--st-space-8);
+  border-radius: var(--st-radius-image);
+}
+
+.heroCutout {
+  background: none;
+  border-radius: 0;
+  aspect-ratio: 1 / 1;
+}
+
+.heroCutout img {
+  object-fit: contain;
+}
+
+.heroSplitFull {
+  --_half: calc(var(--st-container) / 2 - var(--st-space-5));
+  gap: 0;
+  align-items: stretch;
+  grid-template-columns:
+    minmax(var(--st-space-5), 1fr) minmax(0, var(--_half))
+    minmax(0, var(--_half)) minmax(var(--st-space-5), 1fr);
+}
+
+.heroSplitFull .heroCopy {
+  grid-column: 2;
+  align-self: center;
+  padding-block: var(--st-space-9);
+  padding-inline-end: var(--st-space-8);
+}
+
+.heroSplitFull .heroMedia {
+  grid-column: 3 / -1;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
+.heroSplitFull .heroCutout {
+  margin-block: var(--st-space-7);
+}
+
+/* Text panel overlapping image */
+.heroPanel {
+  --_media: 5 / -1;
+  --_box: 1 / span 7;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: end;
+}
+
+.heroPanelMedia {
+  position: relative;
+  grid-row: 1;
+  grid-column: var(--_media);
+  align-self: stretch;
+  min-height: 420px;
+  margin-bottom: var(--st-space-9);
+  border-radius: var(--st-radius-image);
+  overflow: hidden;
+  background-color: var(--st-surface-sunken);
+}
+
+.heroPanelMedia img {
+  object-fit: cover;
+}
+
+.heroPanelBox {
+  z-index: 1;
+  grid-row: 1;
+  grid-column: var(--_box);
+  margin-top: var(--st-space-9);
+  padding: var(--st-space-8);
+  border-radius: var(--st-radius-image);
+  background-color: var(--_ground, var(--st-surface-raised));
+  box-shadow: var(--st-shadow-card);
+}
+
+.heroPanelCenter {
+  --_media: 1 / -1;
+  --_box: 3 / span 8;
+}
+
+.heroPanelFull {
+  --_media: 6 / -1;
+  --_box: 2 / span 7;
+  grid-template-columns:
+    minmax(var(--st-space-5), 1fr)
+    repeat(12, minmax(0, calc((var(--st-container) - 2 * var(--st-space-5)) / 12)))
+    minmax(var(--st-space-5), 1fr);
+}
+
+.heroPanelFull.heroPanelCenter {
+  --_media: 1 / -1;
+  --_box: 4 / span 8;
+}
+
+.heroPanelFull .heroPanelMedia {
+  border-radius: 0;
+}
+
+@media (max-width: 860px) {
+  .heroSplit,
+  .heroPanel {
+    --_span: 1;
+  }
+
+  .heroBlock {
+    padding: var(--st-space-5);
+  }
+
+  .heroCutout {
+    aspect-ratio: 4 / 3;
+  }
+
+  .heroSplitFull {
+    grid-template-columns: 1fr;
+  }
+
+  .heroSplitFull .heroCopy,
+  .heroSplitFull .heroMedia {
+    grid-column: 1;
+  }
+
+  .heroSplitFull .heroMedia {
+    aspect-ratio: 4 / 3;
+  }
+
+  .heroSplitFull .heroCopy {
+    padding: var(--st-space-7) var(--st-space-5) var(--st-space-9);
+  }
+
+  .heroSplitFull .heroCutout {
+    margin: var(--st-space-6) var(--st-space-5) 0;
+  }
+
+  .heroSplitFull .heroCopyCenter {
+    margin-inline: 0;
+  }
+
+  /* On a phone every fade runs upward: there is no width to spare beside the
+     copy. The picture stops just under the first line instead of covering the
+     box, or its subject ends up behind the text. */
+  .heroFade {
+    align-items: end;
+    padding-top: 70vw;
+    background-color: var(--_ground);
+  }
+
+  .heroFade .heroOverlayImage {
+    inset: 0 0 auto;
+    height: 72vw;
+  }
+
+  .heroFade .heroCopy {
+    max-width: 100%;
+    padding-top: 0;
+  }
+
+  .heroFade .heroCopy::before {
+    --_reach: 22vw;
+    inset: calc(-1 * var(--_reach)) -100vmax -100vmax;
+    background: linear-gradient(to bottom, transparent, var(--_ground) var(--_reach));
+    /* Opaque, or the bottom edge of the picture shows through as a seam. */
+    opacity: 1;
+  }
+
+  .heroPanel {
+    grid-template-columns: 1fr;
+  }
+
+  .heroPanelMedia,
+  .heroPanelBox {
+    grid-column: 1;
+  }
+
+  .heroPanelMedia {
+    min-height: 0;
+    margin-bottom: 0;
+    aspect-ratio: 4 / 3;
+  }
+
+  .heroPanelBox {
+    grid-row: 2;
+    margin: calc(-1 * var(--st-space-9)) var(--st-space-5) 0 0;
+    padding: var(--st-space-6) var(--st-space-5);
+  }
+
+  .heroPanelFull .heroPanelBox,
+  .heroPanelCenter .heroPanelBox {
+    margin-inline: var(--st-space-5);
+  }
+
+  .heroPanelFull .heroPanelBox {
+    margin-bottom: var(--st-space-7);
+  }
+}
+
 /* -- Collection grid ------------------------------------------------------ */
 
 .tiles {

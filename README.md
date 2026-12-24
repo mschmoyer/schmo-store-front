@@ -245,6 +245,8 @@ prove the seed is idempotent.
 - **Social Sharing**: Share products and blog posts
 - **Theme System**: Six preset designs, each with its own composition, over a token engine with
   auto-contrast; merchant CSS is sanitised on every render
+- **Hero composition**: edge-to-edge, brand color, overlapping panel, cutout and one-sided fade
+  layouts, with text contrast guaranteed over any photo
 - **Custom Pages**: Merchant-authored pages (About, Shipping & returns, Contact, FAQ, ...) built
   from the same section engine as the home page, with eight starter templates
 - **Store Navigation**: Merchant-defined header and footer menus, published in the same

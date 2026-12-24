@@ -1,11 +1,15 @@
 import {
   CONTRAST_TEXT,
   CONTRAST_UI,
+  adjustLightness,
+  contrastRatio,
   deriveShadowTint,
   deriveTokens,
   ensureContrast,
   mix,
   rgba,
+  scrimFloor,
+  toHex,
   type ResolvedTheme,
 } from '@/lib/storefront-theme';
 
@@ -119,6 +123,42 @@ function buttonVars(theme: ResolvedTheme): string[] {
   }
 }
 
+/** Beyond this opacity a tint hides the photograph it is meant to sit on. */
+const MAX_TINT_FLOOR = 0.75;
+
+/**
+ * Scrim, ink and minimum opacity for text laid over a hero photograph.
+ *
+ * Two grounds: the neutral shade, and the merchant's brand colour. A mid-tone
+ * brand would need to be almost opaque to carry text over a white photo, so it
+ * is walked away from its ink until {@link MAX_TINT_FLOOR} is enough. Computed
+ * here, not in `Hero.tsx`, so a colour change repaints in the preview.
+ *
+ * @param theme - The resolved theme
+ * @returns Declaration lines for the hero scrim variables
+ */
+function heroScrimVars(theme: ResolvedTheme): string[] {
+  const { brand, onBrand, surfaceRaised, text } = deriveTokens(theme);
+
+  const shade = toHex(deriveShadowTint(theme.brand.surface));
+  const shadeInk =
+    contrastRatio(surfaceRaised, shade) >= contrastRatio(text, shade) ? surfaceRaised : text;
+
+  let tint = brand;
+  const away = contrastRatio(onBrand, '#000000') >= contrastRatio(onBrand, '#ffffff') ? -0.02 : 0.02;
+  for (let i = 0; i < 50 && scrimFloor(onBrand, tint) > MAX_TINT_FLOOR; i += 1) {
+    tint = adjustLightness(tint, away);
+  }
+
+  return [
+    `--stx-hero-scrim-ink: ${shadeInk}`,
+    `--stx-hero-scrim-floor: ${scrimFloor(shadeInk, shade)}`,
+    `--stx-hero-tint: ${tint}`,
+    `--stx-hero-tint-ink: ${onBrand}`,
+    `--stx-hero-tint-floor: ${scrimFloor(onBrand, tint)}`,
+  ];
+}
+
 /**
  * Emit the renderer's derived custom-property block.
  *
@@ -139,6 +179,10 @@ export function rendererVars(theme: ResolvedTheme, scope: string): string {
     // 2.9:1 over a pale product shot. With an opaque tint the merchant's
     // percentage is the only alpha in play and means exactly what it says.
     `--stx-hero-scrim: ${rgba(deriveShadowTint(theme.brand.surface), 1)}`,
+    ...heroScrimVars(theme),
+    // Average letter width in em, generous for the widest curated heading font.
+    // Lets an oversized headline be sized to its longest word without measuring.
+    `--stx-heading-advance: ${theme.typography.headingCase === 'uppercase' ? 0.76 : 0.62}`,
     `--stx-card-align: ${centered ? 'center' : 'left'}`,
     `--stx-card-items: ${centered ? 'center' : 'flex-start'}`,
     `--stx-image-fit: ${theme.productCard.imageFit}`,

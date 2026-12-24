@@ -9,6 +9,7 @@
  *
  *   parent -> iframe   `{ source: 'rebelshops-customizer', type: 'theme:update',    payload }`
  *                      `{ source: 'rebelshops-customizer', type: 'sections:update', payload }`
+ *                      `{ source: 'rebelshops-customizer', type: 'draft:saved',     payload }`
  *   iframe -> parent   `{ source: 'rebelshops-storefront', type: 'ready',         storeId }`
  *                      `{ source: 'rebelshops-storefront', type: 'section:click', id }`
  *
@@ -37,7 +38,14 @@ export interface SectionsUpdateMessage {
   payload: Section[];
 }
 
-export type OutboundMessage = ThemeUpdateMessage | SectionsUpdateMessage;
+export interface DraftSavedMessage {
+  source: typeof CUSTOMIZER_SOURCE;
+  type: 'draft:saved';
+  /** The preview URL, carrying a token that is still valid. */
+  payload: string;
+}
+
+export type OutboundMessage = ThemeUpdateMessage | SectionsUpdateMessage | DraftSavedMessage;
 
 export type InboundMessage =
   | { type: 'ready'; storeId?: string }
@@ -59,6 +67,16 @@ export function themeUpdateMessage(theme: StorefrontThemeInput): ThemeUpdateMess
  */
 export function sectionsUpdateMessage(sections: Section[]): SectionsUpdateMessage {
   return { source: CUSTOMIZER_SOURCE, type: 'sections:update', payload: sections };
+}
+
+/**
+ * Build the `draft:saved` message: the server now holds section content the
+ * preview has not rendered yet.
+ * @param previewSrc - The current preview URL
+ * @returns A message ready for `postMessage`
+ */
+export function draftSavedMessage(previewSrc: string): DraftSavedMessage {
+  return { source: CUSTOMIZER_SOURCE, type: 'draft:saved', payload: previewSrc };
 }
 
 /**

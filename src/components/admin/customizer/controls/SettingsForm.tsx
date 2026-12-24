@@ -10,7 +10,7 @@
 
 import * as React from 'react';
 
-import type { SettingField } from '@/lib/storefront-theme';
+import { isFieldVisible, type SettingField } from '@/lib/storefront-theme';
 
 import { controlFor } from './registry';
 import styles from './controls.module.css';
@@ -48,7 +48,7 @@ export function SettingsForm({
 }: SettingsFormProps): React.ReactElement {
   return (
     <div className={styles.field} style={{ gap: 16 }}>
-      {schema.map((field: SettingField) => {
+      {schema.filter((field) => isFieldVisible(field, values, schema)).map((field: SettingField) => {
         const value = values[field.id];
         const Control = controlFor(field, value);
         return (
