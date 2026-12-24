@@ -3,7 +3,7 @@
  *
  * Where it can mislead, it copies the real API's behaviour as observed on 2026-12-23: duplicates are
  * accepted, a missing weight becomes zero, tracking is never on the shipment, and the inventory
- * collections page by cursor.
+ * collections page by cursor. Product ids are integers, as ShipStation's reference has them.
  *
  * Started by `npm run dev:mock`. Holds everything in memory and writes nothing. Reached only when
  * `SHIPSTATION_MOCK_URL` is set under `next dev` (`src/lib/shipstation/baseUrl.ts`).
@@ -22,7 +22,7 @@ const PRODUCTS = [
   ['MOCK-BAG-01', 'Canvas Tote', 24, 65],
   ['MOCK-PEN-01', 'Brass Pen', 45, 8],
 ].map(([sku, name, price, stock], index) => ({
-  product_id: `se-product-${index + 1}`,
+  product_id: 1001 + index,
   sku,
   name,
   description: `${name}, from the mock ShipStation catalogue.`,

@@ -53,6 +53,23 @@ it: a logo belongs to the shop, not to a look.
 - [x] The preview renders again when a saved theme edit changes markup. Before, only its CSS moved
 - [x] A test walks the theme schema: a setting without a control or a publish-summary name fails
 
+### ShipStation SKU warnings that were not true
+
+**Problem**: a store got 7 SKU issues from a sync and 13 from the next, with nothing changed. ShipStation
+sends `product_id` as an integer; `linkVariant` compared it to our text with `===`, so from its second sync
+on every linked size was called a duplicate. Every fake sent strings, so no test could see it.
+
+- [x] Ids are converted once, where the product list is read
+- [x] Warnings are worded after the whole list has been read: a real duplicate, an old link and a changed SKU
+      are now different sentences, one per item
+- [x] The Sync message lists every warning instead of five
+- [x] `npm run shipstation:relink` moves one old link; `docs/shipstation-links.md` says when to
+- [ ] Owner: after deploy, sync Schmo Store once and act on what is left, per that document
+- [ ] Let a merchant move an old link from the admin, and set a ShipStation product aside so it is not imported
+
+**Links are never moved automatically.** The record a link leaves behind is imported as a new product by the
+next sync, and published if it is active. Stock and orders go by SKU, so an old link can wait for a person.
+
 ### Dependencies with known vulnerabilities (3.22.2)
 
 **Problem**: `npm audit` listed 33 packages, nine of them reaching production. The one the app relies on is
