@@ -92,7 +92,7 @@
   align-items: center;
   text-align: center;
   margin-inline: auto;
-  max-width: 780px;
+  max-width: min(780px, 100%);
 }
 
 .heroLead {
@@ -842,6 +842,12 @@
   position: absolute;
   inset-inline-end: var(--st-space-4);
   inset-block-end: var(--st-space-4);
+  max-width: calc(100% - 2 * var(--st-space-4));
+}
+
+.splitBadge > * {
+  max-width: 100%;
+  white-space: normal;
 }
 
 /* The product card's frames, on an image that fills its box instead of sitting in another. */
