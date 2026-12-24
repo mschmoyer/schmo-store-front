@@ -51,6 +51,7 @@ import {
 import { format, subDays, startOfDay, endOfDay } from 'date-fns';
 import { seriesColor, seriesFill } from '@/components/admin/chartPalette';
 import table from '@/components/admin/adminTable.module.css';
+import { useStoredFlag, useStoredSetting } from '@/hooks/useStoredSetting';
 
 // Register Chart.js components
 ChartJS.register(
@@ -174,8 +175,13 @@ export default function StockValuationReport({ }: StockValuationReportProps) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<ValuationData | null>(null);
-  const [breakdownView, setBreakdownView] = useState<'category' | 'supplier' | 'warehouse'>('category');
-  const [comparePrevious, setComparePrevious] = useState(false);
+  const [breakdownView, setBreakdownView] = useStoredSetting<'category' | 'supplier' | 'warehouse'>({
+    page: 'report-valuation',
+    name: 'breakdown',
+    fallback: 'category',
+    allowed: ['category', 'supplier', 'warehouse']
+  });
+  const [comparePrevious, setComparePrevious] = useStoredFlag('report-valuation', 'compare', false);
 
   // Fetch valuation data
   const fetchValuationData = useCallback(async (isRefresh = false) => {

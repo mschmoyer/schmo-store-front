@@ -27,9 +27,11 @@
 import { db } from '@/lib/database';
 import { saveWithMedia } from '@/lib/media/references';
 
+import { invalidateThemeCache, publishThemeOnly } from './db';
 import { normalizeSections } from './sections';
 import type { PageSeo, StorePage, StorePageSummary } from './pages';
-import type { Section } from './types';
+import type { Section, StorefrontThemeInput } from './types';
+import { recordPublishedVersion } from './versions.db';
 
 export type PageStatus = 'draft' | 'published';
 
@@ -324,35 +326,45 @@ export async function updatePage(
 }
 
 /**
- * Copy one page's draft over its published row, in one statement.
+ * Copy one page's draft over its published row and into its version history, in one transaction.
  *
  * @param storeId - Store UUID
  * @param slug - Page to publish
- * @returns The published record, or null when there is no draft to publish
+ * @param options.includeTheme - Also publish the shop-wide theme draft. Never the home page's sections.
+ * @returns The published record, with the live theme when it was included, or null when there is no
+ *   draft to publish
  */
 export async function publishPage(
   storeId: string,
   slug: string,
-): Promise<StorePageRecord | null> {
+  { includeTheme = false }: { includeTheme?: boolean } = {},
+): Promise<(StorePageRecord & { theme?: StorefrontThemeInput }) | null> {
   if (!storeId) throw new Error('publishPage requires a storeId');
 
-  const result = await db.query<PageRow>(
-    `INSERT INTO store_pages (store_id, slug, status, title, sections, seo, published_at)
-     SELECT store_id, slug, 'published', title, sections, seo, NOW()
-       FROM store_pages
-      WHERE store_id = $1 AND slug = $2 AND status = 'draft'
-     ON CONFLICT (store_id, slug, status) DO UPDATE
-        SET title        = EXCLUDED.title,
-            sections     = EXCLUDED.sections,
-            seo          = EXCLUDED.seo,
-            version      = store_pages.version + 1,
-            updated_at   = NOW(),
-            published_at = NOW()
-     RETURNING ${SELECT_COLUMNS}`,
-    [storeId, slug],
-  );
+  const published = await db.transaction(async (tx) => {
+    const result = await tx.query<PageRow>(
+      `INSERT INTO store_pages (store_id, slug, status, title, sections, seo, published_at)
+       SELECT store_id, slug, 'published', title, sections, seo, NOW()
+         FROM store_pages
+        WHERE store_id = $1 AND slug = $2 AND status = 'draft'
+       ON CONFLICT (store_id, slug, status) DO UPDATE
+          SET title        = EXCLUDED.title,
+              sections     = EXCLUDED.sections,
+              seo          = EXCLUDED.seo,
+              version      = store_pages.version + 1,
+              updated_at   = NOW(),
+              published_at = NOW()
+       RETURNING ${SELECT_COLUMNS}`,
+      [storeId, slug],
+    );
+    if (!result.rows[0]) return null;
+    await recordPublishedVersion(tx, storeId, slug);
+    const theme = includeTheme ? await publishThemeOnly(tx, storeId) : null;
+    return { ...toRecord(result.rows[0]), ...(theme ? { theme } : {}) };
+  });
 
-  return result.rows[0] ? toRecord(result.rows[0]) : null;
+  if (includeTheme) invalidateThemeCache(storeId);
+  return published;
 }
 
 /**
@@ -375,7 +387,7 @@ export async function unpublishPage(storeId: string, slug: string): Promise<bool
 }
 
 /**
- * Delete a page entirely — both its draft and its published row.
+ * Delete a page entirely — its draft, its published row and its version history.
  *
  * @param storeId - Store UUID
  * @param slug - Page to delete
@@ -383,11 +395,18 @@ export async function unpublishPage(storeId: string, slug: string): Promise<bool
  */
 export async function deletePage(storeId: string, slug: string): Promise<boolean> {
   if (!storeId) throw new Error('deletePage requires a storeId');
-  const result = await db.query(
-    `DELETE FROM store_pages WHERE store_id = $1 AND slug = $2`,
-    [storeId, slug],
-  );
-  return (result.rowCount ?? 0) > 0;
+  return db.transaction(async (tx) => {
+    const result = await tx.query('DELETE FROM store_pages WHERE store_id = $1 AND slug = $2', [
+      storeId,
+      slug,
+    ]);
+    // No foreign key does this, and a new page at the same URL must not inherit the old one's past.
+    await tx.query('DELETE FROM published_versions WHERE store_id = $1 AND page_slug = $2', [
+      storeId,
+      slug,
+    ]);
+    return (result.rowCount ?? 0) > 0;
+  });
 }
 
 /**

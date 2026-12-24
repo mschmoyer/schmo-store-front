@@ -28,10 +28,9 @@ import {
   buildInventoryOrderBy,
   buildInventoryWhere,
   inventoryFrom,
+  readInventoryFilters,
   resolveDirection,
-  resolveInventorySort,
-  resolveInventoryState,
-  type InventoryFilters
+  resolveInventorySort
 } from './_lib/query';
 
 /** Hard ceiling on page size. The export route exists for "give me everything". */
@@ -43,7 +42,7 @@ const MAX_LIMIT = 250;
  * One page of the inventory grid, one row per variant, plus the store-wide counts that label its saved views.
  *
  * Query parameters: `page`, `limit`, `search`, `state`, `category_id`, `supplier_id`,
- * `location_id`, `vendor`, `sort_by`, `sort_order`.
+ * `location_id`, `vendor`, `is_active`, `sort_by`, `sort_order`.
  *
  * @param request - The incoming request.
  * @returns The page of stock rows, pagination metadata, view counts, and the store's locations.
@@ -63,14 +62,7 @@ export async function GET(request: NextRequest) {
     );
     const offset = (page - 1) * limit;
 
-    const filters: InventoryFilters = {
-      search: searchParams.get('search')?.trim() || undefined,
-      state: resolveInventoryState(searchParams.get('state')),
-      categoryId: searchParams.get('category_id') || undefined,
-      supplierId: searchParams.get('supplier_id') || undefined,
-      locationId: searchParams.get('location_id') || undefined,
-      vendor: searchParams.get('vendor') || undefined
-    };
+    const filters = readInventoryFilters(searchParams);
 
     const sortKey = resolveInventorySort(searchParams.get('sort_by'));
     const direction = resolveDirection(searchParams.get('sort_order'));

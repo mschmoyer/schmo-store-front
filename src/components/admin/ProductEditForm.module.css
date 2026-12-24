@@ -1,0 +1,160 @@
+/* The desktop tab row: it scrolls sideways where eight tabs do not fit. */
+.list {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  /* A shadow at whichever edge has more tabs past it. A label cut in half is not enough of a hint: at
+   * some widths the cut falls between two tabs. */
+  --edge: rgba(17, 18, 20, 0.35);
+}
+
+.list[data-more-start] {
+  box-shadow: inset 14px 0 10px -10px var(--edge);
+}
+
+.list[data-more-end] {
+  box-shadow: inset -14px 0 10px -10px var(--edge);
+}
+
+.list[data-more-start][data-more-end] {
+  box-shadow:
+    inset 14px 0 10px -10px var(--edge),
+    inset -14px 0 10px -10px var(--edge);
+}
+
+/* A field that takes focus, from a failed save or the Tab key, stops clear of the save bar instead of
+ * behind it, with room for its error. */
+.root :is(input, textarea, button, a, [contenteditable]) {
+  scroll-margin-block: 80px 200px;
+}
+
+.tab {
+  flex: none;
+  min-height: 44px;
+}
+
+.problem,
+.unsaved {
+  display: inline-block;
+  margin-left: var(--space-2);
+  border-radius: 999px;
+}
+
+.problem {
+  min-width: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  color: var(--danger-text);
+  background: var(--danger-subtle);
+}
+
+.unsaved {
+  width: 8px;
+  height: 8px;
+  background: var(--warning-solid);
+}
+
+.errors:empty {
+  display: none;
+}
+
+/* A jump to a section stops with its start under the app header (and, on a phone, the picker). */
+.sectionStart {
+  scroll-margin-top: calc(var(--app-shell-header-height, 60px) + var(--space-9));
+}
+
+.panel:focus {
+  outline: none;
+}
+
+.slugRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.slugField {
+  flex: 1;
+}
+
+/* Level with the input, below its label. */
+.slugButton {
+  margin-top: 24px;
+}
+
+@media (max-width: 47.99em) {
+  /* Tall enough that the save bar reaches the foot of the screen under a short section. */
+  .root {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - var(--app-shell-header-height, 60px));
+  }
+
+  .list {
+    display: none;
+  }
+
+  .sectionStart {
+    scroll-margin-top: calc(var(--app-shell-header-height, 60px) + 52px);
+  }
+
+  .root :is(input, textarea, button, a, [contenteditable]) {
+    scroll-margin-block: 128px 96px;
+  }
+
+  /* Anything smaller and an iPhone zooms the page when the field takes focus. The theme sets input
+   * sizes inline, so this has to insist. */
+  .root :is(input, textarea, select) {
+    font-size: 16px !important;
+  }
+
+  .root .panel :global(.mantine-Button-root) {
+    min-height: 44px;
+  }
+
+  .root :global(.mantine-NumberInput-controls) {
+    display: none;
+  }
+
+  /* The picker already names the section, so the cards' frames only take width from the fields. */
+  .root .card {
+    padding: 0;
+    border: 0;
+    /* A rounded, clipping box with no padding cuts the corners off its own text. */
+    border-radius: 0;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  .root .card + .card {
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border);
+  }
+
+  /* A card's title that only repeats the name in the picker above it. */
+  .root .wideOnly {
+    display: none;
+  }
+
+  /* After the fields, so that it does not push the first one down the screen. */
+  .note {
+    order: 1;
+  }
+
+  .slugRow {
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .slugField {
+    align-self: stretch;
+  }
+
+  .slugButton {
+    min-height: 44px;
+    margin-top: 0;
+  }
+}

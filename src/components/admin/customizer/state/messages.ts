@@ -10,8 +10,11 @@
  *   parent -> iframe   `{ source: 'rebelshops-customizer', type: 'theme:update',    payload }`
  *                      `{ source: 'rebelshops-customizer', type: 'sections:update', payload }`
  *                      `{ source: 'rebelshops-customizer', type: 'draft:saved',     payload }`
- *   iframe -> parent   `{ source: 'rebelshops-storefront', type: 'ready',         storeId }`
- *                      `{ source: 'rebelshops-storefront', type: 'section:click', id }`
+ *   iframe -> parent   `{ source: 'rebelshops-storefront', type: 'ready',         storeId, path }`
+ *                      `{ source: 'rebelshops-storefront', type: 'section:click', id, path }`
+ *
+ * `path` is where the preview is. Links in it work, so a merchant can walk to a page other than the
+ * one being edited, whose sections often have the same ids.
  *
  * `event.origin` is checked on both sides. Ours is checked in
  * {@link parseStorefrontMessage}; the iframe's is checked in
@@ -48,8 +51,8 @@ export interface DraftSavedMessage {
 export type OutboundMessage = ThemeUpdateMessage | SectionsUpdateMessage | DraftSavedMessage;
 
 export type InboundMessage =
-  | { type: 'ready'; storeId?: string }
-  | { type: 'section:click'; id: string };
+  | { type: 'ready'; storeId?: string; path?: string }
+  | { type: 'section:click'; id: string; path?: string };
 
 /**
  * Build the `theme:update` message.
@@ -102,15 +105,18 @@ export function parseStorefrontMessage(
   const message = data as Record<string, unknown>;
   if (message.source !== STOREFRONT_SOURCE) return null;
 
+  const path = typeof message.path === 'string' ? { path: message.path } : {};
+
   if (message.type === 'ready') {
     return {
       type: 'ready',
+      ...path,
       ...(typeof message.storeId === 'string' ? { storeId: message.storeId } : {}),
     };
   }
 
   if (message.type === 'section:click' && typeof message.id === 'string' && message.id) {
-    return { type: 'section:click', id: message.id };
+    return { type: 'section:click', id: message.id, ...path };
   }
 
   return null;

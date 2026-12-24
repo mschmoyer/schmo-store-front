@@ -164,6 +164,19 @@ test('the listing sends shoppers to choose rather than quick-adding a guess', as
   await expect(card.getByRole('button', { name: /quick add/i })).toHaveCount(0);
 });
 
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test('a tap on "Choose options" opens the product', async ({ page }) => {
+    await page.goto(`${SHOP}/products?q=E2E%20Shirt`);
+    const choose = page.getByRole('link', { name: 'Choose options for E2E Shirt' });
+    await expect(choose).toBeVisible({ timeout: COLD_COMPILE });
+    expect((await choose.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    await choose.tap();
+    await expect(page).toHaveURL(new RegExp(`/product/${product.slug}`), { timeout: COLD_COMPILE });
+  });
+});
+
 test('choices can be made by keyboard on a phone-sized screen without overflowing it', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${SHOP}/product/${product.slug}?variant=${variants['L / Black'].id}`);

@@ -2,7 +2,9 @@ import {
   isPreviewAuthorized,
   presetSections,
   resolveTheme,
+  shopperSections,
   themeFromLegacyName,
+  withoutRetiredSamples,
   type ResolvedTheme,
   type Section,
 } from '@/lib/storefront-theme';
@@ -62,6 +64,7 @@ export async function getStorefrontTheme(
   previewToken?: string | null,
 ): Promise<StorefrontRenderTheme> {
   const wantsDraft = previewToken ? await isPreviewAuthorized(store.id, previewToken) : false;
+  const visible = wantsDraft ? withoutRetiredSamples : shopperSections;
 
   try {
     const record = await getThemeForRender(store.id, wantsDraft);
@@ -71,8 +74,9 @@ export async function getStorefrontTheme(
         navigation: record.navigation,
         // A row with no sections falls back to the *preset's* page, not to one
         // generic list: the composition is part of the look the merchant chose.
-        sections:
+        sections: visible(
           record.sections.length > 0 ? record.sections : presetSections(record.theme.preset),
+        ),
         isPreview: wantsDraft,
         source: wantsDraft ? 'draft' : 'published',
       };
@@ -87,7 +91,7 @@ export async function getStorefrontTheme(
     theme: resolveTheme(legacy),
     // No stored row, so no stored menu either: the header derives one.
     navigation: {},
-    sections: presetSections(legacy.preset),
+    sections: visible(presetSections(legacy.preset)),
     isPreview: wantsDraft,
     source: 'legacy',
   };

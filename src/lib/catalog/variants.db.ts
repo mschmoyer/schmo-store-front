@@ -43,6 +43,8 @@ export interface AdminVariant {
   imageMediaId: string | null;
   imageUrl: string | null;
   isActive: boolean;
+  /** The variant's own supplier page; null when it uses the product's. */
+  sourcingUrl: string | null;
   /** Units in the building, all locations. */
   onHand: number;
   /** Units a shopper could buy now. */
@@ -105,6 +107,7 @@ interface VariantRow extends Record<string, unknown> {
   allow_backorder: boolean;
   image_media_id: string | null;
   is_active: boolean;
+  sourcing_url: string | null;
   on_hand: number;
   available: number;
 }
@@ -141,7 +144,7 @@ const VERSION_SQL = `
     || '#' ||
     COALESCE((SELECT string_agg(md5(row(v.id, v.position, v.option_key, v.sku, v.barcode, v.base_price,
         v.sale_price, v.cost_price, v.weight, v.weight_unit, v.requires_shipping, v.track_inventory,
-        v.allow_backorder, v.image_media_id, v.is_active)::text), '' ORDER BY v.id)
+        v.allow_backorder, v.image_media_id, v.is_active, v.sourcing_url)::text), '' ORDER BY v.id)
        FROM product_variants v WHERE v.store_id = $1 AND v.product_id = $2), '')
   ) AS version`;
 
@@ -167,6 +170,7 @@ export async function readProductVariants(
     `SELECT v.id, COALESCE(c.options, '{}') AS options, v.title, v.sku, v.barcode, v.base_price,
             v.sale_price, p.override_price, v.cost_price, v.weight, v.weight_unit,
             v.requires_shipping, v.track_inventory, v.allow_backorder, v.image_media_id, v.is_active,
+            v.sourcing_url,
             COALESCE((SELECT SUM(l.on_hand) FROM inventory_levels l
                        WHERE l.variant_id = v.id AND l.store_id = v.store_id), 0)::int AS on_hand,
             ${sellableVariantStock('v')} AS available
@@ -211,6 +215,7 @@ export async function readProductVariants(
         imageMediaId: row.image_media_id,
         imageUrl: row.image_media_id ? mediaUrl(row.image_media_id) : null,
         isActive: row.is_active,
+        sourcingUrl: row.sourcing_url,
         onHand: row.on_hand,
         available: row.available,
       };
@@ -322,7 +327,7 @@ export async function saveProductVariants(
     // Going back to one variant: it has to be written while the options still exist, so that the
     // product row takes its price and SKU before it stops being a summary.
     const options = body.options.length > 0 ? await saveOptions(tx, storeId, productId, body, before) : [];
-    const ids = await saveVariantRows(tx, storeId, productId, body);
+    const ids = await saveVariantRows(tx, storeId, productId, body, known);
     if (options.length > 0) {
       await saveChoices(tx, storeId, productId, body, options, ids);
     } else {
@@ -335,9 +340,17 @@ export async function saveProductVariants(
       await tx.query(
         `UPDATE products p
             SET low_stock_threshold = v.low_stock_threshold, reorder_point = v.reorder_point,
-                shipstation_product_id = v.shipstation_product_id, updated_at = NOW()
+                shipstation_product_id = v.shipstation_product_id,
+                sourcing_url = COALESCE(v.sourcing_url, p.sourcing_url), updated_at = NOW()
            FROM product_variants v
           WHERE p.id = $2 AND p.store_id = $1 AND v.product_id = p.id AND v.store_id = p.store_id`,
+        [storeId, productId]
+      );
+      // The variant grid is about to disappear. A link left on the variant would keep beating the
+      // product's, with nowhere to see or change it.
+      await tx.query(
+        `UPDATE product_variants SET sourcing_url = NULL
+          WHERE store_id = $1 AND product_id = $2 AND sourcing_url IS NOT NULL`,
         [storeId, productId]
       );
     }
@@ -549,13 +562,15 @@ async function saveOptions(
  * @param storeId - The tenant.
  * @param productId - The product.
  * @param body - The save.
+ * @param known - The variants already stored, by id.
  * @returns The id of each variant, in the order they were sent.
  */
 async function saveVariantRows(
   tx: PoolClient,
   storeId: string,
   productId: string,
-  body: SaveVariantsBody
+  body: SaveVariantsBody,
+  known: ReadonlyMap<string, AdminVariant>
 ): Promise<string[]> {
   const rows = body.variants.map((variant, at) => ({
     id: variant.id ?? randomUUID(),
@@ -573,12 +588,17 @@ async function saveVariantRows(
     allow_backorder: variant.allowBackorder,
     image_media_id: variant.imageMediaId,
     is_active: variant.isActive,
+    // Left out by a CSV import and by an editor opened before links existed: neither means "clear it".
+    sourcing_url:
+      variant.sourcingUrl === undefined
+        ? ((variant.id && known.get(variant.id)?.sourcingUrl) || null)
+        : variant.sourcingUrl,
     // A placeholder for a new row, unique until the trigger on its choices writes the real one.
     option_key: `new:${at}`,
   }));
 
   const columns = `title, position, sku, barcode, base_price, sale_price, cost_price, weight, weight_unit,
-    requires_shipping, track_inventory, allow_backorder, image_media_id, is_active`;
+    requires_shipping, track_inventory, allow_backorder, image_media_id, is_active, sourcing_url`;
   await tx.query(
     `INSERT INTO product_variants (id, store_id, product_id, option_key, ${columns})
      SELECT id, $1, $2, option_key, ${columns}
@@ -586,14 +606,14 @@ async function saveVariantRows(
          id uuid, option_key text, title text, position int, sku text, barcode text,
          base_price numeric, sale_price numeric, cost_price numeric, weight numeric, weight_unit text,
          requires_shipping boolean, track_inventory boolean, allow_backorder boolean,
-         image_media_id uuid, is_active boolean)
+         image_media_id uuid, is_active boolean, sourcing_url text)
      ON CONFLICT (id) DO UPDATE SET
        title = EXCLUDED.title, position = EXCLUDED.position, sku = EXCLUDED.sku,
        barcode = EXCLUDED.barcode, base_price = EXCLUDED.base_price, sale_price = EXCLUDED.sale_price,
        cost_price = EXCLUDED.cost_price, weight = EXCLUDED.weight, weight_unit = EXCLUDED.weight_unit,
        requires_shipping = EXCLUDED.requires_shipping, track_inventory = EXCLUDED.track_inventory,
        allow_backorder = EXCLUDED.allow_backorder, image_media_id = EXCLUDED.image_media_id,
-       is_active = EXCLUDED.is_active, updated_at = NOW()`,
+       is_active = EXCLUDED.is_active, sourcing_url = EXCLUDED.sourcing_url, updated_at = NOW()`,
     [storeId, productId, JSON.stringify(rows)]
   );
   return rows.map((row) => row.id);

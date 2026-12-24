@@ -1,8 +1,8 @@
 /**
  * Preset tests.
  *
- * The point of these is to keep the six presets from collapsing into one design
- * painted six colours: every structural axis must actually vary across the set.
+ * The point of these is to keep the presets from collapsing into one design
+ * painted several colours: every structural axis must actually vary across the set.
  */
 
 import { FONTS } from '../fonts';
@@ -20,9 +20,18 @@ import { SECTION_REGISTRY, normalizeSections } from '../sections';
 import { sectionsSchema, storefrontThemeInputSchema, type SectionType } from '../types';
 
 describe('preset registry', () => {
-  it('ships the six presets the contract names', () => {
-    expect(PRESET_IDS).toEqual(['studio', 'voltage', 'bloom', 'depot', 'marquee', 'fresh']);
-    expect(PRESET_LIST).toHaveLength(6);
+  it('ships the presets the contract names', () => {
+    expect(PRESET_IDS).toEqual([
+      'studio',
+      'voltage',
+      'bloom',
+      'depot',
+      'marquee',
+      'fresh',
+      'corkboard',
+      'plinth',
+      'matinee',
+    ]);
   });
 
   it('gives every preset a name, description and register', () => {
@@ -69,7 +78,7 @@ describe('preset registry', () => {
   });
 });
 
-describe('presets are six designs, not six hues', () => {
+describe('presets are different designs, not different hues', () => {
   /**
    * Collect the distinct values of one structural axis across all presets.
    * @param pick - Accessor for the axis
@@ -83,7 +92,7 @@ describe('presets are six designs, not six hues', () => {
     const pairs = spread(
       (p) => `${p.theme.typography.headingFont}/${p.theme.typography.bodyFont}`,
     );
-    expect(pairs.size).toBe(6);
+    expect(pairs.size).toBe(PRESET_LIST.length);
   });
 
   it('varies the type scale', () => {
@@ -115,7 +124,7 @@ describe('presets are six designs, not six hues', () => {
       (p) =>
         `${p.theme.productCard.imageRatio}/${p.theme.productCard.imageFit}/${p.theme.productCard.align}/${p.theme.productCard.hoverEffect}`,
     );
-    expect(cards.size).toBe(6);
+    expect(cards.size).toBe(PRESET_LIST.length);
   });
 
   it('varies header layout', () => {
@@ -132,14 +141,14 @@ describe('presets are six designs, not six hues', () => {
 
   it('gives every preset its own section composition', () => {
     const compositions = spread((p) => JSON.stringify(p.sections));
-    expect(compositions.size).toBe(6);
+    expect(compositions.size).toBe(PRESET_LIST.length);
   });
 
   it('varies the *order and choice* of sections, not only their copy', () => {
     // Two presets could carry different words in the same seven boxes and still
     // be one design. The sequence of types is the composition itself.
     const sequences = spread((p) => p.sections.map((s) => s.type).join(' > '));
-    expect(sequences.size).toBe(6);
+    expect(sequences.size).toBe(PRESET_LIST.length);
   });
 
   it('opens each preset on a headline of its own', () => {
@@ -149,7 +158,7 @@ describe('presets are six designs, not six hues', () => {
       return String(hero?.settings.heading ?? '');
     });
     for (const headline of headlines) expect(headline.length).toBeGreaterThan(10);
-    expect(new Set(headlines).size).toBe(6);
+    expect(new Set(headlines).size).toBe(PRESET_LIST.length);
   });
 
   it('makes every preset structurally distinct from every other', () => {
@@ -163,7 +172,7 @@ describe('presets are six designs, not six hues', () => {
         footer: p.theme.footer,
       }),
     );
-    expect(new Set(fingerprints).size).toBe(6);
+    expect(new Set(fingerprints).size).toBe(PRESET_LIST.length);
   });
 });
 

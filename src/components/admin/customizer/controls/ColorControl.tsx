@@ -5,7 +5,7 @@
  *
  * A colour field whose schema default is the empty string is treated as
  * *optional* — the merchant can hand the choice back to the engine, which is
- * how `brand.colorOnBrand` gets its "Auto" affordance without this component
+ * how `brand.colorOnBrand` gets its "Automatic" affordance without this component
  * knowing that field exists.
  *
  * Invalid hex is never pushed upstream: the text field keeps whatever is being
@@ -47,6 +47,8 @@ export function ColorControl({
   controlId,
   notice,
   disabled,
+  automatic,
+  inherited = false,
 }: SettingControlProps): React.ReactElement {
   const committed = typeof value === 'string' ? value : '';
   const optional = field.default === '';
@@ -72,6 +74,7 @@ export function ColorControl({
   };
 
   const empty = committed === '';
+  const shown = empty ? automatic : committed;
 
   return (
     <div className={styles.field}>
@@ -81,12 +84,12 @@ export function ColorControl({
       <div className={styles.colorRow}>
         <span
           className={styles.swatchWrap}
-          style={empty ? undefined : { background: committed }}
+          style={shown ? { background: shown } : undefined}
         >
           <input
             className={styles.swatchInput}
             type="color"
-            value={swatchValue(empty ? '#ffffff' : committed)}
+            value={swatchValue(shown || '#ffffff')}
             disabled={disabled}
             aria-label={`${field.label} colour picker`}
             onChange={(event) => {
@@ -104,7 +107,7 @@ export function ColorControl({
             spellCheck={false}
             autoComplete="off"
             disabled={disabled}
-            placeholder={optional ? 'Auto' : '#000000'}
+            placeholder={optional ? 'Automatic' : '#000000'}
             aria-label={`${field.label} hex value`}
             error={draft !== '' && !isHexColor(draft) ? 'Not a hex colour yet' : undefined}
             onChange={(event) => onType(event.currentTarget.value)}
@@ -119,11 +122,13 @@ export function ColorControl({
           <span className={styles.help}>
             {empty
               ? (field.help ?? 'Chosen automatically so it always stays readable.')
-              : 'Pinned by hand. The automatic choice is always readable.'}
+              : inherited
+                ? 'Comes with your preset.'
+                : 'Your own choice.'}
           </span>
-          {empty ? null : (
+          {empty || inherited ? null : (
             <button type="button" className={styles.linkButton} onClick={() => onChange(undefined)}>
-              Back to auto
+              Back to automatic
             </button>
           )}
         </div>

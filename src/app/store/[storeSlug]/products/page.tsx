@@ -8,7 +8,8 @@ import {
 } from '@/components/store/product/CatalogueControls';
 import { ProductGrid } from '@/components/store/product/ProductGrid';
 import { EmptyCatalogue, NoResults } from '@/components/store/states/EmptyStates';
-import { SectionHeading, StoreBand, StoreContainer } from '@/components/store/ui';
+import { SectionHeading, StoreBand, StoreContainer, storeUi } from '@/components/store/ui';
+import { cardLook } from '@/components/store/ui/cards';
 
 import { loadStorefront, type SearchParams } from '../../_lib/load';
 import { countActiveProducts, parseCatalogueQuery, queryProducts } from '../../_lib/queries';
@@ -122,7 +123,7 @@ export default async function ProductsPage({ params, searchParams }: ProductsPag
                 ? undefined
                 : `${page.total} ${page.total === 1 ? 'product' : 'products'}`
             }
-            level={2}
+            level={1}
           />
 
           {catalogueSize === 0 ? (
@@ -140,11 +141,14 @@ export default async function ProductsPage({ params, searchParams }: ProductsPag
                 <NoResults query={query.search} resetHref={basePath} />
               ) : (
                 <>
+                  {/* Card titles are `h3`; without this they would skip a level. */}
+                  <h2 className={storeUi.srOnly}>Products</h2>
                   <ProductGrid
                     products={page.products}
                     storeSlug={store.storeSlug}
                     currency={store.currency}
                     card={theme.productCard}
+                    look={cardLook(theme)}
                     columns={4}
                   />
                   <Pagination

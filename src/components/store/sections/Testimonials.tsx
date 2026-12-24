@@ -2,7 +2,9 @@ import { IconStar, IconStarFilled } from '@tabler/icons-react';
 
 import { bool, list, pick, str } from '@/app/store/_lib/settings';
 
-import { SectionHeading, StoreBand, StoreContainer, cx } from '../ui';
+import { cx } from '../ui';
+import { cardLook } from '../ui/cards';
+import { SectionBand } from './SectionBand';
 import type { SectionProps } from './types';
 import styles from './Sections.module.css';
 
@@ -45,7 +47,7 @@ function Stars({ rating }: { rating: number }) {
  * @param props - {@link SectionProps}
  * @returns The band, or null when there are no quotes
  */
-export function Testimonials({ section }: SectionProps) {
+export function Testimonials({ section, ctx }: SectionProps) {
   const { settings } = section;
   const items = list(settings, 'items', 12);
   if (items.length === 0) return null;
@@ -54,6 +56,7 @@ export function Testimonials({ section }: SectionProps) {
   const showRatings = bool(settings, 'showRatings', true);
   const shown = layout === 'single' ? items.slice(0, 1) : items;
 
+  const look = cardLook(ctx.theme, settings);
   const layoutClass = {
     grid: styles.quotes,
     carousel: styles.quotesRail,
@@ -61,29 +64,28 @@ export function Testimonials({ section }: SectionProps) {
   }[layout];
 
   return (
-    <StoreBand tone="sunken">
-      <StoreContainer>
-        <SectionHeading
-          heading={str(settings, 'heading', 'What customers say')}
-          align="center"
-        />
-        <div className={layoutClass}>
-          {shown.map((item, index) => {
-            const quote = typeof item.quote === 'string' ? item.quote : '';
-            if (!quote) return null;
-            const author = typeof item.author === 'string' ? item.author : '';
-            const rating = typeof item.rating === 'number' ? item.rating : 0;
+    <SectionBand
+      section={section}
+      ctx={ctx}
+      tone="sunken"
+      title={{ heading: str(settings, 'heading', 'What customers say'), align: 'center' }}
+    >
+      <div className={layoutClass}>
+        {shown.map((item, index) => {
+          const quote = typeof item.quote === 'string' ? item.quote : '';
+          if (!quote) return null;
+          const author = typeof item.author === 'string' ? item.author : '';
+          const rating = typeof item.rating === 'number' ? item.rating : 0;
 
-            return (
-              <figure key={index} className={styles.quote}>
-                {showRatings && rating > 0 ? <Stars rating={rating} /> : null}
-                <blockquote className={styles.quoteText}>{quote}</blockquote>
-                {author ? <figcaption className={styles.quoteAuthor}>{author}</figcaption> : null}
-              </figure>
-            );
-          })}
-        </div>
-      </StoreContainer>
-    </StoreBand>
+          return (
+            <figure key={index} {...look} className={cx(styles.quote, look.className)}>
+              {showRatings && rating > 0 ? <Stars rating={rating} /> : null}
+              <blockquote className={styles.quoteText}>{quote}</blockquote>
+              {author ? <figcaption className={styles.quoteAuthor}>{author}</figcaption> : null}
+            </figure>
+          );
+        })}
+      </div>
+    </SectionBand>
   );
 }

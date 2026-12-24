@@ -34,7 +34,7 @@ export function SegmentedControl({
   const options = field.options ?? [];
   const current = asText(value, field.default);
   // Four short options fit one row; anything longer wraps rather than squashes.
-  const wraps = options.length > 4 || options.some((option) => option.label.length > 12);
+  const wraps = options.length > 4 || options.some((option) => option.label.length > 11);
 
   return (
     <div className={styles.field}>

@@ -35,8 +35,14 @@
 
 .header {
   background-color: var(--st-surface);
-  border-bottom: 1px solid var(--st-border);
+  border-bottom: 1px var(--stx-rule-style, solid) var(--st-border);
   z-index: 50;
+}
+
+/* A card's ground is the raised token; with one ink for page and cards, `surface` is still the page. */
+.header[data-surface='card'],
+.header[data-surface='card'] .drawer {
+  background-color: var(--st-surface-raised);
 }
 
 .headerSticky {
@@ -65,7 +71,12 @@
   display: block;
   height: 34px;
   width: auto;
+  max-width: 100%;
   object-fit: contain;
+}
+
+.brandLogoLarge {
+  height: clamp(40px, 5vw, 60px);
 }
 
 .brandName {
@@ -87,6 +98,8 @@
 }
 
 .navLink {
+  font-family: var(--stx-font-label, inherit);
+  text-transform: var(--stx-label-case, none);
   color: var(--st-text);
   text-decoration: none;
   font-size: var(--st-body);
@@ -96,7 +109,7 @@
 }
 
 .navLink:hover {
-  color: var(--st-brand);
+  color: var(--stx-brand-ink);
   border-bottom-color: var(--st-brand);
 }
 
@@ -128,6 +141,7 @@
 }
 
 .badge {
+  font-family: var(--stx-font-label, inherit);
   position: absolute;
   top: 4px;
   inset-inline-end: 2px;
@@ -179,14 +193,41 @@
 
 /* -- Layout variants ------------------------------------------------------ */
 
-/* logo-center: brand centred, nav left, actions right. */
+/* With no room for everything, a long menu takes a second line. It used to take the shop's name. */
+@media (min-width: 901px) {
+  .brand {
+    flex-shrink: 0;
+    max-width: 40%;
+  }
+
+  .nav,
+  .navRow {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .nav {
+    min-width: 0;
+  }
+
+  /* The search box gives way before the menu wraps. */
+  .actions {
+    flex-shrink: 1000;
+  }
+
+  .bar .searchForm {
+    min-width: 196px;
+  }
+}
+
+/* logo-center: brand centred on its own line, nav left and actions right beneath it. */
 :global(.storefront[data-header='logo-center']) .bar {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 :global(.storefront[data-header='logo-center']) .brand {
-  grid-column: 2;
+  grid-column: 1 / -1;
   justify-self: center;
 }
 
@@ -195,7 +236,7 @@
 }
 
 :global(.storefront[data-header='logo-center']) .actions {
-  grid-column: 3;
+  grid-column: 2;
 }
 
 /* logo-left-nav-below: a second row carries the navigation. */
@@ -204,7 +245,7 @@
   justify-content: center;
   gap: var(--st-space-6);
   padding-block: var(--st-space-3);
-  border-top: 1px solid var(--st-border);
+  border-top: 1px var(--stx-rule-style, solid) var(--st-border);
 }
 
 /* -- Mobile --------------------------------------------------------------- */
@@ -282,25 +323,34 @@
 }
 
 .drawerLink {
+  font-family: var(--stx-font-label, inherit);
   display: block;
   padding: var(--st-space-3) 0;
   color: var(--st-text);
   text-decoration: none;
   font-size: var(--st-h6);
-  border-bottom: 1px solid var(--st-border);
+  border-bottom: 1px var(--stx-rule-style, solid) var(--st-border);
 }
 
 .drawerLink:hover {
-  color: var(--st-brand);
+  color: var(--stx-brand-ink);
 }
 
 /* -- Footer --------------------------------------------------------------- */
 
 .footer {
   background-color: var(--st-surface-sunken);
-  border-top: 1px solid var(--st-border);
+  border-top: 1px var(--stx-rule-style, solid) var(--st-border);
   padding-block: var(--st-space-9) var(--st-space-6);
   margin-top: var(--st-space-10);
+}
+
+.footerSurface.footerSurface {
+  background-color: var(--st-surface);
+}
+
+.footerSurface.footerSurface[data-surface='card'] {
+  background-color: var(--st-surface-raised);
 }
 
 .footerGrid {
@@ -322,7 +372,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--st-space-3);
-  max-width: 34ch;
+  max-width: min(34ch, 100%);
 }
 
 .footerCol {
@@ -332,12 +382,17 @@
 }
 
 .footerHeading {
-  font-family: var(--st-font-heading);
+  font-family: var(--stx-font-label, var(--st-font-heading));
   font-size: var(--st-small);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--st-text);
+}
+
+.footerCol a.footerLink,
+nav a.footerLink {
+  font-family: var(--stx-font-label, inherit);
 }
 
 .footerLink {
@@ -347,7 +402,7 @@
 }
 
 .footerLink:hover {
-  color: var(--st-brand);
+  color: var(--stx-brand-ink);
 }
 
 .footerBottom {
@@ -358,7 +413,7 @@
   gap: var(--st-space-3);
   margin-top: var(--st-space-8);
   padding-top: var(--st-space-5);
-  border-top: 1px solid var(--st-border);
+  border-top: 1px var(--stx-rule-style, solid) var(--st-border);
   color: var(--st-text-muted);
   font-size: var(--st-small);
 }
@@ -368,7 +423,6 @@
 .poweredBy {
   color: var(--st-text-muted);
   text-decoration: none;
-  opacity: 0.85;
 }
 
 .poweredBy:hover {

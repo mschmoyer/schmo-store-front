@@ -26,7 +26,7 @@ function TickMark(): React.ReactElement {
 /**
  * Step 5 — Style it and publish.
  *
- * The six presets come from `src/lib/storefront-theme/presets.ts`, which exists,
+ * The presets come from `src/lib/storefront-theme/presets.ts`, which exists,
  * so these are real previews of real themes rather than placeholder swatches.
  * Where the choice is *stored* depends on whether the theme engine's migration
  * has landed — the API route probes for `storefront_themes` and falls back to

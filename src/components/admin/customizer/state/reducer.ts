@@ -18,7 +18,13 @@ import {
   type SectionType,
 } from '@/lib/storefront-theme';
 
-import type { CustomizerDoc, CustomizerState, RailTab, Selection } from './types';
+import type {
+  CustomizerDoc,
+  CustomizerState,
+  PageDetails,
+  RailTab,
+  Selection,
+} from './types';
 
 /** How many undo steps to keep. Deep enough for a session, bounded for memory. */
 export const HISTORY_LIMIT = 50;
@@ -47,6 +53,12 @@ export type CustomizerAction =
       mergeKey?: string;
       at?: number;
     }
+  /** Change the open page's title or search settings. Does nothing on the home page. */
+  | { type: 'page/set'; patch: Partial<Omit<PageDetails, 'slug'>>; mergeKey?: string; at?: number }
+  /** Put the open page back to its live version, leaving the shop-wide theme alone. */
+  | { type: 'page/revert' }
+  /** The server copied an earlier published version into the draft. Undo brings the old draft back. */
+  | { type: 'restored'; doc: CustomizerDoc }
   | { type: 'select'; selection: Selection }
   | { type: 'tab'; tab: RailTab }
   | { type: 'undo' }
@@ -55,7 +67,7 @@ export type CustomizerAction =
   | { type: 'discard' }
   /** The server confirmed this document as the saved draft. */
   | { type: 'saved'; doc: CustomizerDoc }
-  /** The server confirmed this document as the published theme. */
+  /** The server confirmed this document as live. */
   | { type: 'published'; doc: CustomizerDoc };
 
 /* ------------------------------------------------------------------ *
@@ -63,14 +75,38 @@ export type CustomizerAction =
  * ------------------------------------------------------------------ */
 
 /**
+ * Sort an object's keys while it is serialised.
+ * @param _key - Unused
+ * @param value - The value being serialised
+ * @returns The value, with its own keys in order
+ */
+function sortKeys(_key: string, value: unknown): unknown {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return value;
+  return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
+/**
  * Structural equality via canonical JSON. Adequate here because both sides are
  * JSON documents that came from, or are destined for, a JSONB column.
+ *
+ * Key order is ignored because JSONB does not keep it: a published document read back would
+ * otherwise never equal the one that was sent.
  * @param a - First document
  * @param b - Second document
  * @returns True when the two serialise identically
  */
-export function sameDoc(a: CustomizerDoc, b: CustomizerDoc): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+export function sameDoc(a: unknown, b: unknown): boolean {
+  return a === b || JSON.stringify(a, sortKeys) === JSON.stringify(b, sortKeys);
+}
+
+/**
+ * Whether two documents are the same page, or both the home page.
+ * @param a - First document
+ * @param b - Second document
+ * @returns True when one can stand in for the other
+ */
+export function sameSubject(a: CustomizerDoc, b: CustomizerDoc): boolean {
+  return a.page?.slug === b.page?.slug;
 }
 
 /**
@@ -325,7 +361,11 @@ export function customizerReducer(
     case 'hydrate':
       return {
         ...initialState(action.doc, action.published),
-        selection: state.selection,
+        // Section ids like `hero-1` exist on every page, so a selection cannot follow a switch.
+        selection:
+          sameSubject(action.doc, state.present) || state.selection.kind === 'theme'
+            ? state.selection
+            : { kind: 'root' },
         tab: state.tab,
       };
 
@@ -346,11 +386,14 @@ export function customizerReducer(
     case 'theme/preset': {
       // Forking from a preset drops the merchant's theme overrides — that is
       // the point of the action — but keeps their hand-written CSS, which is
-      // separate work and far more expensive to lose.
-      const css = (state.present.theme.custom as { css?: string } | undefined)?.css;
+      // separate work and far more expensive to lose, and their logo, title and
+      // icons, which are the shop's rather than the look's.
+      const { custom, identity } = state.present.theme;
+      const css = custom?.css;
       const theme = {
         version: 1 as const,
         preset: action.preset,
+        ...(identity ? { identity } : {}),
         ...(css ? { custom: { css } } : {}),
       };
       return commit(state, { ...state.present, theme });
@@ -436,6 +479,34 @@ export function customizerReducer(
       );
     }
 
+    case 'page/set': {
+      const { page } = state.present;
+      if (!page) return state;
+      return commit(
+        state,
+        { ...state.present, page: { ...page, ...action.patch } },
+        action.mergeKey,
+        action.at,
+      );
+    }
+
+    case 'page/revert': {
+      if (!state.published?.page) return state;
+      const { sections, page } = cloneDoc(state.published);
+      return commit(
+        { ...state, selection: { kind: 'root' } },
+        { ...state.present, sections, page },
+      );
+    }
+
+    case 'restored':
+      if (!sameSubject(action.doc, state.present)) return state;
+      return {
+        ...commit(state, action.doc),
+        saved: action.doc,
+        selection: { kind: 'root' },
+      };
+
     case 'select':
       return { ...state, selection: action.selection };
 
@@ -471,11 +542,12 @@ export function customizerReducer(
       return commit({ ...state, selection: { kind: 'root' } }, cloneDoc(target));
     }
 
+    // An answer about a page that is no longer open says nothing about the one that is.
     case 'saved':
-      return { ...state, saved: action.doc };
+      return sameSubject(action.doc, state.present) ? { ...state, saved: action.doc } : state;
 
     case 'published':
-      return { ...state, saved: action.doc, published: action.doc };
+      return sameSubject(action.doc, state.present) ? { ...state, published: action.doc } : state;
 
     default:
       return state;

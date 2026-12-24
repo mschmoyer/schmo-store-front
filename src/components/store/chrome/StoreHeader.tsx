@@ -6,11 +6,13 @@ import type { CategoryRecord, StoreRecord } from '@/app/store/_lib/types';
 import {
   resolveHeaderNav,
   resolveNavHref,
+  shopLogo,
   type ResolvedTheme,
   type StoreNavigation,
 } from '@/lib/storefront-theme';
 
 import { StoreContainer, cx, storeUi } from '../ui';
+import { surfaceAttribute } from '../ui/cards';
 import { CartBadge } from './CartBadge';
 import { MobileNav } from './MobileNav';
 import styles from './Chrome.module.css';
@@ -61,15 +63,22 @@ export function StoreHeader({ store, theme, categories, navigation }: StoreHeade
   const searchAction = `${base}/products`;
   const navBelow = theme.header.layout === 'logo-left-nav-below';
 
+  const logo = shopLogo(theme) || store.logoUrl;
+  const showName = !logo || theme.identity?.showName !== false;
+
   const brand = (
     <Link href={base} className={styles.brand}>
-      {store.logoUrl ? (
+      {logo ? (
         // A merchant logo is an arbitrary asset of unknown intrinsic size, so
         // `next/image` would need dimensions we simply do not have.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={store.logoUrl} alt={store.storeName} className={styles.brandLogo} />
+        <img
+          src={logo}
+          alt={showName ? '' : store.storeName}
+          className={cx(styles.brandLogo, theme.identity?.logoSize === 'large' && styles.brandLogoLarge)}
+        />
       ) : null}
-      <span className={styles.brandName}>{store.storeName}</span>
+      {showName ? <span className={styles.brandName}>{store.storeName}</span> : null}
     </Link>
   );
 
@@ -84,7 +93,10 @@ export function StoreHeader({ store, theme, categories, navigation }: StoreHeade
   );
 
   return (
-    <header className={cx(styles.header, theme.header.sticky && styles.headerSticky)}>
+    <header
+      className={cx(styles.header, theme.header.sticky && styles.headerSticky)}
+      data-surface={surfaceAttribute(theme, theme.header.surface)}
+    >
       <StoreContainer>
         <div className={styles.bar}>
           {brand}

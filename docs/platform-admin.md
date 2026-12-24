@@ -63,7 +63,7 @@ Two properties worth knowing:
   **read** surface — a lost row loses the record of a *view*, and a view cannot be undone or redone,
   so failing the request over it would make the console less useful for no safety gained.
 
-The "Admin" item in the merchant sidebar is a **convenience, not a control**. It is rendered from
+"View Site Admin", the purple item at the bottom of the merchant sidebar, is a **convenience, not a control**. It is rendered from
 `isAdmin` on the client. A merchant who edits that value in memory, or simply types the URL, gets a
 403 from every `/api/platform/*` route.
 

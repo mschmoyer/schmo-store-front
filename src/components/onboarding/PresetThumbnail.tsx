@@ -14,7 +14,7 @@ export interface PresetThumbnailProps {
  *
  * Drawn from the preset's own `thumbnail` block — its real ground, surface,
  * brand colour, corner radius, header layout, button treatment and product-card
- * ratio — so the six previews differ structurally, not just in hue. That block
+ * ratio — so the previews differ structurally, not just in hue. That block
  * is derived from the preset's actual theme in `presets.ts`, which means this
  * cannot drift away from what the merchant gets.
  *
@@ -39,6 +39,10 @@ export default function PresetThumbnail({
   const gap = 5;
   const startX = 8;
 
+  const taped = thumbnail.cardDecoration === 'tape';
+  const ticket = thumbnail.cardStyle === 'ticket';
+  const mat = thumbnail.mat ? 4 : 0;
+
   const buttonFill = thumbnail.buttonStyle === 'outline' ? 'none' : thumbnail.brand;
   const buttonOpacity = thumbnail.buttonStyle === 'soft' ? 0.22 : 1;
   const buttonStroke = thumbnail.buttonStyle === 'outline' ? thumbnail.brand : 'none';
@@ -60,7 +64,7 @@ export default function PresetThumbnail({
       <rect width="124" height="96" fill={thumbnail.background} />
 
       {/* Header */}
-      <rect width="124" height={headerHeight} fill={thumbnail.surface} />
+      <rect width="124" height={headerHeight} fill={thumbnail.header ?? thumbnail.surface} />
       <line
         x1="0"
         y1={headerHeight}
@@ -132,7 +136,10 @@ export default function PresetThumbnail({
       {[0, 1, 2].map((index) => {
         const x = startX + index * (cardWidth + gap);
         return (
-          <g key={index}>
+          <g
+            key={index}
+            transform={taped ? `rotate(${[-2, 1.5, -1][index]} ${x + cardWidth / 2} ${cardTop + 20})` : undefined}
+          >
             <rect
               x={x}
               y={cardTop}
@@ -144,10 +151,10 @@ export default function PresetThumbnail({
               strokeWidth="1"
             />
             <rect
-              x={x + 3}
-              y={cardTop + 3}
-              width={cardWidth - 6}
-              height={cardImageHeight}
+              x={x + 3 + mat}
+              y={cardTop + 3 + mat}
+              width={cardWidth - 6 - mat * 2}
+              height={cardImageHeight - mat * 2}
               rx={Math.max(r - 2, 0)}
               fill={thumbnail.brand}
               opacity={thumbnail.imageRatio === 'landscape' ? 0.18 : 0.34}
@@ -158,7 +165,7 @@ export default function PresetThumbnail({
               width={cardWidth - 12}
               height="3"
               rx="1.5"
-              fill={thumbnail.text}
+              fill={thumbnail.cardText ?? thumbnail.text}
               opacity="0.7"
             />
             <rect
@@ -167,8 +174,27 @@ export default function PresetThumbnail({
               width="12"
               height="3"
               rx="1.5"
-              fill={thumbnail.brand}
+              fill={thumbnail.cardBrand ?? thumbnail.brand}
             />
+            {mat ? (
+              <rect
+                x={x + 3}
+                y={cardTop + 3}
+                width={cardWidth - 6}
+                height={cardImageHeight}
+                fill="none"
+                stroke={thumbnail.text}
+                strokeWidth="0.6"
+              />
+            ) : null}
+            {taped ? (
+              <rect x={x + 11} y={cardTop - 2} width="12" height="4" fill={thumbnail.brand} opacity="0.85" />
+            ) : null}
+            {ticket
+              ? [x, x + cardWidth].map((edge) => (
+                  <circle key={edge} cx={edge} cy={cardTop + cardImageHeight + 4.5} r="2" fill={thumbnail.background} />
+                ))
+              : null}
           </g>
         );
       })}

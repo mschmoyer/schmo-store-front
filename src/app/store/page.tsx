@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Container, Title, Text, Alert, Loader, Center, Card, Grid, Badge, Group, Button } from '@mantine/core';
+import { Container, Title, Text, Alert, Loader, Center, Card, Grid, Badge, Group, Button, VisuallyHidden } from '@mantine/core';
 import { IconBuilding, IconArrowRight } from '@tabler/icons-react';
 import Link from 'next/link';
 
@@ -48,6 +48,7 @@ export default function StoresDirectoryPage() {
   if (loading) {
     return (
       <Container size="xl" py="xl">
+        <VisuallyHidden component="h1">Stores</VisuallyHidden>
         <Center>
           <Loader size="lg" />
           <Text ml="md">Loading stores...</Text>
@@ -59,6 +60,7 @@ export default function StoresDirectoryPage() {
   if (error) {
     return (
       <Container size="xl" py="xl">
+        <VisuallyHidden component="h1">Stores</VisuallyHidden>
         <Alert color="red" title="Error Loading Stores">
           <Text size="sm">{error}</Text>
         </Alert>
@@ -153,7 +155,7 @@ export default function StoresDirectoryPage() {
                     </div>
 
                     <div style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
-                      <Title order={3} size="h4" mb="xs" style={{ color: 'var(--theme-text)' }}>
+                      <Title order={2} size="h4" mb="xs" style={{ color: 'var(--theme-text)' }}>
                         {store.store_name}
                       </Title>
 

@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { storefrontUrl } from '@/lib/seo/siteUrl';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 
@@ -8,7 +7,9 @@ import { scheduleStoreRefresh } from '@/lib/services/afterResponse';
 import { StorefrontClickTracker } from '@/components/store/StorefrontClickTracker';
 import { isMerchantSelfView } from '@/lib/analytics/storefront-clicks';
 
+import { shopMetadata } from '../_lib/metadata';
 import { getStoreBySlug } from '../_lib/queries';
+import { getStorefrontTheme } from '../_lib/theme';
 
 /**
  * The store route group's layout.
@@ -109,31 +110,6 @@ export async function generateMetadata({
     return { title: 'Shop unavailable', robots: { index: false, follow: false } };
   }
 
-  const { store } = lookup;
-  const title = store.metaTitle || store.storeName;
-  const description =
-    store.metaDescription || store.storeDescription || `Shop ${store.storeName}.`;
-
-  const canonical = storefrontUrl(storeSlug);
-
-  return {
-    title: { default: title, template: `%s · ${store.storeName}` },
-    description,
-    /*
-     * The canonical has to be set here, and on every page beneath, because the root layout spreads
-     * `generateLandingPageMeta()` — which sets `alternates.canonical` to the platform's marketing
-     * homepage — and Next inherits `alternates` down the route tree. Nothing overrode it, so every
-     * merchant's every product and collection page told Google it was a duplicate of
-     * rebelshops.com. That is the strongest de-indexing signal a page can send about itself, on a
-     * platform whose merchants are found through organic search.
-     */
-    alternates: { canonical },
-    openGraph: {
-      title,
-      description,
-      type: 'website',
-      siteName: store.storeName,
-      url: canonical,
-    },
-  };
+  const { theme } = await getStorefrontTheme(lookup.store);
+  return shopMetadata(lookup.store, theme);
 }

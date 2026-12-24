@@ -20,7 +20,8 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+
+import { useStoredQuery, type StoredQueryConfig } from '@/hooks/useStoredQuery';
 
 /** The saved views offered above the grid. Each is a filter with a name a merchant recognises. */
 export const CATALOG_VIEWS = {
@@ -65,19 +66,32 @@ const FILTER_KEYS = [
 ] as const;
 
 /**
+ * What is remembered between visits. An address with other parameters and no `view` still means every
+ * product, as it did when it was bookmarked; only a bare visit starts on what is for sale.
+ */
+const STORED: StoredQueryConfig = {
+  page: 'products',
+  remembered: [
+    'view', 'category_id', 'vendor', 'stock_status', 'issue', 'min_price', 'max_price',
+    'sort_by', 'sort_order', 'limit'
+  ],
+  transient: ['search', 'page'],
+  marker: { name: 'view', whenAbsent: 'all' },
+  firstVisit: 'active'
+};
+
+/**
  * Read the catalogue's view state from the URL and write changes back to it.
  *
  * @returns The current parameters and the setters that update them.
  */
 export function useCatalogParams() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { query: searchParams, write } = useStoredQuery(STORED);
 
   const params = useMemo<CatalogParams>(() => {
     const view = (searchParams.get('view') ?? 'all') as CatalogViewKey;
     return {
-      view: view in CATALOG_VIEWS ? view : 'all',
+      view: Object.hasOwn(CATALOG_VIEWS, view) ? view : 'all',
       search: searchParams.get('search') ?? '',
       categoryId: searchParams.get('category_id') ?? '',
       vendor: searchParams.get('vendor') ?? '',
@@ -104,32 +118,9 @@ export function useCatalogParams() {
    */
   const update = useCallback(
     (changes: Record<string, string | number | null | undefined>, options?: { replace?: boolean }) => {
-      const next = new URLSearchParams(searchParams.toString());
-
-      for (const [key, value] of Object.entries(changes)) {
-        if (value === null || value === undefined || value === '') {
-          next.delete(key);
-        } else {
-          next.set(key, String(value));
-        }
-      }
-
-      if (!('page' in changes)) {
-        next.delete('page');
-      }
-
-      const query = next.toString();
-      const url = query ? `${pathname}?${query}` : pathname;
-
-      /* `scroll: false` keeps the merchant's place in a long grid when they sort or page — the
-       * default jump to the top loses the row they were looking at. */
-      if (options?.replace) {
-        router.replace(url, { scroll: false });
-      } else {
-        router.push(url, { scroll: false });
-      }
+      write('page' in changes ? changes : { ...changes, page: null }, options);
     },
-    [pathname, router, searchParams]
+    [write]
   );
 
   /**
@@ -141,7 +132,7 @@ export function useCatalogParams() {
   const setView = useCallback(
     (view: CatalogViewKey) => {
       const cleared = Object.fromEntries(FILTER_KEYS.map((key) => [key, null]));
-      update({ ...cleared, view: view === 'all' ? null : view, ...CATALOG_VIEWS[view].params });
+      update({ ...cleared, view, ...CATALOG_VIEWS[view].params });
     },
     [update]
   );

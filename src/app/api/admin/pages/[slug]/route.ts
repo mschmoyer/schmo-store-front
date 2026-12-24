@@ -1,7 +1,7 @@
 /**
  * A single custom page.
  *
- *   GET     /api/admin/pages/[slug]  - read the draft
+ *   GET     /api/admin/pages/[slug]  - read the draft, and what is live to compare it with
  *   PUT     /api/admin/pages/[slug]  - update the draft
  *   DELETE  /api/admin/pages/[slug]  - delete the page and its published row
  *
@@ -15,8 +15,9 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { AdminApiError } from '@/lib/api/AdminApiError';
 import { requireAuth } from '@/lib/auth/session';
-import { deletePage, getDraftPage, updatePage } from '@/lib/storefront-theme/pages.db';
+import { deletePage, getDraftPage, getPublishedPage, updatePage } from '@/lib/storefront-theme/pages.db';
 import { updatePageBodySchema } from '@/lib/storefront-theme/pages';
+import { mintPreviewToken } from '@/lib/storefront-theme/preview';
 import { normalizeSections } from '@/lib/storefront-theme/sections';
 
 import {
@@ -48,7 +49,7 @@ async function requireStore(request: NextRequest): Promise<string | NextResponse
  * Read a draft page.
  * @param request - Incoming request
  * @param context - Route params carrying the slug
- * @returns The draft page, or 404
+ * @returns The draft page and its published copy (null when it is not live), or 404
  */
 export async function GET(
   request: NextRequest,
@@ -60,11 +61,14 @@ export async function GET(
   const { slug } = await context.params;
 
   try {
-    const page = await getDraftPage(store, slug);
+    const [page, published] = await Promise.all([
+      getDraftPage(store, slug),
+      getPublishedPage(store, slug),
+    ]);
     if (!page) {
       return NextResponse.json({ success: false, error: 'Page not found.' }, { status: 404 });
     }
-    return NextResponse.json({ success: true, data: { page } });
+    return NextResponse.json({ success: true, data: { page, published } });
   } catch (error) {
     console.error('Failed to read store page:', error);
     return NextResponse.json(
@@ -117,7 +121,11 @@ export async function PUT(
     if (!page) {
       return NextResponse.json({ success: false, error: 'Page not found.' }, { status: 404 });
     }
-    return NextResponse.json({ success: true, data: { page, problems } });
+    return NextResponse.json({
+      success: true,
+      // Renewed on every save: the customizer's preview can outlast the token it opened with.
+      data: { page, problems, previewToken: await mintPreviewToken(store) },
+    });
   } catch (error) {
     if (error instanceof AdminApiError) {
       return NextResponse.json({ success: false, error: error.message }, { status: error.status });

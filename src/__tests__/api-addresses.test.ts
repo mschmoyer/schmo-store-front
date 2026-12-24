@@ -22,7 +22,7 @@ const filesUnder = (dir: string): string[] =>
 const files = filesUnder('src');
 
 const routes = files
-  .filter((file) => /^src\/app\/api\/.*\/route\.ts$/.test(file))
+  .filter((file) => /^src\/app\/api\/.*\/route\.tsx?$/.test(file))
   .map((file) => path.posix.dirname(file).slice('src/app/'.length).split('/'));
 
 /** Whether a route answers this address. `*` stands for a value filled in at run time. */

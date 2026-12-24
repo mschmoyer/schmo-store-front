@@ -36,6 +36,35 @@
   text-align: left;
 }
 
+/* The box and the name stay put while the other columns slide under them. */
+.selectCell,
+.title {
+  position: sticky;
+  z-index: 1;
+  background: var(--surface);
+}
+
+.selectCell {
+  left: 0;
+  width: 2.5rem;
+  min-width: 2.5rem;
+  max-width: 2.5rem;
+}
+
+.title {
+  left: 2.5rem;
+}
+
+thead .selectCell,
+thead .title {
+  background: var(--surface-2);
+}
+
+.invalidRow .selectCell,
+.invalidRow .title {
+  background: var(--danger-subtle);
+}
+
 .titleText {
   /* The admin sets table headings in capitals. These are the merchant's own words. */
   text-transform: none;
@@ -68,12 +97,19 @@
 }
 
 .invalidRow {
-  background: var(--mantine-color-red-light);
+  background: var(--danger-subtle);
 }
 
 .issueText {
-  color: var(--mantine-color-red-text);
+  color: var(--danger-text);
   font-size: var(--mantine-font-size-xs);
+}
+
+.issueSticky {
+  position: sticky;
+  left: 3rem;
+  width: max-content;
+  max-width: min(32rem, 60vw);
 }
 
 .thumb {
@@ -109,4 +145,339 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* The phone list. */
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+
+.item,
+.invalidItem {
+  border-bottom: 1px solid var(--border);
+}
+
+.invalidItem {
+  background: var(--danger-subtle);
+}
+
+.rowButton {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.25rem;
+  width: 100%;
+  min-height: 64px;
+  padding: 0.5rem 0.25rem;
+  cursor: pointer;
+  /* Room for the sticky bar when this takes focus. */
+  scroll-margin-block: 80px 140px;
+}
+
+.rowLine {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.check {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+}
+
+.media {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--border);
+  border-radius: var(--mantine-radius-sm);
+  overflow: hidden;
+  color: var(--text-secondary);
+}
+
+.rowMain,
+.rowFigures {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.rowMain {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.rowFigures {
+  flex: none;
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+
+.rowTitle,
+.rowPrice {
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.rowPrice s {
+  font-weight: 400;
+}
+
+.rowSub,
+.rowTags,
+.rowOut,
+.rowIssues {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.rowTags {
+  font-weight: 600;
+}
+
+.rowOut,
+.rowIssues {
+  color: var(--danger-text);
+}
+
+.chevron {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.summary {
+  min-width: 0;
+}
+
+.target {
+  flex: none;
+  min-height: 44px;
+}
+
+.actions > * {
+  flex: 1 1 auto;
+}
+
+/* The variant sheet, which is drawn outside the editor and so styles itself. */
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+}
+
+.sheetHeader {
+  gap: 0.5rem;
+  flex-wrap: nowrap;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.sheetName {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+
+.sheetTitle {
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.step {
+  width: 44px;
+  height: 44px;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding-top: 1rem;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.group legend {
+  margin-bottom: 0.5rem;
+  font-weight: 700;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 0.75rem;
+}
+
+/* The theme styles a text box's label but not a select's. */
+.pair :global(.mantine-NativeSelect-label) {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.flag :global(.mantine-Checkbox-body) {
+  align-items: center;
+  min-height: 44px;
+}
+
+.flag :global(.mantine-Checkbox-label) {
+  padding-block: 0.75rem;
+}
+
+.imageButton {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+}
+
+@media (max-width: 47.99em) {
+  /* The theme sets input sizes inline, so these have to insist. Under 16px, an iPhone zooms in. */
+  .card input,
+  .card select,
+  .sheet input,
+  .sheet select {
+    font-size: 16px !important;
+  }
+
+  .card :global(.mantine-Input-input),
+  .sheet :global(.mantine-Input-input) {
+    min-height: 44px !important;
+    height: 44px !important;
+  }
+
+  /* Mantine clips a card, and a clipped ancestor stops the save bar sticking. */
+  .card.card {
+    overflow: visible;
+  }
+
+  .filters {
+    align-items: flex-end;
+  }
+
+  .search {
+    flex: 1 0 100%;
+  }
+
+  .filter {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .onlyProblems {
+    flex: 1 0 100%;
+  }
+
+  .options :global(.mantine-Button-root),
+  .options :global(.mantine-ActionIcon-root) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .optionName {
+    flex: 1 0 100%;
+  }
+
+  .addName {
+    flex: 1 1 8rem;
+  }
+
+  .newOption > * {
+    flex: 1 0 100%;
+  }
+
+  .values {
+    max-height: none;
+    overflow: visible;
+    gap: 0;
+  }
+
+  /* Name and delete, then swatch and the two arrows. */
+  .value {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px 44px;
+    gap: 0.5rem;
+    padding-block: 0.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .value > :nth-child(1) {
+    grid-area: 1 / 1 / 2 / 3;
+  }
+
+  .value > :nth-child(2) {
+    grid-area: 2 / 1;
+    width: auto;
+  }
+
+  .value > :nth-child(3) {
+    grid-area: 2 / 2;
+  }
+
+  .value > :nth-child(4) {
+    grid-area: 2 / 3;
+  }
+
+  .value > :nth-child(5) {
+    grid-area: 1 / 3;
+  }
+
+  .bulk.bulk {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: var(--mantine-radius-sm);
+  }
+
+  .bulk :global(.mantine-Button-root) {
+    min-height: 44px;
+  }
+
+  .saveBar {
+    flex-wrap: nowrap;
+  }
+
+  .saveBar.saveBar:not([data-unsaved-variants]) {
+    display: none;
+  }
+
+  .saveBar[data-unsaved-variants] {
+    position: sticky;
+    bottom: var(--product-bar-height, 0px);
+    z-index: 10;
+    margin-inline: calc(-1 * var(--mantine-spacing-md));
+    padding: 0.5rem 0.75rem calc(0.5rem + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .saveButton {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding-inline: 0.5rem;
+  }
 }

@@ -69,11 +69,7 @@ export function ContrastNotice({ finding, onApplyFix }: ContrastNoticeProps): Re
             className={styles.findingAction}
             onClick={() => onApplyFix(finding.fix!)}
           >
-            <IconWand
-              size={12}
-              style={{ verticalAlign: '-2px', marginRight: 4 }}
-              aria-hidden="true"
-            />
+            <IconWand size={12} aria-hidden="true" />
             {finding.level === 'fail'
               ? 'Use an accessible colour'
               : finding.level === 'warn'

@@ -1,0 +1,17 @@
+.placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--st-space-2);
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 120px;
+  padding: var(--st-space-4);
+  border: 1px dashed var(--st-border-strong);
+  border-radius: inherit;
+  background-color: var(--st-surface-sunken);
+  color: var(--st-text-muted);
+  font-size: var(--st-small);
+  text-align: center;
+}

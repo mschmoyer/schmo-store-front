@@ -233,7 +233,7 @@ thing they will ask.
 
 ## 7. Data
 
-Migrations are expand-only. 048 is on `main` and 049 is in an open pull request, so these start at 050.
+Migrations are expand-only. 048 and 050 are on `main` and 049 is in an open pull request, so these start at 051.
 
 | Change | For |
 |---|---|

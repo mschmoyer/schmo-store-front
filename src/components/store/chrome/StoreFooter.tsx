@@ -5,6 +5,7 @@ import type { ResolvedTheme } from '@/lib/storefront-theme';
 
 import { NewsletterForm } from '../sections/NewsletterForm';
 import { StoreContainer, cx } from '../ui';
+import { surfaceAttribute } from '../ui/cards';
 import styles from './Chrome.module.css';
 import { resolveFooterNav, resolveNavHref, type StoreNavigation } from '@/lib/storefront-theme';
 
@@ -47,6 +48,7 @@ export function StoreFooter({
   suppressNewsletter = false,
 }: StoreFooterProps) {
   const base = `/store/${store.storeSlug}`;
+  const surface = surfaceAttribute(theme, theme.footer.surface);
 
   // The merchant's footer menu when they have set one, otherwise the derived
   // category list — which is what this column has always been. It deliberately
@@ -83,7 +85,7 @@ export function StoreFooter({
 
   if (minimal) {
     return (
-      <footer className={styles.footer}>
+      <footer className={cx(styles.footer, surface && styles.footerSurface)} data-surface={surface}>
         <StoreContainer>
           <div className={styles.footerMinimal}>
             <span className={styles.brandName}>{store.storeName}</span>
@@ -136,7 +138,7 @@ export function StoreFooter({
   }
 
   return (
-    <footer className={styles.footer}>
+    <footer className={cx(styles.footer, surface && styles.footerSurface)} data-surface={surface}>
       <StoreContainer>
         <div className={styles.footerGrid}>
           <div className={styles.footerBrand}>
