@@ -1,12 +1,10 @@
 'use client';
 
 import * as React from 'react';
-import { Alert } from '@mantine/core';
-import { IconShieldLock } from '@tabler/icons-react';
 import { Button } from '@/components/ui';
+import { Banner } from '@/components/wizard';
 import type { MfaDenialCode } from '@/lib/auth/mfa/policy';
 import { onSecondStepAdded, setUpSecondStep } from './step-up';
-import styles from './Auth.module.css';
 
 interface SecondStepNoticeProps {
   /** What will need the second step, completing "before you …": `save a ShipStation key`. */
@@ -23,10 +21,12 @@ interface FactorStatus {
 }
 
 /**
- * Says a second step is needed before the merchant starts, rather than after they press Save.
+ * Says a second step is needed before the merchant types something that setting one up would lose.
+ *
+ * A recent sign-in can add one in place, and Save asks for it then, so there is nothing to warn about.
  *
  * @param props - {@link SecondStepNoticeProps}
- * @returns The notice, or `null` once a factor exists or when it could not be checked.
+ * @returns The notice, or `null` when setup would not leave the page or could not be checked.
  */
 export function SecondStepNotice({ before, reason }: SecondStepNoticeProps): React.ReactElement | null {
   const [status, setStatus] = React.useState<FactorStatus | null>(null);
@@ -52,28 +52,21 @@ export function SecondStepNotice({ before, reason }: SecondStepNoticeProps): Rea
     };
   }, []);
 
-  if (!status || status.totp || status.passkeys.length > 0) return null;
+  const needed = status && !status.totp && status.passkeys.length === 0;
+  if (!needed || status.enrollBlockedBy !== 'REAUTH_REQUIRED') return null;
 
   return (
-    <Alert
-      color="yellow"
-      variant="light"
-      icon={<IconShieldLock size="1rem" />}
+    <Banner
+      tone="warning"
       title={`Set up two-step verification before you ${before}`}
+      action={
+        <Button size="sm" variant="secondary" onClick={setUpSecondStep}>
+          Set it up
+        </Button>
+      }
     >
-      <div className={styles.stack}>
-        <p className={styles.note}>
-          {reason}{' '}
-          {status.enrollBlockedBy === 'REAUTH_REQUIRED'
-            ? 'It starts with signing in to Google again, which leaves this page, so do it before you type anything here.'
-            : 'It takes about a minute, and you stay on this page.'}
-        </p>
-        <div className={styles.actions}>
-          <Button size="sm" onClick={setUpSecondStep}>
-            Set it up
-          </Button>
-        </div>
-      </div>
-    </Alert>
+      {reason} It starts with signing in to Google again, which leaves this page, so do it before you type
+      anything here.
+    </Banner>
   );
 }

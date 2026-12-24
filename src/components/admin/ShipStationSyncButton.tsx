@@ -18,6 +18,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Tooltip } from '@mantine/core';
+import type { Integration } from './integration';
 import { notifications } from '@mantine/notifications';
 import { showSyncWarnings } from '@/components/admin/sync-warnings';
 import { IconRefresh } from '@tabler/icons-react';
@@ -65,12 +66,12 @@ export function ShipStationSyncButton({
         return;
       }
       const payload = (await response.json()) as {
-        data?: { integrations?: { integrationType: string; isActive: boolean; hasApiKey: boolean }[] };
-        integrations?: { integrationType: string; isActive: boolean; hasApiKey: boolean }[];
+        data?: { integrations?: Integration[] };
+        integrations?: Integration[];
       };
       const list = payload.data?.integrations ?? payload.integrations ?? [];
       const shipstation = list.find(entry => entry.integrationType === 'shipstation');
-      setConnected(Boolean(shipstation?.isActive && shipstation?.hasApiKey));
+      setConnected(Boolean(shipstation?.isActive && (shipstation.hasApiKey || shipstation.signedIn)));
     } catch {
       setConnected(false);
     }

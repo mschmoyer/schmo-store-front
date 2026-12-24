@@ -17,8 +17,13 @@ because they may be for different accounts (`store_integrations_one_credential`)
 
 | Connected by | Credential | Calls go to |
 |---|---|---|
-| Signing in (offered first) | OAuth tokens, renewed as needed | ShipStation's MCP server, `mcp.shipstation.com/mcp` |
+| Signing in (switched off, see below) | OAuth tokens, renewed as needed | ShipStation's MCP server, `mcp.shipstation.com/mcp` |
 | API key | The key | The V2 REST API, `api.shipstation.com` |
+
+**ShipStation registers only the public addresses it has approved**, and any loopback one. It refused
+`rebelshops.com` on 2026-12-24 (`invalid_redirect_uri`), so signing in is behind the `shipstation_sign_in` switch
+on `/platform/features`, off by default. Turning it on registers with ShipStation first and stays off if that is
+refused. While it is off, show merchants no trace of it. Stores already signed in keep working.
 
 **Everything above `client.ts` is the same for both.** Callers ask for a V2 path; for a signed-in store
 `mcp.ts` answers it by calling the matching tool. Pass `integration.credential` along and never look inside

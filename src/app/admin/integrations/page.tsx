@@ -9,15 +9,16 @@ import {
   Alert
 } from '@mantine/core';
 import { IconAlertCircle } from '@tabler/icons-react';
+import { IntegrationSettings } from '@/components/admin/IntegrationSettings';
 import {
-  IntegrationSettings,
   SaveRefused,
   type Integration,
   type IntegrationUpdateData,
   type SaveResult,
-} from '@/components/admin/IntegrationSettings';
+} from '@/components/admin/integration';
 import { IntegrationConfiguration } from '@/types/database';
 import { StripeConnectCard } from '@/components/admin/StripeConnectCard';
+import { ShipStationCard } from '@/components/shipstation/ShipStationCard';
 import { readSignInResult, type SignInResult } from '@/components/shipstation/outcomes';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { PanelSkeleton } from '@/components/admin/AdminSkeletons';
@@ -40,105 +41,75 @@ interface StoredIntegration {
   autoSyncInterval?: '10min' | '1hour' | '1day';
 }
 
+/** What the page needs to draw its cards. */
+interface LoadedIntegrations {
+  integrations: Integration[];
+  /** Whether signing in to ShipStation can work on this deployment. */
+  signInOffered: boolean;
+}
+
+/**
+ * An integration this store has not set up.
+ *
+ * @param integrationType - Which one.
+ * @returns It, as a card expects it.
+ */
+function blank(integrationType: Integration['integrationType']): Integration {
+  return {
+    integrationType,
+    isActive: false,
+    hasApiKey: false,
+    configuration: {},
+    autoSyncEnabled: false,
+    autoSyncInterval: '1hour'
+  };
+}
+
+/**
+ * Read every integration we have a card for, set up or not.
+ *
+ * @returns The list, and what else the server decides.
+ * @throws When the server did not send one.
+ */
+async function loadIntegrations(): Promise<LoadedIntegrations> {
+  const response = await fetch('/api/admin/integrations');
+  const body = response.ok ? await response.json() : null;
+  if (!body?.success) throw new Error(body?.error || 'Failed to load integrations');
+
+  const stored: StoredIntegration[] = body.data.integrations;
+  return {
+    integrations: (['shipstation', 'square', 'paypal'] as const).map((integrationType) => ({
+      ...blank(integrationType),
+      ...stored.find((integration) => integration.integrationType === integrationType),
+      integrationType
+    })),
+    signInOffered: body.data.shipStationSignInOffered === true
+  };
+}
+
+/**
+ * Where a merchant connects shipping and payments.
+ *
+ * @returns The page
+ */
 export default function IntegrationsPage() {
-  const [integrations, setIntegrations] = useState<Integration[]>([]);
+  const [{ integrations, signInOffered }, setLoaded] = useState<LoadedIntegrations>({
+    integrations: [],
+    signInOffered: false
+  });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [signInResult, setSignInResult] = useState<SignInResult | null>(null);
 
-  /**
-   * Load the integration list.
-   *
-   * Hoisted out of the mount effect so a disconnect can refresh the cards
-   * without a full page reload — the card's state is derived entirely from this
-   * response, so a stale list would keep showing Disconnect for something that
-   * is already gone.
-   */
-  const fetchIntegrations = React.useCallback(async () => {
-      try {
-        
-        const response = await fetch('/api/admin/integrations');
-        
-        if (response.ok) {
-          const data = await response.json();
-          if (data.success) {
-            // Ensure we have all integrations, even if not configured
-            const existingIntegrations = data.data.integrations;
-            const allIntegrations: Integration[] = [
-              {
-                integrationType: 'shipstation',
-                isActive: false,
-                hasApiKey: false,
-                configuration: {},
-                autoSyncEnabled: false,
-                autoSyncInterval: '1hour'
-              },
-              {
-                integrationType: 'stripe',
-                isActive: false,
-                hasApiKey: false,
-                configuration: {},
-                autoSyncEnabled: false,
-                autoSyncInterval: '1hour'
-              },
-              {
-                integrationType: 'square',
-                isActive: false,
-                hasApiKey: false,
-                configuration: {},
-                autoSyncEnabled: false,
-                autoSyncInterval: '1hour'
-              },
-              {
-                integrationType: 'paypal',
-                isActive: false,
-                hasApiKey: false,
-                configuration: {},
-                autoSyncEnabled: false,
-                autoSyncInterval: '1hour'
-              }
-            ];
-            
-            // Update with existing data (skip any shipengine integrations)
-            existingIntegrations.forEach((existing: StoredIntegration) => {
-              // Skip shipengine integrations since we no longer support them
-              if (existing.integrationType === 'shipengine') {
-                return;
-              }
-
-              const index = allIntegrations.findIndex(
-                int => int.integrationType === existing.integrationType
-              );
-              if (index >= 0) {
-                allIntegrations[index] = {
-                  ...allIntegrations[index],
-                  id: existing.id,
-                  isActive: existing.isActive,
-                  hasApiKey: existing.hasApiKey,
-                  signedIn: existing.signedIn,
-                  needsReconnect: existing.needsReconnect,
-                  configuration: existing.configuration || {},
-                  autoSyncEnabled: existing.autoSyncEnabled || false,
-                  autoSyncInterval: existing.autoSyncInterval || '1hour'
-                };
-              }
-            });
-            
-            setIntegrations(allIntegrations);
-          } else {
-            setError(data.error || 'Failed to load integrations');
-          }
-        } else {
-          setError('Failed to load integrations');
-        }
-      } catch (err) {
-        setError('An error occurred while loading integrations');
-        console.error('Integrations error:', err);
-      } finally {
-        setLoading(false);
-      }
-  }, []);
+  /** Replace what we hold about one integration. */
+  const setIntegration = (next: Partial<Integration> & Pick<Integration, 'integrationType'>): void =>
+    setLoaded((current) => ({
+      ...current,
+      integrations: current.integrations.map((integration) =>
+        integration.integrationType === next.integrationType ? { ...integration, ...next } : integration
+      )
+    }));
 
   useEffect(() => {
     // Awaited inside the effect rather than called from its body: the state this
@@ -150,9 +121,29 @@ export default function IntegrationsPage() {
         // Said once. A reload is not another sign-in.
         window.history.replaceState(window.history.state, '', window.location.pathname);
       }
-      await fetchIntegrations();
+      try {
+        setLoaded(await loadIntegrations());
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load integrations');
+      }
+      setLoading(false);
     })();
-  }, [fetchIntegrations]);
+  }, []);
+
+  /**
+   * Read ShipStation's entry again. Says nothing when it cannot: whoever asked has something better to say.
+   *
+   * @returns It, or null when it could not be read.
+   */
+  const refreshShipStation = async (): Promise<Integration | null> => {
+    try {
+      const loaded = await loadIntegrations();
+      setLoaded(loaded);
+      return loaded.integrations.find(({ integrationType }) => integrationType === 'shipstation') ?? null;
+    } catch {
+      return null;
+    }
+  };
   
   /** Saves, or rejects as the card's `onUpdate` describes; the card shows why beside its Save button. */
   const handleUpdateIntegration = async (
@@ -177,16 +168,7 @@ export default function IntegrationsPage() {
       if (response.ok) {
         const responseData = await response.json();
         if (responseData.success) {
-          // Update the integration in state
-          setIntegrations(prev => prev.map(integration => 
-            integration.integrationType === integrationType
-              ? {
-                  ...integration,
-                  ...responseData.data.integration,
-                  integrationType: responseData.data.integration.integrationType
-                }
-              : integration
-          ));
+          setIntegration(responseData.data.integration);
           return { trackingUnconfirmed: responseData.data.webhookRegistration?.ok === false };
         } else {
           throw new SaveRefused(responseData.error || 'The server refused the change.');
@@ -235,26 +217,24 @@ export default function IntegrationsPage() {
           Shipping &amp; Fulfillment
         </Title>
         <Text size="sm" c="dimmed" mb="lg">
-          Connect ShipStation to import your catalogue, send orders for fulfilment, and get
-          tracking back.
+          Your catalog and stock come in from ShipStation, paid orders go out for fulfilment, and tracking
+          comes back.
         </Text>
-        <Stack gap="lg">
-          {integrations
-            .filter(integration => ['shipstation'].includes(integration.integrationType))
-            .map((integration) => (
-              <IntegrationSettings
-                key={integration.integrationType}
-                integration={integration}
-                onUpdate={handleUpdateIntegration}
-                onDisconnected={() => {
-                  setSignInResult(null);
-                  void fetchIntegrations();
-                }}
-                loading={saving}
-                signInResult={signInResult}
-              />
-            ))}
-        </Stack>
+        {integrations
+          .filter(integration => integration.integrationType === 'shipstation')
+          .map((integration) => (
+            <ShipStationCard
+              key={integration.integrationType}
+              integration={integration}
+              signInOffered={signInOffered}
+              signInResult={signInResult}
+              onSave={(data) => handleUpdateIntegration('shipstation', data)}
+              // Taken from the answer rather than read again, so a failed read cannot leave a deleted
+              // connection on screen.
+              onDisconnected={() => setIntegration({ ...blank('shipstation'), signedIn: false, needsReconnect: false })}
+              onRefresh={refreshShipStation}
+            />
+          ))}
       </div>
       
       {/* Payment Integrations */}
@@ -280,7 +260,6 @@ export default function IntegrationsPage() {
                 key={integration.integrationType}
                 integration={integration}
                 onUpdate={handleUpdateIntegration}
-                onDisconnected={fetchIntegrations}
                 loading={saving}
               />
             ))}

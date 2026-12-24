@@ -43,7 +43,7 @@ their own instruction files at [`src/lib/shipstation/CLAUDE.md`](src/lib/shipsta
 - **Accessibility**: ARIA labels and semantic HTML
 
 ### Integrations
-- **ShipStation**: Merchants sign in to ShipStation, or paste a V2 API key; catalogue and inventory sync, webhooks, order push —
+- **ShipStation**: Merchants paste a V2 API key; catalogue and inventory sync, webhooks, order push —
   see [`src/lib/shipstation/CLAUDE.md`](src/lib/shipstation/CLAUDE.md)
 - **Stripe**: Platform subscription billing and storefront checkout via Connect —
   see [`src/lib/stripe/CLAUDE.md`](src/lib/stripe/CLAUDE.md) and [`docs/payments.md`](docs/payments.md)
@@ -156,6 +156,7 @@ docker inspect <name> --format '{{range .Config.Env}}{{println .}}{{end}}' | gre
 | `/platform` | **Platform operator console** — every tenant in one screen (needs `is_admin`) |
 | `/platform/customers` | Every merchant, paginated, with drill-through to one store |
 | `/platform/coupons` | Issue and track platform signup coupons — the console's first write surface (needs `is_admin`) |
+| `/platform/features` | Turn a feature on or off for every store (needs `is_admin`) |
 | `/create-store` | Merchant onboarding |
 | `/dev/design-system` | Every UI primitive in every state |
 
@@ -279,6 +280,7 @@ user carrying `users.is_admin`.
   failed audit write fails the whole request rather than leaving an unaccountable change (see
   `docs/platform-admin.md`). This is a different `coupons` from the merchant's own `/admin/coupons`
   storefront discount codes — see `docs/plans/platform-coupons.md` §1 for why the two are kept apart.
+- **Features** (`/platform/features`): turn a feature on or off for every store. Audited like coupons
 
 Access is granted deliberately, never by the product:
 
@@ -385,6 +387,7 @@ Agent instructions live beside the code they govern: `CLAUDE.md` at the root,
   first write surface; mutations audit inside the same transaction as the change
 - `/api/platform/coupons/[id]` - Deactivate, rename or edit notes (`PATCH`); economics are refused,
   never silently ignored
+- `/api/platform/flags` - The feature switches: list (`GET`), turn one on or off (`PATCH`)
 - `/api/platform/coupons/redemptions` - Every redemption across every coupon, newest first
 - `/api/storefront/click` - Public buyer-click beacon; rate limited, bot filtered, IP hashed
 
@@ -412,7 +415,7 @@ Agent instructions live beside the code they govern: `CLAUDE.md` at the root,
   shipment status back, and is what the orders list's Refresh button posts.
 - `/api/admin/sync/status` - Sync history and aggregate statistics
 - `/api/admin/integrations/shipstation` - Save, test and disconnect a store's ShipStation key
-- `/api/shipstation/oauth/{start,callback}` - Connect a store by signing in to ShipStation
+- `/api/shipstation/oauth/{start,callback}` - Connect a store by signing in to ShipStation, while that is switched on
 - `/api/admin/ai/*` - AI content generation
 
 ### Public APIs

@@ -1,8 +1,8 @@
 # The platform admin console
 
-The operator's view of the whole tenancy, at **`/platform`**, plus one write surface:
-**`/platform/coupons`**, where an operator issues the signup coupons described in
-`docs/plans/platform-coupons.md` (schema, invariants, the `/join/<code>` link) and
+The operator's view of the whole tenancy, at **`/platform`**, plus two write surfaces:
+**`/platform/features`** ([Features](#features)) and **`/platform/coupons`**, where an operator issues the
+signup coupons described in `docs/plans/platform-coupons.md` (schema, invariants, the `/join/<code>` link) and
 `docs/payments.md` §8 (how a coupon reaches Stripe). Every other screen under `/platform` is
 still read-only. It is a different thing from `/admin`, and the distinction is the whole design:
 
@@ -258,3 +258,19 @@ Two rules the screens follow, both from `CLAUDE.md`:
   not scoped by `store_id` any more than `platform_admin_audit` is — they are platform-wide by
   definition, same as everything else this console reads. `/platform/coupons`'s own demo-exclusion
   behaviour matches the rest of the console: `?includeDemo=1` puts demo stores' redemptions back.
+
+## Features
+
+**`/platform/features`** turns a feature on or off for every store. For something built but not ready for merchants;
+a setting that belongs to one store goes on the store.
+
+| Switch | Off (the default) | On |
+|---|---|---|
+| Connect ShipStation by signing in | Merchants connect with an API key | They can sign in to ShipStation instead |
+
+**The ShipStation one asks ShipStation before it turns on**, and stays off if ShipStation has not approved this
+deployment's address. So flipping it is also how to find out whether they have. It refused `rebelshops.com` on
+2026-12-24.
+
+Turning one off hides it at once and disconnects nobody. Every change is in `platform_admin_audit` as `set_flag`. To
+add a switch, add it to `PLATFORM_FLAGS` in `src/lib/platform/flags.ts` and ask `isFlagOn` where it matters.

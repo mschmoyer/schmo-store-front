@@ -10,6 +10,7 @@ import {
   IconHeartRateMonitor,
   IconLayoutDashboard,
   IconTicket,
+  IconToggleRight,
   IconTruckDelivery,
 } from '@tabler/icons-react';
 import { usePathname } from 'next/navigation';
@@ -73,6 +74,12 @@ const NAV_GROUPS: PlatformNavGroup[] = [
         icon: IconTicket,
         href: '/platform/coupons',
         description: 'Signup offers and redemptions',
+      },
+      {
+        label: 'Features',
+        icon: IconToggleRight,
+        href: '/platform/features',
+        description: 'What is on for every store',
       },
     ],
   },

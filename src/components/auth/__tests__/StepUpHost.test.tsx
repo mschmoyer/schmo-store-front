@@ -152,24 +152,28 @@ it('says the key will be lost before a trip to Google, and comes back to setup',
 describe('the notice before a save', () => {
   const notice = <SecondStepNotice before="save a ShipStation key" reason="Orders follow the key." />;
 
-  it('offers setup, and goes once it is done', async () => {
-    render(page(notice));
-    fireEvent.click(await screen.findByRole('button', { name: 'Set it up' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Use an authenticator app' }));
-    fireEvent.change(await screen.findByLabelText('Six-digit code'), { target: { value: '123456' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
-    await screen.findByText('ONE-CODE');
-    await waitFor(() => expect(screen.queryByText(/Set up two-step verification before/)).not.toBeInTheDocument());
-  });
-
-  it('warns that an old sign-in means leaving the page', async () => {
+  it('warns that an old sign-in means leaving the page, and goes once a factor is added in another tab', async () => {
     server.staleSignIn = true;
     render(page(notice));
     expect(await screen.findByText(/do it before you type anything here/)).toBeInTheDocument();
+
+    server.enrolled = true;
+    fireEvent.focus(window);
+    await waitFor(() => expect(screen.queryByText(/Set up two-step verification before/)).not.toBeInTheDocument());
   });
 
-  it('stays away from an account that is set up', async () => {
-    server.enrolled = true;
+  it('offers setup', async () => {
+    server.staleSignIn = true;
+    render(page(notice));
+    fireEvent.click(await screen.findByRole('button', { name: 'Set it up' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['an account that is set up', { enrolled: true }],
+    ['a recent sign-in, which can set up in place when the save asks', { staleSignIn: false }],
+  ])('stays away from %s', async (_name, account) => {
+    Object.assign(server, account);
     render(page(notice));
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     await act(async () => undefined);
