@@ -4551,6 +4551,26 @@ failure inside it cannot abort an order somebody has paid for.
 
 ---
 
+## Migration 047 failed its first deploy, and why no check saw it (2026-12-23)
+
+**Problem**: the variants deploy stopped on `cannot drop index product_options_product_position_key because
+constraint ... requires it`. The migration rolled back whole and the live site was not affected.
+
+An earlier, never merged version of variants had run on production first, in August. Its tables were still
+there, so 039's `IF NOT EXISTS` steps kept the older shapes: constraints where a clean build has indexes of
+the same name, a 60-character option name, a 400-character `order_items.variant_title`. Every check started
+from an empty database, where none of that exists.
+
+- [x] 047 accepts both shapes and leaves both with the same names, sizes and rules
+- [x] `database/verify-legacy-upgrade.js` builds production's shape, upgrades it with the real runner and
+      compares the rows. CI runs it
+- [ ] Unused leftovers stay in production, since dropping them is a separate decision:
+      `product_options.values` and `value_meta`, `products.variant_count`, `users.clerk_user_id`,
+      `update_variant_stock()`, `refresh_product_variant_count()`
+
+**047 was edited rather than followed by a new file** because it has to succeed before any later file can
+run, and it had never been applied to production.
+
 ## Products can have options, and stock lives on the variant (2026-12-23)
 
 - [x] Up to 3 named options and 2,048 variants per product, each with its own SKU, barcode, price, cost,

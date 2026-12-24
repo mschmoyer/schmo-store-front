@@ -133,6 +133,11 @@ jobs:
           echo "$out" | grep -q "0 pending" \
             || { echo "::error::Migrations still pending after a full apply."; exit 1; }
 
+      # A clean database is not what production is. Migration 047 passed every step above and then
+      # failed its deploy on tables an older version had left behind.
+      - name: Upgrade a database shaped like production
+        run: node database/verify-legacy-upgrade.js
+
       - name: Seed demo data, twice, to prove it is idempotent
         run: |
           node scripts/seed-demo.js
