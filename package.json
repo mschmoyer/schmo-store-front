@@ -1,6 +1,6 @@
 {
   "name": "rebel-shops",
-  "version": "3.23.0",
+  "version": "3.23.1",
   "private": true,
   "scripts": {
     "build": "next build",
@@ -14,6 +14,7 @@
     "lint": "eslint .",
     "setup:local": "bash scripts/setup-local-stack.sh",
     "shipstation:connect": "node scripts/connect-shipstation.js",
+    "shipstation:relink": "node scripts/relink-shipstation-product.js",
     "shipstation:probe": "node scripts/shipstation-probe.mjs",
     "snapshot:inventory": "node scripts/inventory-snapshot.js",
     "start": "next start",

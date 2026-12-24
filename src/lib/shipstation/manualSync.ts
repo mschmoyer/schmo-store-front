@@ -22,6 +22,7 @@
  */
 
 import { getIntegration, recordSyncStatus } from './credentials';
+import { describeConflicts, type CatalogueRecord, type SkuConflict } from './skuConflicts';
 import { SYNC_OPERATIONS, runSyncPage, type SyncNetworkOptions, type SyncOperation } from './sync';
 import { writeSyncLog } from './syncOrchestrator';
 
@@ -55,7 +56,7 @@ export interface ManualSyncOperationResult {
   durationMs: number;
   /** True when the page cap or time budget stopped this operation early. */
   truncated: boolean;
-  /** SKUs that need the merchant's attention, a sentence each. */
+  /** Items that need the merchant's attention, a sentence each. */
   warnings: string[];
   /** Present when the operation failed; the rows written before the failure still stand. */
   error?: string;
@@ -120,7 +121,8 @@ async function runOperation(
   let updated = 0;
   let pages = 0;
   let truncated = false;
-  const warnings: string[] = [];
+  const records: CatalogueRecord[] = [];
+  const conflicts: SkuConflict[] = [];
 
   try {
     let page = 1;
@@ -140,7 +142,9 @@ async function runOperation(
       processed += result.processed;
       added += result.added;
       updated += result.updated;
-      warnings.push(...(result.warnings ?? []));
+      // Not the page's own warnings: the other half of a mismatch may be on a later page.
+      records.push(...(result.catalogue?.records ?? []));
+      conflicts.push(...(result.catalogue?.conflicts ?? []));
       pages += 1;
       hasMore = result.hasMore;
       cursor = result.cursor;
@@ -167,6 +171,7 @@ async function runOperation(
       recordsProcessed: processed
     });
 
+    const warnings = describeConflicts(conflicts, records, !truncated);
     return { operation, processed, added, updated, pages, durationMs, truncated, warnings };
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown error';
@@ -182,6 +187,7 @@ async function runOperation(
       error: message
     });
 
+    const warnings = describeConflicts(conflicts, records, false);
     return { operation, processed, added, updated, pages, durationMs, truncated, warnings, error: message };
   }
 }
@@ -275,7 +281,7 @@ export function collectErrors(result: ManualSyncResult): string[] {
  * What a finished run wants the merchant to look at. A run can succeed and still have some.
  *
  * @param result - A completed run.
- * @returns One sentence per SKU.
+ * @returns One sentence per item.
  */
 export function collectWarnings(result: ManualSyncResult): string[] {
   return result.operations.flatMap((operation) => operation.warnings);
