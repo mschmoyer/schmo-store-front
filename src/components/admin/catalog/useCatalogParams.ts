@@ -20,7 +20,8 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+
+import { useStoredQuery, type StoredQueryConfig } from '@/hooks/useStoredQuery';
 
 /**
  * The saved views offered above the grid. Each is a filter with a name a merchant recognises.
@@ -29,9 +30,9 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
  * the problem lists. The counts in the API route use the same rule, so a badge matches its list.
  */
 export const CATALOG_VIEWS = {
+  all: { label: 'All', params: {} },
   active: { label: 'Active', params: { is_active: 'true' } },
   draft: { label: 'Drafts', params: { is_active: 'false' } },
-  all: { label: 'All', params: {} },
   incomplete: { label: 'Needs attention', params: { is_active: 'true', issue: 'incomplete' } },
   low_stock: { label: 'Low stock', params: { is_active: 'true', stock_status: 'low_stock' } },
   out_of_stock: { label: 'Out of stock', params: { is_active: 'true', stock_status: 'out_of_stock' } },
@@ -40,9 +41,6 @@ export const CATALOG_VIEWS = {
 } as const;
 
 export type CatalogViewKey = keyof typeof CATALOG_VIEWS;
-
-/** The view a bare `/admin/products` opens. */
-export const DEFAULT_CATALOG_VIEW: CatalogViewKey = 'active';
 
 /** Everything the grid reads out of the URL. */
 export interface CatalogParams {
@@ -72,19 +70,32 @@ const FILTER_KEYS = [
 ] as const;
 
 /**
+ * What is remembered between visits. An address with other parameters and no `view` still means every
+ * product, as it did when it was bookmarked; only a bare visit starts on what is for sale.
+ */
+const STORED: StoredQueryConfig = {
+  page: 'products',
+  remembered: [
+    'view', 'category_id', 'vendor', 'stock_status', 'issue', 'min_price', 'max_price',
+    'sort_by', 'sort_order', 'limit'
+  ],
+  transient: ['search', 'page'],
+  marker: { name: 'view', whenAbsent: 'all' },
+  firstVisit: 'active'
+};
+
+/**
  * Read the catalogue's view state from the URL and write changes back to it.
  *
  * @returns The current parameters and the setters that update them.
  */
 export function useCatalogParams() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { query: searchParams, write } = useStoredQuery(STORED);
 
   const params = useMemo<CatalogParams>(() => {
-    const view = (searchParams.get('view') ?? DEFAULT_CATALOG_VIEW) as CatalogViewKey;
+    const view = (searchParams.get('view') ?? 'all') as CatalogViewKey;
     return {
-      view: view in CATALOG_VIEWS ? view : DEFAULT_CATALOG_VIEW,
+      view: Object.hasOwn(CATALOG_VIEWS, view) ? view : 'all',
       search: searchParams.get('search') ?? '',
       categoryId: searchParams.get('category_id') ?? '',
       vendor: searchParams.get('vendor') ?? '',
@@ -111,32 +122,9 @@ export function useCatalogParams() {
    */
   const update = useCallback(
     (changes: Record<string, string | number | null | undefined>, options?: { replace?: boolean }) => {
-      const next = new URLSearchParams(searchParams.toString());
-
-      for (const [key, value] of Object.entries(changes)) {
-        if (value === null || value === undefined || value === '') {
-          next.delete(key);
-        } else {
-          next.set(key, String(value));
-        }
-      }
-
-      if (!('page' in changes)) {
-        next.delete('page');
-      }
-
-      const query = next.toString();
-      const url = query ? `${pathname}?${query}` : pathname;
-
-      /* `scroll: false` keeps the merchant's place in a long grid when they sort or page — the
-       * default jump to the top loses the row they were looking at. */
-      if (options?.replace) {
-        router.replace(url, { scroll: false });
-      } else {
-        router.push(url, { scroll: false });
-      }
+      write('page' in changes ? changes : { ...changes, page: null }, options);
     },
-    [pathname, router, searchParams]
+    [write]
   );
 
   /**
@@ -148,13 +136,8 @@ export function useCatalogParams() {
   const setView = useCallback(
     (view: CatalogViewKey) => {
       const cleared = Object.fromEntries(FILTER_KEYS.map((key) => [key, null]));
-      update({
-        ...cleared,
-        ...CATALOG_VIEWS[view].params,
-        view: view === DEFAULT_CATALOG_VIEW ? null : view,
-        /* The view carries this one. Written out, it would outlive the view that set it. */
-        is_active: null
-      });
+      /* The view carries `is_active`. Written out, it would outlive the view that set it. */
+      update({ ...cleared, view, ...CATALOG_VIEWS[view].params, is_active: null });
     },
     [update]
   );

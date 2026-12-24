@@ -22,11 +22,9 @@ import {
   buildInventoryOrderBy,
   buildInventoryWhere,
   inventoryFrom,
-  resolveActive,
+  readInventoryFilters,
   resolveDirection,
-  resolveInventorySort,
-  resolveInventoryState,
-  type InventoryFilters
+  resolveInventorySort
 } from '../_lib/query';
 import { csvRow } from '@/lib/catalog/csv';
 import { variantLabel, type VariantChoice } from '@/lib/inventory/variantLabel';
@@ -85,15 +83,7 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
 
-    const filters: InventoryFilters = {
-      search: searchParams.get('search')?.trim() || undefined,
-      state: resolveInventoryState(searchParams.get('state')),
-      categoryId: searchParams.get('category_id') || undefined,
-      supplierId: searchParams.get('supplier_id') || undefined,
-      locationId: searchParams.get('location_id') || undefined,
-      vendor: searchParams.get('vendor') || undefined,
-      isActive: resolveActive(searchParams.get('is_active'))
-    };
+    const filters = readInventoryFilters(searchParams);
 
     const where = buildInventoryWhere(user.storeId, filters);
     const from = inventoryFrom(where.locationParam);

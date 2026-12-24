@@ -123,29 +123,36 @@ export function resolveInventoryState(value: string | null | undefined): Invento
   return STATES.includes(value as InventoryState) ? (value as InventoryState) : undefined;
 }
 
-/**
- * Read the `is_active` parameter. Anything but `true` or `false` means both.
- *
- * @param value - Raw `is_active` from the query string.
- * @returns The scope, or undefined for every variant.
- */
-export function resolveActive(value: string | null | undefined): boolean | undefined {
-  return value === 'true' ? true : value === 'false' ? false : undefined;
-}
-
-/** A variant shoppers can see. The same rule as `variant_stock.is_active`, which the dashboard counts by. */
-export const VARIANT_ACTIVE_SQL = '(v.is_active AND p.is_active)';
-
 /** Everything the inventory grid can be narrowed by. */
 export interface InventoryFilters {
-  /** True for variants shoppers can see, false for the rest, absent for both. */
-  isActive?: boolean;
   search?: string;
   state?: InventoryState;
   categoryId?: string;
   supplierId?: string;
   locationId?: string;
   vendor?: string;
+  /** Whether the product is active, as the Products list judges it: its variants follow it. */
+  isActive?: boolean;
+}
+
+/**
+ * Read the filters from a query string. The grid and its CSV both use this, so that the file holds
+ * the rows that were on the screen.
+ *
+ * @param query - The request's parameters.
+ * @returns The filters, with anything unrecognised left out.
+ */
+export function readInventoryFilters(query: URLSearchParams): InventoryFilters {
+  const active = query.get('is_active');
+  return {
+    search: query.get('search')?.trim() || undefined,
+    state: resolveInventoryState(query.get('state')),
+    categoryId: query.get('category_id') || undefined,
+    supplierId: query.get('supplier_id') || undefined,
+    locationId: query.get('location_id') || undefined,
+    vendor: query.get('vendor') || undefined,
+    isActive: active === 'true' ? true : active === 'false' ? false : undefined
+  };
 }
 
 /**
@@ -227,10 +234,6 @@ export function buildInventoryWhere(storeId: string, filters: InventoryFilters):
   const conditions = ['v.store_id = $1'];
   const next = () => `$${params.length + 1}`;
 
-  if (filters.isActive !== undefined) {
-    conditions.push(`${VARIANT_ACTIVE_SQL} IS ${filters.isActive ? '' : 'NOT '}TRUE`);
-  }
-
   if (filters.search) {
     const term = `%${escapeLike(filters.search.trim())}%`;
     /* Bound once and referenced three times — see the note in the catalogue's builder for why
@@ -256,6 +259,11 @@ export function buildInventoryWhere(storeId: string, filters: InventoryFilters):
   if (filters.vendor) {
     conditions.push(`p.vendor = ${next()}`);
     params.push(filters.vendor);
+  }
+
+  if (filters.isActive !== undefined) {
+    conditions.push(`p.is_active = ${next()}`);
+    params.push(filters.isActive);
   }
 
   if (filters.state) {

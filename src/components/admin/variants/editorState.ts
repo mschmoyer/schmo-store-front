@@ -47,6 +47,8 @@ export interface RowFields {
   allowBackorder: boolean;
   imageMediaId: string | null;
   isActive: boolean;
+  /** This variant's own supplier page. Empty uses the product's. */
+  sourcingUrl: string;
   /** Units as typed. Equal to `onHand` until the merchant changes it. */
   stock: number;
 }
@@ -256,6 +258,7 @@ export function fromServer(data: ProductVariants): EditorState {
       allowBackorder: variant.allowBackorder,
       imageMediaId: variant.imageMediaId,
       isActive: variant.isActive,
+      sourcingUrl: variant.sourcingUrl ?? '',
       stock: variant.onHand,
       onHand: variant.onHand,
     })),
@@ -295,6 +298,7 @@ export function toPayload(state: EditorState): SaveVariantsBody {
       allowBackorder: row.allowBackorder,
       imageMediaId: row.imageMediaId,
       isActive: row.isActive,
+      sourcingUrl: row.sourcingUrl.trim() || null,
       ...(row.stock !== row.onHand ? { stock: { from: row.onHand, to: row.stock } } : {}),
     })),
   };
@@ -358,6 +362,8 @@ function makeRows(
       allowBackorder: template.allowBackorder,
       imageMediaId: template.imageMediaId,
       isActive: template.isActive,
+      // Not copied: another size may be another listing, and the product's link covers the rest.
+      sourcingUrl: '',
       stock: 0,
       onHand: 0,
     };

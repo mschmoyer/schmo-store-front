@@ -42,7 +42,6 @@ import {
   Paper,
   Select,
   Stack,
-  Switch,
   Table,
   Tabs,
   Text,
@@ -128,7 +127,7 @@ interface InventoryRow {
 
 interface InventoryStats {
   total: number;
-  /** Variants shoppers cannot see, whatever the grid is showing. */
+  /** Variants of products that are not active, whatever the grid is showing. */
   inactive: number;
   oversold: number;
   outOfStock: number;
@@ -166,9 +165,8 @@ const STATE_LABEL: Record<InventoryRow['state'], string> = {
  * @returns The stock grid with its views, adjustments and movement history.
  */
 export default function InventoryPage(): React.ReactElement {
-  const {
-    params, update, setView, setActiveOnly, viewHref, toggleSort, apiQuery, hasFilters, clearFilters
-  } = useInventoryParams();
+  const { params, update, setView, viewHref, toggleSort, apiQuery, hasFilters, clearFilters } =
+    useInventoryParams();
 
   const [rows, setRows] = useState<InventoryRow[]>([]);
   const [stats, setStats] = useState<InventoryStats | null>(null);
@@ -255,6 +253,19 @@ export default function InventoryPage(): React.ReactElement {
       .catch(() => setSuppliers([]));
   }, [authFetch]);
 
+  /* A remembered filter can outlive the thing it names. Left alone it shows an empty list beside a
+   * control that looks unset,
+   * and the location control is not even drawn for a store with one location. */
+  useEffect(() => {
+    const gone = (id: string, known: string[]) => id !== '' && known.length > 0 && !known.includes(id);
+    const stale = {
+      ...(gone(params.categoryId, categories.map((c) => c.value)) ? { category_id: null } : {}),
+      ...(gone(params.supplierId, suppliers.map((s) => s.value)) ? { supplier_id: null } : {}),
+      ...(gone(params.locationId, locations.map((l) => l.id)) ? { location_id: null } : {})
+    };
+    if (Object.keys(stale).length > 0) update(stale, { replace: true });
+  }, [categories, locations, suppliers, params.categoryId, params.locationId, params.supplierId, update]);
+
   useEffect(() => {
     if (searchDraft === params.search) return;
     const timer = setTimeout(() => update({ search: searchDraft || null }, { replace: true }), 350);
@@ -339,8 +350,9 @@ export default function InventoryPage(): React.ReactElement {
     [locations]
   );
 
-  const leavesOutInactive = params.activeOnly && (stats?.inactive ?? 0) > 0;
-  const nothingTracked = params.view === 'all' && !hasFilters && !leavesOutInactive;
+  const leavesOutInactive = params.isActive === 'true' && (stats?.inactive ?? 0) > 0;
+  const nothingTracked =
+    params.view === 'all' && !hasFilters && !leavesOutInactive && params.isActive !== 'false';
 
   const showingFrom = total === 0 ? 0 : (params.page - 1) * params.limit + 1;
   const showingTo = Math.min(params.page * params.limit, total);
@@ -510,6 +522,19 @@ export default function InventoryPage(): React.ReactElement {
           )}
 
           <Select
+            aria-label="Filter by active"
+            data={[
+              { value: 'true', label: 'Active products' },
+              { value: 'false', label: 'Drafts and archived' },
+              { value: 'all', label: 'All products' }
+            ]}
+            value={params.isActive}
+            onChange={(value) => update({ is_active: value })}
+            allowDeselect={false}
+            w={180}
+          />
+
+          <Select
             placeholder="Any category"
             aria-label="Filter by category"
             data={categories}
@@ -531,12 +556,6 @@ export default function InventoryPage(): React.ReactElement {
             searchable
             w={180}
             nothingFoundMessage="No suppliers yet"
-          />
-
-          <Switch
-            label="Active products only"
-            checked={params.activeOnly}
-            onChange={(event) => setActiveOnly(event.currentTarget.checked)}
           />
 
           {hasFilters && (
@@ -602,9 +621,9 @@ export default function InventoryPage(): React.ReactElement {
                 </Button>
               ) : (
                 <Group gap="xs" justify="center">
-                  {leavesOutInactive && (
-                    <Button variant="default" onClick={() => setActiveOnly(false)}>
-                      Include inactive products
+                  {(leavesOutInactive || params.isActive === 'false') && (
+                    <Button variant="default" onClick={() => update({ is_active: 'all' })}>
+                      Include {leavesOutInactive ? 'inactive' : 'active'} products
                     </Button>
                   )}
                   {hasFilters && (

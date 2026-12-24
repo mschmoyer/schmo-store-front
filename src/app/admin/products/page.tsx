@@ -79,12 +79,7 @@ import { InlineEdit } from '@/components/admin/catalog/InlineEdit';
 import { BulkBar, type BulkRequest } from '@/components/admin/catalog/BulkBar';
 import { ImportModal } from '@/components/admin/catalog/ImportModal';
 import { downloadWithAuth } from '@/components/admin/catalog/download';
-import {
-  CATALOG_VIEWS,
-  DEFAULT_CATALOG_VIEW,
-  useCatalogParams,
-  type CatalogViewKey
-} from '@/components/admin/catalog/useCatalogParams';
+import { CATALOG_VIEWS, useCatalogParams, type CatalogViewKey } from '@/components/admin/catalog/useCatalogParams';
 import table from '@/components/admin/adminTable.module.css';
 import styles from './products.module.css';
 
@@ -98,6 +93,8 @@ interface CatalogRow {
   featured_image_url: string | null;
   base_price: number;
   sale_price: number | null;
+  /** Charged instead of the price and the sale price when set. */
+  override_price: number | null;
   cost_price: number | null;
   effective_price: number;
   margin_percent: number | null;
@@ -236,6 +233,18 @@ export default function ProductsAdminPage(): React.ReactElement {
       .catch(() => setCategories([]));
   }, [authFetch]);
 
+  /* A remembered filter can outlive the thing it names. Left alone it shows an empty list beside a
+   * control that looks unset. */
+  useEffect(() => {
+    if (
+      params.categoryId &&
+      categories.length > 0 &&
+      !categories.some((category) => category.value === params.categoryId)
+    ) {
+      update({ category_id: null }, { replace: true });
+    }
+  }, [categories, params.categoryId, update]);
+
   /* Debounced search. One timer, cleared on every keystroke, so exactly one request is made per
    * pause — the previous version raced its own debounce against an effect and fired roughly two
    * requests per character. */
@@ -321,6 +330,7 @@ export default function ProductsAdminPage(): React.ReactElement {
                   payload.data.product.sale_price === null
                     ? null
                     : Number(payload.data.product.sale_price),
+                override_price: Number(payload.data.product.override_price) || null,
                 cost_price:
                   payload.data.product.cost_price === null
                     ? null
@@ -405,9 +415,9 @@ export default function ProductsAdminPage(): React.ReactElement {
   );
 
   const viewCounts: Record<CatalogViewKey, number | undefined> = {
+    all: statistics?.total,
     active: statistics?.active,
     draft: statistics?.draft,
-    all: statistics?.total,
     incomplete: statistics?.incomplete,
     low_stock: statistics?.lowStock,
     out_of_stock: statistics?.outOfStock,
@@ -415,12 +425,11 @@ export default function ProductsAdminPage(): React.ReactElement {
     negative_margin: statistics?.negativeMargin
   };
 
-  /* Why the list is empty. A store whose products are all drafts opens on an empty Active view, and
-   * must not be told it has no products. */
-  const catalogueEmpty = statistics?.total === 0 && !hasFilters;
-  const nothingActive =
-    params.view === DEFAULT_CATALOG_VIEW && !hasFilters && !catalogueEmpty;
-  const viewIsActiveOnly = 'is_active' in CATALOG_VIEWS[params.view].params && params.view !== 'draft';
+  /* The page opens on Active, so an empty list no longer means an empty catalogue: a store whose
+   * products are all drafts has to be told so, and shown the way to them. */
+  const catalogEmpty = !hasFilters && (params.view === 'all' || statistics?.total === 0);
+
+  const viewIsActiveOnly = params.view !== 'all' && params.view !== 'draft';
 
   const showingFrom = total === 0 ? 0 : (params.page - 1) * params.limit + 1;
   const showingTo = Math.min(params.page * params.limit, total);
@@ -531,7 +540,7 @@ export default function ProductsAdminPage(): React.ReactElement {
       <Paper withBorder radius="md" className={styles.panel}>
         <Tabs
           value={params.view}
-          onChange={(value) => setView((value ?? DEFAULT_CATALOG_VIEW) as CatalogViewKey)}
+          onChange={(value) => setView((value ?? 'all') as CatalogViewKey)}
           keepMounted={false}
         >
           <Tabs.List className={styles.tabs}>
@@ -666,40 +675,36 @@ export default function ProductsAdminPage(): React.ReactElement {
              */
           !error && rows.length === 0 ? (
           <EmptyState
-            title={
-              catalogueEmpty
-                ? 'No products yet'
-                : nothingActive
-                  ? 'No active products'
-                  : 'Nothing matches that'
-            }
+            title={catalogEmpty ? 'No products yet' : 'Nothing matches that'}
             description={
-              catalogueEmpty
+              catalogEmpty
                 ? 'Sync your ShipStation catalogue, or add a product by hand.'
-                : nothingActive
-                  ? 'Shoppers see a product once you publish it. Drafts are in their own tab.'
-                  : viewIsActiveOnly
+                : hasFilters
+                  ? viewIsActiveOnly
                     ? 'This view shows active products only.'
-                    : 'Try a different view, or clear the filters to see the whole catalogue.'
+                    : 'Try a different view, or clear the filters.'
+                  : `There may be products outside the ${CATALOG_VIEWS[params.view].label} view.`
             }
             action={
-              catalogueEmpty ? (
+              catalogEmpty ? (
                 <Button component={Link} href="/admin/products/new" leftSection={<IconPlus size={16} />}>
                   Add product
                 </Button>
-              ) : (
+              ) : hasFilters ? (
                 <Group gap="xs" justify="center">
                   {viewIsActiveOnly && (
                     <Button variant="default" onClick={includeInactive}>
-                      {nothingActive ? 'Show all products' : 'Include inactive products'}
+                      Include inactive products
                     </Button>
                   )}
-                  {hasFilters && (
-                    <Button variant="default" onClick={clearFilters}>
-                      Clear filters
-                    </Button>
-                  )}
+                  <Button variant="default" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
                 </Group>
+              ) : (
+                <Button variant="default" onClick={() => setView('all')}>
+                  Show all products
+                </Button>
               )
             }
           />
@@ -841,10 +846,16 @@ export default function ProductsAdminPage(): React.ReactElement {
                         onMoveDown={() => focusCell(index + 1, 'price')}
                         cellKey="price"
                       />
-                      {row.sale_price !== null && (
+                      {row.override_price ? (
                         <div className={table.sub}>
-                          on sale at <Price value={row.sale_price} />
+                          override <Price value={row.override_price} />
                         </div>
+                      ) : (
+                        row.sale_price !== null && (
+                          <div className={table.sub}>
+                            on sale at <Price value={row.sale_price} />
+                          </div>
+                        )
                       )}
                     </Table.Td>
 
@@ -975,8 +986,8 @@ export default function ProductsAdminPage(): React.ReactElement {
         opened={importOpen}
         onClose={() => setImportOpen(false)}
         onImported={async (created) => {
-          /* New rows arrive as drafts, which the default view leaves out. */
-          if (created > 0 && params.view !== 'draft' && params.view !== 'all') setView('draft');
+          /* New rows arrive as drafts, which every other view but All leaves out. */
+          if (created > 0 && viewIsActiveOnly) setView('draft');
           else await load();
         }}
       />

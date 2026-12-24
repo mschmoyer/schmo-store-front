@@ -11,7 +11,7 @@
 export const ATTENTION_LABELS: Record<string, string> = {
   /* First because it is the only one that puts a product on sale for nothing. `base_price` is NOT
    * NULL and the sync defaults it to zero, and the cart treats zero as a deliberate giveaway. */
-  no_price: 'No price — this would sell for nothing',
+  no_price: 'No price, so this would sell for nothing',
   no_image: 'No image',
   no_description: 'No description',
   no_category: 'Not in a category',
@@ -19,6 +19,18 @@ export const ATTENTION_LABELS: Record<string, string> = {
   no_seo: 'No SEO title or description',
   out_of_stock: 'Out of stock',
   negative_margin: 'Selling at or below cost'
+};
+
+/** The same problems where there is room for two words beside a section's name. */
+export const ATTENTION_SHORT: Record<string, string> = {
+  no_price: 'No price',
+  no_image: 'No image',
+  no_description: 'No description',
+  no_category: 'No category',
+  no_cost: 'No cost',
+  no_seo: 'No title',
+  out_of_stock: 'Out of stock',
+  negative_margin: 'Below cost'
 };
 
 /**

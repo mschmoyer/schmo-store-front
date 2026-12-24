@@ -157,14 +157,4 @@ async function order(number: string, total: number, daysAgo: number, products: s
     expect(csv).toContain(ACTIVE);
     expect(csv).not.toContain(DRAFT);
   });
-
-  it('treats a hidden size of an active product as inactive', async () => {
-    await db.query(
-      'UPDATE product_variants SET is_active = FALSE WHERE store_id = $1 AND sku = $2', [storeId, ACTIVE]);
-    const { items, statistics } = await read(inventoryRoute, '?is_active=true');
-    await db.query(
-      'UPDATE product_variants SET is_active = TRUE WHERE store_id = $1 AND sku = $2', [storeId, ACTIVE]);
-    expect(items).toEqual([]);
-    expect(statistics).toMatchObject({ total: 0, inactive: 2 });
-  });
 });

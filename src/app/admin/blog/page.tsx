@@ -39,6 +39,7 @@ import {
   truncateText
 } from '@/lib/blogHelpers';
 import { BlogEmptyState } from '@/components/blog/BlogEmptyState';
+import { useStoredSetting } from '@/hooks/useStoredSetting';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { TableSkeleton } from '@/components/admin/AdminSkeletons';
 import { EmptyState } from '@/components/ui';
@@ -53,10 +54,13 @@ export default function AdminBlogPage() {
     total: 0,
     totalPages: 0
   });
-  const [filters, setFilters] = useState({
-    status: '',
-    search: ''
+  const [status, setStatus] = useStoredSetting<string>({
+    page: 'blog',
+    name: 'status',
+    fallback: '',
+    allowed: ['', 'published', 'draft', 'scheduled']
   });
+  const [search, setSearch] = useState('');
   const [stats, setStats] = useState<BlogStats | null>(null);
   const [selectedPost, setSelectedPost] = useState<BlogPost | null>(null);
   const [deleteModalOpened, { open: openDeleteModal, close: closeDeleteModal }] = useDisclosure(false);
@@ -72,8 +76,8 @@ export default function AdminBlogPage() {
         queryParams.set('page', pagination.page.toString());
         queryParams.set('limit', pagination.limit.toString());
         
-        if (filters.status) queryParams.set('status', filters.status);
-        if (filters.search) queryParams.set('search', filters.search);
+        if (status) queryParams.set('status', status);
+        if (search) queryParams.set('search', search);
 
 
         const response = await fetch(`/api/blog/admin?${queryParams.toString()}`);
@@ -99,7 +103,7 @@ export default function AdminBlogPage() {
     };
 
     fetchPosts();
-  }, [pagination.page, pagination.limit, filters]);
+  }, [pagination.page, pagination.limit, status, search]);
 
   // Fetch blog statistics
   useEffect(() => {
@@ -291,8 +295,8 @@ export default function AdminBlogPage() {
             <TextInput
               placeholder="Search posts..."
               leftSection={<IconSearch size={16} />}
-              value={filters.search}
-              onChange={(e) => setFilters(prev => ({ ...prev, search: e.target.value }))}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
               style={{ flex: 1 }}
               styles={{
                 input: {
@@ -312,8 +316,11 @@ export default function AdminBlogPage() {
                 { value: 'draft', label: 'Draft' },
                 { value: 'scheduled', label: 'Scheduled' }
               ]}
-              value={filters.status}
-              onChange={(value) => setFilters(prev => ({ ...prev, status: value || '' }))}
+              value={status}
+              onChange={(value) => {
+                setStatus(value || '');
+                handlePageChange(1);
+              }}
               styles={{
                 input: {
                   backgroundColor: 'var(--surface-2)',
@@ -339,7 +346,7 @@ export default function AdminBlogPage() {
             <TableSkeleton rows={5} columns={4} label="Loading blog posts" />
           ) : posts.length === 0 ? (
             // Show enhanced empty state only when no filters are applied
-            filters.search || filters.status ? (
+            search || status ? (
               <EmptyState
                 titleAs="p"
                 title="No posts match these filters"
@@ -347,7 +354,10 @@ export default function AdminBlogPage() {
                 action={
                   <Button
                     variant="default"
-                    onClick={() => setFilters({ ...filters, search: '', status: '' })}
+                    onClick={() => {
+                      setSearch('');
+                      setStatus('');
+                    }}
                   >
                     Clear filters
                   </Button>

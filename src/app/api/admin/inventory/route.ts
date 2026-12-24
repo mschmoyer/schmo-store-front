@@ -24,16 +24,13 @@ import { suggestReorderPoint } from '@/lib/inventory/reorder';
 import {
   INVENTORY_STATE_SQL,
   INVENTORY_SELECT,
-  VARIANT_ACTIVE_SQL,
   VARIANT_PRICE_SQL,
   buildInventoryOrderBy,
   buildInventoryWhere,
   inventoryFrom,
-  resolveActive,
+  readInventoryFilters,
   resolveDirection,
-  resolveInventorySort,
-  resolveInventoryState,
-  type InventoryFilters
+  resolveInventorySort
 } from './_lib/query';
 
 /** Hard ceiling on page size. The export route exists for "give me everything". */
@@ -65,15 +62,7 @@ export async function GET(request: NextRequest) {
     );
     const offset = (page - 1) * limit;
 
-    const filters: InventoryFilters = {
-      search: searchParams.get('search')?.trim() || undefined,
-      state: resolveInventoryState(searchParams.get('state')),
-      categoryId: searchParams.get('category_id') || undefined,
-      supplierId: searchParams.get('supplier_id') || undefined,
-      locationId: searchParams.get('location_id') || undefined,
-      vendor: searchParams.get('vendor') || undefined,
-      isActive: resolveActive(searchParams.get('is_active'))
-    };
+    const filters = readInventoryFilters(searchParams);
 
     const sortKey = resolveInventorySort(searchParams.get('sort_by'));
     const direction = resolveDirection(searchParams.get('sort_order'));
@@ -139,7 +128,7 @@ export async function GET(request: NextRequest) {
         `SELECT COUNT(*)::int AS total
            FROM product_variants v
            JOIN products p ON p.id = v.product_id AND p.store_id = v.store_id
-          WHERE v.store_id = $1 AND ${VARIANT_ACTIVE_SQL} IS NOT TRUE`,
+          WHERE v.store_id = $1 AND p.is_active IS NOT TRUE`,
         [user.storeId]
       ),
       db.query(

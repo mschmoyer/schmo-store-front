@@ -41,6 +41,7 @@ import { PublishDialog } from './chrome/PublishDialog';
 import type { SaveState } from './chrome/SaveStatus';
 import { TopBar } from './chrome/TopBar';
 import { contrastFindings, hasBlockingFinding } from './contrast/findings';
+import { useStoredSetting } from '@/hooks/useStoredSetting';
 import { PreviewFrame, type ViewportId } from './preview/PreviewFrame';
 import { AddSectionPicker } from './rail/AddSectionPicker';
 import { Rail } from './rail/Rail';
@@ -91,7 +92,12 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
   const [bootError, setBootError] = React.useState<string | null>(null);
   const [meta, setMeta] = React.useState({ storeId: '', storeSlug: '', storeName: '' });
   const [previewSrc, setPreviewSrc] = React.useState<string | null>(null);
-  const [viewport, setViewport] = React.useState<ViewportId>('desktop');
+  const [viewport, setViewport] = useStoredSetting<ViewportId>({
+    page: 'customizer',
+    name: 'viewport',
+    fallback: 'desktop',
+    allowed: ['desktop', 'tablet', 'mobile'],
+  });
   const [saveState, setSaveState] = React.useState<SaveState>('idle');
   const [lastSavedAt, setLastSavedAt] = React.useState<number | null>(null);
   const [publishing, setPublishing] = React.useState(false);
