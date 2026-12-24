@@ -126,9 +126,6 @@ export function TopBar({
             </Tooltip>
           );
         })}
-        <span className={styles.viewportSize} aria-live="polite">
-          {VIEWPORTS[viewport].width ? `${VIEWPORTS[viewport].width}px` : 'Fluid'}
-        </span>
       </div>
 
       <div className={styles.toolGroup} role="group" aria-label="History">

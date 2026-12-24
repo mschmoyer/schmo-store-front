@@ -142,14 +142,6 @@
   box-shadow: var(--focus-ring);
 }
 
-.viewportSize {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-tertiary);
-  padding: 0 4px;
-  white-space: nowrap;
-}
-
 /* -- Save status --------------------------------------------------------- */
 
 .status {
