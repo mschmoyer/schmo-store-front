@@ -445,7 +445,7 @@ export const sectionSchema = z.object({
     .regex(/^[a-zA-Z0-9_-]+$/, 'Section ids may only contain letters, numbers, - and _'),
   type: sectionTypeSchema,
   enabled: z.boolean(),
-  settings: z.record(z.unknown()).default({}),
+  settings: z.record(z.string(), z.unknown()).default({}),
 });
 
 /** Maximum sections a single home page may hold. */
