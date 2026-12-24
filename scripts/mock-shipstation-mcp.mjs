@@ -42,7 +42,11 @@ const json = (body, status = 200, headers = {}) =>
  * @returns The handler, and levers for tests.
  */
 export function mockShipStationMcp({ origin, api }) {
-  const clients = new Map();
+  // The id carries the registration, so restarting the mock does not strand one the app has stored.
+  const clientFor = (id) => {
+    const [, uris] = id?.match(/^mock-client-[^.]+\.(.+)$/) ?? [];
+    return uris && { client_id: id, redirect_uris: JSON.parse(Buffer.from(uris, 'base64url').toString()) };
+  };
   const codes = new Map();
   const accessTokens = new Set();
   const refreshTokens = new Set();
@@ -67,7 +71,7 @@ export function mockShipStationMcp({ origin, api }) {
      */
     decide(href, approved = true) {
       const query = new URL(href).searchParams;
-      const client = clients.get(query.get('client_id'));
+      const client = clientFor(query.get('client_id'));
       const redirectUri = query.get('redirect_uri');
       if (!client?.redirect_uris.includes(redirectUri)) throw new Error('Unknown client or redirect');
       if (query.get('code_challenge_method') !== 'S256') throw new Error('PKCE is required');
@@ -99,7 +103,7 @@ export function mockShipStationMcp({ origin, api }) {
   const token = async (request) => {
     const form = new URLSearchParams(await request.text());
     const clientId = form.get('client_id');
-    if (!clients.has(clientId)) return json({ error: 'invalid_client' }, 401);
+    if (!clientFor(clientId)) return json({ error: 'invalid_client' }, 401);
 
     if (form.get('grant_type') === 'refresh_token') {
       mock.refreshes += 1;
@@ -224,9 +228,9 @@ export function mockShipStationMcp({ origin, api }) {
       });
     }
     if (pathname === '/register' && request.method === 'POST') {
-      const client = { ...(await request.json()), client_id: `mock-client-${randomUUID()}` };
-      clients.set(client.client_id, client);
-      return json(client, 201);
+      const details = await request.json();
+      const uris = Buffer.from(JSON.stringify(details.redirect_uris)).toString('base64url');
+      return json({ ...details, client_id: `mock-client-${randomUUID()}.${uris}` }, 201);
     }
     if (pathname === '/token' && request.method === 'POST') return token(request);
     if (pathname === '/authorize') {

@@ -93,22 +93,32 @@ async function discover(
 /**
  * Our client id at ShipStation, registering for one if this deployment has none.
  *
+ * Also registers again for someone whose last try never came back. If ShipStation has dropped our
+ * registration it says so on its own page and we are never told, so without this every merchant would be
+ * sent to the same dead end for good.
+ *
+ * @param userId - Who is signing in.
  * @param server - Authorization server address.
  * @param metadata - Its metadata.
  * @param fetchFn - Reaches ShipStation.
  * @returns The client id.
  */
 async function clientIdFor(
+  userId: string,
   server: string,
   metadata: AuthorizationServerMetadata,
   fetchFn: ReturnType<typeof impatient>
 ): Promise<string> {
   const key = [metadata.issuer, shipStationRedirectUri()];
-  const known = await db.query<{ client_id: string }>(
-    'SELECT client_id FROM shipstation_oauth_clients WHERE issuer = $1 AND redirect_uri = $2',
-    key
+  const found = await db.query<{ client_id: string; suspect: boolean }>(
+    `SELECT c.client_id,
+            EXISTS (SELECT 1 FROM shipstation_oauth_attempts a
+                     WHERE a.client_id = c.client_id AND a.user_id = $3) AS suspect
+       FROM shipstation_oauth_clients c WHERE c.issuer = $1 AND c.redirect_uri = $2`,
+    [...key, userId]
   );
-  if (known.rows[0]) return known.rows[0].client_id;
+  const known = found.rows[0];
+  if (known && !known.suspect) return known.client_id;
 
   const registered = await registerClient(server, {
     metadata,
@@ -123,12 +133,15 @@ async function clientIdFor(
       token_endpoint_auth_method: 'none',
     },
   });
-  // Two merchants can be first at once. Both registrations work; keep one.
+  // Two merchants can get here at once. Both registrations work; keep the first, unless it is the one
+  // being replaced.
   const kept = await db.query<{ client_id: string }>(
-    `INSERT INTO shipstation_oauth_clients (issuer, redirect_uri, client_id) VALUES ($1, $2, $3)
-     ON CONFLICT (issuer, redirect_uri) DO UPDATE SET client_id = shipstation_oauth_clients.client_id
+    `INSERT INTO shipstation_oauth_clients AS c (issuer, redirect_uri, client_id) VALUES ($1, $2, $3)
+     ON CONFLICT (issuer, redirect_uri) DO UPDATE
+       SET client_id = CASE WHEN c.client_id = $4::text THEN EXCLUDED.client_id ELSE c.client_id END,
+           registered_at = CASE WHEN c.client_id = $4::text THEN now() ELSE c.registered_at END
      RETURNING client_id`,
-    [...key, registered.client_id]
+    [...key, registered.client_id, known?.client_id ?? null]
   );
   return kept.rows[0].client_id;
 }
@@ -156,7 +169,7 @@ export async function startSignIn(
 ): Promise<string> {
   const fetchFn = impatient(fetchImpl);
   const { server, metadata } = await discover(fetchFn);
-  const clientId = await clientIdFor(server, metadata, fetchFn);
+  const clientId = await clientIdFor(input.userId, server, metadata, fetchFn);
 
   const state = generateToken();
   const { authorizationUrl, codeVerifier } = await startAuthorization(server, {

@@ -60,7 +60,8 @@ const INVENTORY_URL = `${shipStationBaseUrl()}/v2/inventory`;
 const WAREHOUSES_URL = `${shipStationBaseUrl()}/v2/warehouses`;
 
 export interface ShipStationProduct {
-  product_id?: string;
+  /** An integer on the wire, text in our tables. */
+  product_id?: number | string;
   sku?: string;
   name?: string;
   description?: string;

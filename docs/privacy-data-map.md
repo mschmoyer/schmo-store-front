@@ -16,6 +16,7 @@ Owner decisions live in `src/components/marketing/data/legal.ts`.
 | Store visits, hashed IP, DNT and GPC honoured | `lib/analytics/storefront-clicks.ts`, `hooks/useStorefrontClickTracking.ts` |
 | Home page creates visit IDs regardless of DNT | `lib/analytics.ts` |
 | AI tools send store and product text, no orders | `api/admin/ai/**`, `lib/prompts/**` |
+| Not in the policy: importing a web page contacts that site from our server, and its images load in the merchant's browser without a referrer. Nothing about the merchant is sent | `lib/net/public-fetch.ts`, `components/admin/catalog/from-page/PageImages.tsx` |
 | Application servers in the US | `vercel.json` (`iad1`) |
 
 ## Gaps between the code and any policy

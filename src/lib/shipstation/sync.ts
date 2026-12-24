@@ -23,6 +23,7 @@ import { enqueueOrderEmail } from '@/lib/email/order-emails';
 import { isDeadImage } from '@/lib/media/references';
 import { shipStationFetch, type ShipStationFetchOptions } from './client';
 import type { ShipStationCredential } from './credential';
+import { describeConflicts, type CatalogueRecord, type SkuConflict } from './skuConflicts';
 import { toStoredWeight, type ShipStationWeight } from './weight';
 
 /** Result of syncing a single page. */
@@ -37,8 +38,10 @@ export interface PageSyncResult {
   hasMore: boolean;
   /** Where the next page starts, for the collections that page by cursor. Pass it back. */
   cursor?: string;
-  /** SKUs the merchant has to look at, a sentence each. Nothing failed, but something is not matched. */
+  /** What did not match, a sentence per item, judged from this page alone. Nothing failed. */
   warnings?: string[];
+  /** The same before judging, for a caller that reads every page. */
+  catalogue?: { records: CatalogueRecord[]; conflicts: SkuConflict[] };
 }
 
 /** The paging part of a V2 list response. */
@@ -630,7 +633,8 @@ export async function syncInventoryLocationsPage(
 
 /** A ShipStation catalogue product, as the (undocumented) `/v2/products` feed returns it. */
 interface ShipStationProduct {
-  product_id: string;
+  /** An integer on the wire and text in our tables. Convert before comparing: `'1' === 1` is false. */
+  product_id: number | string;
   sku?: string;
   name?: string;
   description?: string;
@@ -725,8 +729,8 @@ async function resolveCategoryId(
   return id;
 }
 
-/** What became of a ShipStation record: no variant here, linked, or matched with something to report. */
-export type VariantLink = { outcome: 'none' | 'linked' } | { outcome: 'check'; warning: string };
+/** What became of a ShipStation record: no variant here, linked, or left alone as a contradiction. */
+export type VariantLink = { outcome: 'none' | 'linked' } | { outcome: 'check'; conflict: SkuConflict };
 
 /**
  * Match a ShipStation product to a variant of a product that has options.
@@ -742,7 +746,7 @@ export type VariantLink = { outcome: 'none' | 'linked' } | { outcome: 'check'; w
  * @param shipStationId - ShipStation's product id, or null when the record has none.
  * @param sku - ShipStation's SKU.
  * @param weight - ShipStation's weight, if any.
- * @returns What happened, with the merchant's warning when the two sides disagree.
+ * @returns What happened, with what disagreed when the record was left alone.
  */
 export async function linkVariant(
   client: PoolClient,
@@ -751,30 +755,40 @@ export async function linkVariant(
   sku: string,
   weight: ShipStationWeight | null | undefined
 ): Promise<VariantLink> {
-  const { rows } = await client.query<{ id: string; sku: string; shipstation_product_id: string | null }>(
-    `SELECT v.id, v.sku, v.shipstation_product_id FROM product_variants v
-      WHERE v.store_id = $1 AND (v.shipstation_product_id = $2::text OR lower(v.sku) = lower($3))
-        AND EXISTS (SELECT 1 FROM product_options o
-                     WHERE o.product_id = v.product_id AND o.store_id = v.store_id)`,
+  // Includes products without options, whose one variant mirrors their SKU: the record's SKU may
+  // belong to one of those while its id is linked to a size.
+  const { rows } = await client.query<{
+    id: string;
+    sku: string;
+    shipstation_product_id: string | null;
+    has_options: boolean;
+  }>(
+    `SELECT v.id, v.sku, v.shipstation_product_id,
+            EXISTS (SELECT 1 FROM product_options o
+                     WHERE o.product_id = v.product_id AND o.store_id = v.store_id) AS has_options
+       FROM product_variants v
+      WHERE v.store_id = $1 AND (v.shipstation_product_id = $2::text OR lower(v.sku) = lower($3))`,
     [storeId, shipStationId, sku]
   );
-  if (rows.length === 0) return { outcome: 'none' };
+  if (!rows.some((row) => row.has_options)) return { outcome: 'none' };
 
-  const byId = rows.find((row) => shipStationId !== null && row.shipstation_product_id === shipStationId);
-  const bySku = rows.find((row) => sameSku(row.sku, sku));
-  if (!bySku) return { outcome: 'check', warning: changedSku(byId?.sku ?? '', sku) };
-  if (byId && byId !== bySku) {
-    return {
-      outcome: 'check',
-      warning: `ShipStation's ${sku} was linked to ${byId.sku} here. Check which is right.`
-    };
+  const holder = rows.find((row) => sameSku(row.sku, sku));
+  if (shipStationId !== null && holder?.shipstation_product_id !== shipStationId) {
+    const linked = rows.find(
+      (row) => row.has_options && row !== holder && row.shipstation_product_id === shipStationId
+    );
+    if (linked || holder?.shipstation_product_id) {
+      return {
+        outcome: 'check',
+        conflict: {
+          record: { id: shipStationId, sku },
+          linkedSku: linked?.sku ?? null,
+          holder: holder ? { sku: holder.sku, linkId: holder.shipstation_product_id } : null
+        }
+      };
+    }
   }
-  if (!byId && shipStationId !== null && bySku.shipstation_product_id) {
-    return {
-      outcome: 'check',
-      warning: `More than one ShipStation product has used SKU ${sku}. The first one stays linked.`
-    };
-  }
+  if (!holder?.has_options) return { outcome: 'none' };
 
   const stored = toStoredWeight(weight);
   await client.query(
@@ -787,20 +801,9 @@ export async function linkVariant(
       WHERE id = $1 AND store_id = $2
         AND (shipstation_product_id IS DISTINCT FROM COALESCE($3::text, shipstation_product_id)
              OR (weight IS NULL AND $4::numeric IS NOT NULL))`,
-    [bySku.id, storeId, shipStationId, stored?.value ?? null, stored?.unit ?? 'lb']
+    [holder.id, storeId, shipStationId, stored?.value ?? null, stored?.unit ?? 'lb']
   );
   return { outcome: 'linked' };
-}
-
-/**
- * The warning for one item that has a different SKU on each side.
- *
- * @param ours - The SKU here.
- * @param theirs - The SKU in ShipStation.
- * @returns A sentence for the merchant.
- */
-function changedSku(ours: string, theirs: string): string {
-  return `${ours} here is ${theirs} in ShipStation, so its stock is not updating. Make them match.`;
 }
 
 /**
@@ -829,27 +832,28 @@ export async function syncProductsPage(
     throw new Error(response.status === 404 ? PRODUCTS_ENDPOINT_UNAVAILABLE : response.error);
   }
 
-  // The id arrives as a number, and is text everywhere here. Unconverted, it never equals itself.
-  const products = (response.data.products ?? []).map((product) => ({
-    ...product,
-    product_id: String(product.product_id)
-  }));
+  const products = (response.data.products ?? []).map((product) => {
+    const id = String(product.product_id);
+    return { ...product, product_id: id, sku: product.sku?.trim() || id };
+  });
+  const records = products.map(({ product_id: id, sku }) => ({ id, sku }));
+  const hasMore = products.length === PAGE_SIZE;
 
   const counts = await db.transaction(async (client) => {
     const categoryCache = new Map<string, string>();
     let added = 0;
     let updated = 0;
     let deadImages = 0;
-    const warnings: string[] = [];
+    const conflicts: SkuConflict[] = [];
 
     for (const product of products) {
-      const sku = product.sku?.trim() || product.product_id;
+      const { sku } = product;
 
       // A size or colour of something already here. Importing it would make a second product
       // competing for the variant's SKU.
       const link = await linkVariant(client, storeId, product.product_id, sku, product.weight);
       if (link.outcome === 'check') {
-        warnings.push(link.warning);
+        conflicts.push(link.conflict);
         continue;
       }
       if (link.outcome === 'linked') {
@@ -878,19 +882,24 @@ export async function syncProductsPage(
 
       // ShipStation allows two products to share a SKU; a store here does not. The first one linked
       // keeps it, and the other is reported rather than allowed to abort the page.
-      const clash = await client.query<{ sku_taken: boolean | null; slug_taken: boolean | null }>(
-        `SELECT bool_or(lower(sku) = lower($3)) AS sku_taken, bool_or(slug = $4) AS slug_taken
-           FROM products
-          WHERE store_id = $1 AND (lower(sku) = lower($3) OR slug = $4)
-            AND shipstation_product_id IS DISTINCT FROM $2`,
+      const near = await client.query<{ sku: string; slug: string; link: string | null }>(
+        `SELECT sku, slug, shipstation_product_id AS link FROM products
+          WHERE store_id = $1
+            AND (lower(sku) = lower($3) OR slug = $4 OR shipstation_product_id = $2)`,
         [storeId, product.product_id, sku, baseSlug]
       );
-      if (clash.rows[0]?.sku_taken) {
-        warnings.push(`More than one ShipStation product has used SKU ${sku}. The first one stays linked.`);
+      const others = near.rows.filter((row) => row.link !== product.product_id);
+      const holder = others.find((row) => sameSku(row.sku, sku));
+      if (holder) {
+        conflicts.push({
+          record: { id: product.product_id, sku },
+          linkedSku: near.rows.find((row) => row.link === product.product_id)?.sku ?? null,
+          holder: { sku: holder.sku, linkId: holder.link }
+        });
         continue;
       }
       // "A 1" and "A-1" are different SKUs that make the same slug.
-      const slug = clash.rows[0]?.slug_taken ? `${baseSlug}-${product.product_id}` : baseSlug;
+      const slug = others.some((row) => row.slug === baseSlug) ? `${baseSlug}-${product.product_id}` : baseSlug;
 
       /*
        * FIELD OWNERSHIP.
@@ -973,7 +982,14 @@ export async function syncProductsPage(
         continue;
       }
 
-      if (!sameSku(result.rows[0].sku, sku)) warnings.push(changedSku(result.rows[0].sku, sku));
+      // The merchant owns this product's SKU, so the upsert kept it.
+      if (!sameSku(result.rows[0].sku, sku)) {
+        conflicts.push({
+          record: { id: product.product_id, sku },
+          linkedSku: result.rows[0].sku,
+          holder: null
+        });
+      }
 
       if (result.rows[0]?.was_update) {
         updated++;
@@ -982,6 +998,7 @@ export async function syncProductsPage(
       }
     }
 
+    const warnings = describeConflicts(conflicts, records, page === 1 && !hasMore);
     if (warnings.length > 0) {
       console.warn(
         `ShipStation products page ${page} for store ${storeId}: ${warnings.length} to check. ` +
@@ -995,15 +1012,16 @@ export async function syncProductsPage(
       );
     }
 
-    return { added, updated, warnings };
+    return { added, updated, warnings, conflicts };
   });
 
   return {
     processed: products.length,
     added: counts.added,
     updated: counts.updated,
-    hasMore: products.length === PAGE_SIZE,
-    warnings: counts.warnings
+    hasMore,
+    warnings: counts.warnings,
+    catalogue: { records, conflicts: counts.conflicts }
   };
 }
 

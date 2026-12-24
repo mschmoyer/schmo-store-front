@@ -2,7 +2,7 @@
 
 ## 2026-12-24
 
-### Connect ShipStation by signing in (3.24.0)
+### Connect ShipStation by signing in (3.25.0)
 
 **Problem**: connecting meant finding an API key in ShipStation's settings and pasting it. ShipStation now has an
 MCP server that merchants can sign in to.
@@ -10,7 +10,6 @@ MCP server that merchants can sign in to.
 - [x] **Connect with ShipStation** is the main way in, in setup and on Integrations. The API key is one click behind it
 - [x] Import, sync, orders out, tracking back and webhooks work the same for both
 - [x] Tokens renew themselves. When ShipStation ends a sign-in, the card asks the merchant to reconnect
-- [x] Products with options no longer look like duplicates on a second sync when their id arrives as a number
 - [x] `/api/warehouses` and `/api/inventory` go through `shipStationFetch`, so they retry
 - [ ] **Sign in to the real ShipStation once, and send one order, before relying on this.** Everything so far ran
       against a stand-in. Unknown: whether it accepts our registration, how long tokens last, the shape of the
@@ -28,6 +27,23 @@ an order would go to whichever answered.
 
 **A partial list fails the sync.** The tools hand over whole lists with no way to ask for page 2. If one ever comes
 back short, importing it would look like success with products missing.
+
+### ShipStation SKU warnings that were not true
+
+**Problem**: a store got 7 SKU issues from a sync and 13 from the next, with nothing changed. ShipStation
+sends `product_id` as an integer; `linkVariant` compared it to our text with `===`, so from its second sync
+on every linked size was called a duplicate. Every fake sent strings, so no test could see it.
+
+- [x] Ids are converted once, where the product list is read
+- [x] Warnings are worded after the whole list has been read: a real duplicate, an old link and a changed SKU
+      are now different sentences, one per item
+- [x] The Sync message lists every warning instead of five
+- [x] `npm run shipstation:relink` moves one old link; `docs/shipstation-links.md` says when to
+- [ ] Owner: after deploy, sync Schmo Store once and act on what is left, per that document
+- [ ] Let a merchant move an old link from the admin, and set a ShipStation product aside so it is not imported
+
+**Links are never moved automatically.** The record a link leaves behind is imported as a new product by the
+next sync, and published if it is active. Stock and orders go by SKU, so an old link can wait for a person.
 
 ### Dependencies with known vulnerabilities (3.22.2)
 
@@ -4743,3 +4759,36 @@ is not supported.
       address may have 10 unpaid checkouts open, of at most 99 of an item.
 - [ ] On checkout, leaving an address field reprices the cart and disables the pay button for a moment, so a
       click at that instant is lost. Older than this change.
+
+## A product can start from a web page (2026-12-24)
+
+- [x] Products → More → "Import from a web page": a link, a review with every field editable, then a draft
+- [x] `src/lib/net/public-fetch.ts`, the way to fetch any address a user supplied
+- [x] Name, description, brand, type, SKU, barcode, weight, price, images and options from published data
+- [x] Images copied into the store's library
+
+**Why**: moving products from a supplier or an old shop meant copying each field and image by hand.
+
+### Decisions
+
+**No AI.** Shops publish this data for search engines, and an exact copy beats a guess. A model would help
+only on pages without it, and it can invent a price. `docs/product-page-import.md` has the comparison and
+how one would be added.
+
+**The importer cannot publish.** The save body has no status, so this is not a rule somebody can forget.
+
+**The page's price is a question.** It may be what the merchant charges or what they pay.
+
+**A site that refuses is left alone.** An early version let a merchant upload a saved copy of the page
+instead. It was removed: that treats a refusal as a detour. The way on is the ordinary "Add product" form.
+
+**`htmlparser2` 12 is declared, not a new package.** `sanitize-html` already brought it in. `sanitize-html`
+itself cannot do this job: it hides what is inside scripts, which is where shops publish product data.
+
+**No migration and no source address.** PR 25 adds `products.sourcing_url`, so storing it waits for that.
+
+### TODO
+
+- [ ] After PR 25 merges, offer to keep the page as the product's sourcing link.
+- [ ] Read WooCommerce's variants, which are only in its own page script.
+- [ ] Decide whether pages without product data come up often enough to justify an AI fallback.

@@ -257,11 +257,20 @@ describe('signing in', () => {
     expect(requests.filter((request) => request.endsWith('/token'))).toEqual([]);
   });
 
-  it('registers once, and again only when ShipStation has forgotten us', async () => {
+  it('registers once for everyone, and again for a merchant whose last try never came back', async () => {
+    const [one, two] = [await newMerchant(), await newMerchant()];
+    const client = async (merchant: Merchant) => new URL((await press(merchant)).body.url).searchParams.get('client_id');
+    const first = await client(one);
+    expect(await client(two)).toBe(first);
+    // ShipStation says "unknown app" on its own page, so not coming back is all we would ever see.
+    const second = await client(one);
+    expect(second).not.toBe(first);
+    expect(await client(await newMerchant())).toBe(second);
+  });
+
+  it('registers again when ShipStation says it has forgotten us', async () => {
     const merchant = await newMerchant();
-    await press(merchant);
     const { url } = (await press(merchant)).body;
-    expect(requests.filter((request) => request.endsWith('/register'))).toHaveLength(1);
 
     const back = mcp.decide(url);
     intercept = async (request) =>
@@ -362,23 +371,6 @@ describe('what a signed-in store can do', () => {
       [storeId]
     );
     expect(rows).toEqual([{ sku: 'MCP-000', price: 12.5, weight: 8, weight_unit: 'oz', shipstation_product_id: '1000' }]);
-  });
-
-  it('knows a size it has already linked, though the id arrives as a number', async () => {
-    const { storeId } = await signedIn();
-    const product = await db.query<{ id: string }>(
-      `INSERT INTO products (store_id, sku, name, slug, base_price) VALUES ($1, 'MCP-000', 'Tee', 'tee', 10) RETURNING id`,
-      [storeId]
-    );
-    await db.query(
-      `INSERT INTO product_options (store_id, product_id, name, position) VALUES ($1, $2, 'Size', 1)`,
-      [storeId, product.rows[0].id]
-    );
-    account.products = products(1);
-    for (let sync = 0; sync < 2; sync += 1) {
-      const page = await syncProductsPage(await credentialOf(storeId), storeId, 1, account.network);
-      expect(page.warnings ?? []).toEqual([]);
-    }
   });
 
   it('reads a list longer than a page, in pages, having fetched it once', async () => {

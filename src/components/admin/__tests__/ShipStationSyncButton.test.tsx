@@ -25,14 +25,18 @@ async function press(warnings: string[]) {
   return jest.mocked(notifications.show).mock.calls.map(([shown]) => shown);
 }
 
-beforeEach(() => { jest.clearAllMocks(); });
+beforeEach(() => {
+  jest.clearAllMocks();
+  window.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
+});
 
-it('shows what needs a look, and leaves it on screen', async () => {
+it('lists everything that needs a look, and leaves it on screen', async () => {
   const shown = await press(['A here is B in ShipStation.', 'two', 'three', 'four', 'five', 'six']);
   const note = shown.find((one) => one.color === 'yellow');
   expect(note).toMatchObject({ title: '6 ShipStation SKUs need a look', autoClose: false });
-  expect(note?.message).toContain('A here is B in ShipStation.');
-  expect(note?.message).toContain('And 1 more.');
+  render(<MantineProvider>{note?.message}</MantineProvider>);
+  expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    'A here is B in ShipStation.', 'two', 'three', 'four', 'five', 'six']);
 });
 
 it('says nothing extra when everything matched', async () => {
