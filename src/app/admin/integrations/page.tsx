@@ -9,7 +9,13 @@ import {
   Alert
 } from '@mantine/core';
 import { IconAlertCircle } from '@tabler/icons-react';
-import { IntegrationSettings, type Integration } from '@/components/admin/IntegrationSettings';
+import {
+  IntegrationSettings,
+  SaveRefused,
+  type Integration,
+  type IntegrationUpdateData,
+  type SaveResult,
+} from '@/components/admin/IntegrationSettings';
 import { IntegrationConfiguration } from '@/types/database';
 import { StripeConnectCard } from '@/components/admin/StripeConnectCard';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
@@ -136,9 +142,12 @@ export default function IntegrationsPage() {
     })();
   }, [fetchIntegrations]);
   
-  const handleUpdateIntegration = async (integrationType: string, data: Partial<Integration>) => {
+  /** Saves, or rejects as the card's `onUpdate` describes; the card shows why beside its Save button. */
+  const handleUpdateIntegration = async (
+    integrationType: string,
+    data: IntegrationUpdateData
+  ): Promise<SaveResult> => {
     setSaving(true);
-    setError(null);
     
     try {
       
@@ -151,7 +160,7 @@ export default function IntegrationsPage() {
           integrationType,
           ...data
         })
-      });
+      }, { unsaved: integrationType === 'shipstation' && data.apiKey ? 'Your new ShipStation key' : 'This change' });
       
       if (response.ok) {
         const responseData = await response.json();
@@ -166,17 +175,16 @@ export default function IntegrationsPage() {
                 }
               : integration
           ));
+          return { trackingUnconfirmed: responseData.data.webhookRegistration?.ok === false };
         } else {
-          throw new Error(responseData.error || 'Failed to update integration');
+          throw new SaveRefused(responseData.error || 'The server refused the change.');
         }
       } else {
         const failure = await response.json().catch(() => null);
-        throw new Error(failure?.error ?? 'Failed to update integration');
+        // A 500 can follow the write, and a gateway's reply has no body of ours: neither is a "no".
+        if (!failure?.error || response.status === 500) throw new Error(`Save answered ${response.status}`);
+        throw new SaveRefused(failure.error);
       }
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'An error occurred while updating integration';
-      setError(errorMessage);
-      throw err;
     } finally {
       setSaving(false);
     }
