@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth/session';
-import { shipStationBaseUrl } from '@/lib/shipstation/baseUrl';
+import { shipStationFetch } from '@/lib/shipstation/client';
 import { getIntegration } from '@/lib/shipstation/credentials';
 
 export async function GET(request: NextRequest) {
@@ -9,14 +9,13 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     
     const integration = user.storeId ? await getIntegration(user.storeId, { activeOnly: true }) : null;
-    if (!integration?.apiKey) {
+    if (!integration?.credential) {
       return NextResponse.json({
         error: 'ShipStation is not connected',
         message: 'Connect ShipStation under Integrations first.',
         code: 'MISSING_INTEGRATION'
       }, { status: 400 });
     }
-    const { apiKey } = integration;
     
     // Forward query parameters to ShipStation API
     const query = new URLSearchParams();
@@ -41,37 +40,29 @@ export async function GET(request: NextRequest) {
     }
     
     const queryString = query.toString();
-    const url = `${shipStationBaseUrl()}/v2/inventory?${queryString}`;
-    
-
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        'api-key': apiKey,
-        'Content-Type': 'application/json'
-      }
+    const response = await shipStationFetch(`/v2/inventory?${queryString}`, {
+      credential: integration.credential,
+      operation: 'read inventory',
+      maxAttempts: 2
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error(`ShipStation Inventory API error: ${response.status} - ${errorText}`);
-      
+      console.error(`ShipStation Inventory API error: ${response.error}`);
       return NextResponse.json(
-        { 
+        {
           error: `ShipStation Inventory API error: ${response.status}`,
-          message: response.status === 401 ? 'Invalid API key' : 
-                   response.status === 403 ? 'Access denied - check API key permissions' :
+          message: response.status === 401 ? 'Reconnect ShipStation under Integrations' :
+                   response.status === 403 ? 'Access denied - check what your ShipStation connection may read' :
                    response.status === 429 ? 'Rate limit exceeded - please try again later' :
-                   `API returned ${response.status}: ${response.statusText}`,
+                   response.error,
           code: 'API_ERROR',
           status: response.status
-        }, 
-        { status: response.status }
+        },
+        { status: response.status || 502 }
       );
     }
 
-    const data = await response.json();
-    return NextResponse.json(data);
+    return NextResponse.json(response.data);
     
   } catch (error) {
     console.error('Error fetching inventory:', error);

@@ -280,7 +280,7 @@ describe('refreshStoreIfStale', () => {
       const eligibility = h.queries.find((q) => q.text.includes('FROM store_integrations'));
       expect(eligibility?.text).toContain('store_id = $1::uuid');
       expect(eligibility?.text).toContain('FROM sync_runs WHERE store_id = $1::uuid');
-      expect(eligibility?.text).toContain("api_key_encrypted <> ''");
+      expect(eligibility?.text).toContain('AND has_credentials');
       expect(eligibility?.values).toEqual([STORE, SYNC_MIN_INTERVAL_MINUTES]);
     });
 

@@ -18,6 +18,7 @@ import {
 } from '@/components/admin/IntegrationSettings';
 import { IntegrationConfiguration } from '@/types/database';
 import { StripeConnectCard } from '@/components/admin/StripeConnectCard';
+import { readSignInResult, type SignInResult } from '@/components/shipstation/outcomes';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { PanelSkeleton } from '@/components/admin/AdminSkeletons';
 
@@ -32,6 +33,8 @@ interface StoredIntegration {
   integrationType: string;
   isActive: boolean;
   hasApiKey: boolean;
+  signedIn?: boolean;
+  needsReconnect?: boolean;
   configuration: IntegrationConfiguration;
   autoSyncEnabled?: boolean;
   autoSyncInterval?: '10min' | '1hour' | '1day';
@@ -42,6 +45,7 @@ export default function IntegrationsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [signInResult, setSignInResult] = useState<SignInResult | null>(null);
 
   /**
    * Load the integration list.
@@ -112,6 +116,8 @@ export default function IntegrationsPage() {
                   id: existing.id,
                   isActive: existing.isActive,
                   hasApiKey: existing.hasApiKey,
+                  signedIn: existing.signedIn,
+                  needsReconnect: existing.needsReconnect,
                   configuration: existing.configuration || {},
                   autoSyncEnabled: existing.autoSyncEnabled || false,
                   autoSyncInterval: existing.autoSyncInterval || '1hour'
@@ -138,6 +144,12 @@ export default function IntegrationsPage() {
     // Awaited inside the effect rather than called from its body: the state this
     // sets lands after the request resolves, not synchronously on mount.
     void (async () => {
+      const returned = readSignInResult(window.location.search);
+      if (returned) {
+        setSignInResult(returned);
+        // Said once. A reload is not another sign-in.
+        window.history.replaceState(window.history.state, '', window.location.pathname);
+      }
       await fetchIntegrations();
     })();
   }, [fetchIntegrations]);
@@ -234,8 +246,12 @@ export default function IntegrationsPage() {
                 key={integration.integrationType}
                 integration={integration}
                 onUpdate={handleUpdateIntegration}
-                onDisconnected={fetchIntegrations}
+                onDisconnected={() => {
+                  setSignInResult(null);
+                  void fetchIntegrations();
+                }}
                 loading={saving}
+                signInResult={signInResult}
               />
             ))}
         </Stack>

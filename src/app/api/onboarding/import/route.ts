@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
     }
 
     const integration = await getIntegration(context.row.store_id, { activeOnly: true });
-    if (!integration?.apiKey) {
+    if (!integration?.credential) {
       return NextResponse.json(
         {
           message:
@@ -91,7 +91,7 @@ export async function POST(request: NextRequest) {
 
     const next = await runImportSlice({
       storeId: context.row.store_id,
-      apiKey: integration.apiKey,
+      credential: integration.credential,
       progress,
       writeProduct: upsertProduct,
       fetchImpl: __testHooks.fetchImpl,

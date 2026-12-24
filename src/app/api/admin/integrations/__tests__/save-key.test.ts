@@ -115,7 +115,7 @@ it.each([['a new key', { apiKey: 'a-replacement-key' }], ['settings alone', { is
     await saveCredentials({ storeId, apiKey: OLD_KEY, isActive: true });
 
     expect(await save(cookie, body)).toMatchObject({ status: 403, body: { code: 'MFA_ENROLL_REQUIRED' } });
-    expect(await getIntegration(storeId)).toMatchObject({ apiKey: OLD_KEY, isActive: true });
+    expect(await getIntegration(storeId)).toMatchObject({ credential: OLD_KEY, isActive: true });
     expect(account.calls).toEqual([]);
   }
 );
@@ -128,7 +128,7 @@ it('stores a new key after one, and answers with its mask rather than the key', 
   expect(saved.status).toBe(200);
   expect(saved.body.data.integration.configuration.apiKeyMasked).toBe('••••••••-key');
   expect(JSON.stringify(saved.body)).not.toContain('a-replacement-key');
-  expect(await getIntegration(storeId)).toMatchObject({ apiKey: 'a-replacement-key' });
+  expect(await getIntegration(storeId)).toMatchObject({ credential: 'a-replacement-key' });
 });
 
 it('keeps the stored key when the field was left blank', async () => {
@@ -136,7 +136,7 @@ it('keeps the stored key when the field was left blank', async () => {
   await saveCredentials({ storeId, apiKey: OLD_KEY, isActive: true });
 
   expect((await save(cookie, { apiKey: '  ', autoSyncEnabled: true })).status).toBe(200);
-  expect(await getIntegration(storeId)).toMatchObject({ apiKey: OLD_KEY });
+  expect(await getIntegration(storeId)).toMatchObject({ credential: OLD_KEY });
 });
 
 it('refuses a blank key when there is none to keep', async () => {
@@ -177,7 +177,7 @@ describe('asking ShipStation for tracking events', () => {
       status: 200,
       body: { success: true, data: { webhookRegistration: { ok: false, error: expect.stringContaining('503') } } },
     });
-    expect(await getIntegration(storeId)).toMatchObject({ apiKey: 'a-replacement-key' });
+    expect(await getIntegration(storeId)).toMatchObject({ credential: 'a-replacement-key' });
     expect(await registered(storeId)).toEqual({ webhook_id: null, webhook_registered_at: null });
     // The merchant is waiting on this answer, so it does not retry for as long as a background job would.
     expect(tries).toBe(2);
@@ -211,6 +211,6 @@ describe('asking ShipStation for tracking events', () => {
     const { storeId, cookie } = await connectedMerchant();
     await db.query(`UPDATE store_integrations SET api_key_encrypted = 'ssenc:v1:bad' WHERE store_id = $1`, [storeId]);
     expect((await save(cookie, { apiKey: 'a-replacement-key' })).status).toBe(200);
-    expect(await getIntegration(storeId)).toMatchObject({ apiKey: 'a-replacement-key' });
+    expect(await getIntegration(storeId)).toMatchObject({ credential: 'a-replacement-key' });
   });
 });

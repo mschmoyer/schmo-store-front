@@ -21,6 +21,7 @@ export async function purgeExpiredAuth(): Promise<number> {
     'DELETE FROM auth_sessions WHERE expires_at <= now()',
     'DELETE FROM auth_verifications WHERE expires_at <= now()',
     'DELETE FROM auth_challenges WHERE expires_at <= now()',
+    'DELETE FROM shipstation_oauth_attempts WHERE expires_at <= now()',
     'DELETE FROM rate_limits WHERE reset_at <= now()',
     `DELETE FROM auth_events WHERE created_at < now() - interval '${EVENT_RETENTION_DAYS} days'`,
   ]) {

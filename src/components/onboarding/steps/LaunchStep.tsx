@@ -161,8 +161,8 @@ export default function LaunchStep({ api }: { api: OnboardingApi }): React.React
               <span className={styles.nextDot} aria-hidden="true" />
               <span>
                 <strong>Your catalog came back empty.</strong> The connection worked, but
-                ShipStation returned no products. Check that products exist on the account tied to
-                this API key.
+                ShipStation returned no products. Check that products exist on the account you
+                connected.
               </span>
             </li>
           )

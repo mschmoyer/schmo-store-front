@@ -15,6 +15,32 @@ Basic $9.99 or Pro $39.99, and $20 for each store after the first.
 - [ ] Before charging: the three questions in §10, then new prices, paid extra stores and closing a store
 - [ ] The pricing page and Terms say three months cost $1 in total. Stripe charges $1 a month, $3 in all
 
+### Connect ShipStation by signing in (3.25.0)
+
+**Problem**: connecting meant finding an API key in ShipStation's settings and pasting it. ShipStation now has an
+MCP server that merchants can sign in to.
+
+- [x] **Connect with ShipStation** is the main way in, in setup and on Integrations. The API key is one click behind it
+- [x] Import, sync, orders out, tracking back and webhooks work the same for both
+- [x] Tokens renew themselves. When ShipStation ends a sign-in, the card asks the merchant to reconnect
+- [x] `/api/warehouses` and `/api/inventory` go through `shipStationFetch`, so they retry
+- [ ] **Sign in to the real ShipStation once, and send one order, before relying on this.** Everything so far ran
+      against a stand-in. Unknown: whether it accepts our registration, how long tokens last, the shape of the
+      webhook list, and whether a very large catalogue comes back whole
+- [ ] Then change the public pages, which still say to paste an API key (`HowItWorksSteps`, `faq.ts`,
+      `FaqSection`, `/how-it-works`)
+- [ ] Email the merchant when a sign-in ends
+
+**The token works for the MCP server, not the V2 API**, as far as its published details say. So signed-in stores
+use its tools, behind the one function that already made every call (`mcp.ts` under `client.ts`). Writing a second
+integration would have meant two order pushes to keep right.
+
+**One credential per store, and no falling back from one to the other.** They could be for different accounts, and
+an order would go to whichever answered.
+
+**A partial list fails the sync.** The tools hand over whole lists with no way to ask for page 2. If one ever comes
+back short, importing it would look like success with products missing.
+
 ### ShipStation SKU warnings that were not true
 
 **Problem**: a store got 7 SKU issues from a sync and 13 from the next, with nothing changed. ShipStation

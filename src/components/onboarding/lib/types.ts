@@ -64,7 +64,7 @@ export interface OnboardingStore {
 export interface OnboardingShipStation {
   connected: boolean;
   skipped: boolean;
-  /** Never the key itself — `••••••••2f9c`. See audit P0-1/P0-9. */
+  /** Never the key itself — `••••••••2f9c`. Null when the merchant signed in instead. See audit P0-1/P0-9. */
   maskedKey: string | null;
   warehouseCount: number | null;
   /** Whether the account is on a plan that limits what we can read. */

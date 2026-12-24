@@ -19,6 +19,7 @@
 import type { NextRequest } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { shipStationFetch, type ShipStationFetchOptions } from './client';
+import type { ShipStationCredential } from './credential';
 import { buildWebhookUrl, getIntegration } from './credentials';
 import {
   WEBHOOK_SECRET_HEADER,
@@ -87,10 +88,10 @@ export async function registerStoreWebhook(
 ): Promise<WebhookRegistrationResult> {
   try {
     const integration = await getIntegration(storeId, { activeOnly: true });
-    if (!integration?.apiKey) {
+    if (!integration?.credential) {
       return { ok: false, error: 'No active ShipStation integration for this store' };
     }
-    const { apiKey } = integration;
+    const { credential } = integration;
 
     if (!/^https:\/\//i.test(baseUrl)) {
       // ShipStation will not deliver to a non-HTTPS endpoint, and neither should we ask it to.
@@ -103,7 +104,7 @@ export async function registerStoreWebhook(
     const url = buildWebhookUrl(baseUrl, await getOrCreateWebhookToken(storeId));
     const secret = await getOrCreateWebhookSecret(storeId);
 
-    const existing = await listWebhooks(apiKey, network);
+    const existing = await listWebhooks(credential, network);
     // Creating without knowing what is there would duplicate every subscription on each save.
     if (!existing.ok) return { ok: false, error: existing.error };
 
@@ -114,7 +115,7 @@ export async function registerStoreWebhook(
       let id = existing.hooks.find((hook) => hook.url === url && hook.event === event)?.webhook_id;
       if (!id) {
         const response = await shipStationFetch<RemoteWebhook>('/v2/environment/webhooks', {
-          apiKey,
+          credential,
           method: 'POST',
           body: {
             name: 'RebelShops tracking updates',
@@ -145,17 +146,17 @@ export async function registerStoreWebhook(
 /**
  * List the account's webhooks.
  *
- * @param apiKey - Merchant's V2 API key.
+ * @param credential - The store's ShipStation credential.
  * @param network - Injected network primitives.
  * @returns The subscriptions, or why they could not be read.
  */
 async function listWebhooks(
-  apiKey: string,
+  credential: ShipStationCredential,
   network: RegistrationNetworkOptions
 ): Promise<{ ok: true; hooks: RemoteWebhook[] } | { ok: false; error: string }> {
   const response = await shipStationFetch<{ webhooks?: RemoteWebhook[] } | RemoteWebhook[]>(
     '/v2/environment/webhooks',
-    { apiKey, operation: 'list webhooks', ...network }
+    { credential, operation: 'list webhooks', ...network }
   );
   if (!response.ok) return { ok: false, error: response.error };
   return {
@@ -192,21 +193,21 @@ export async function unregisterStoreWebhook(
   network: RegistrationNetworkOptions = {}
 ): Promise<{ ok: boolean; error?: string }> {
   const integration = await getIntegration(storeId);
-  if (!integration?.apiKey) {
+  if (!integration?.credential) {
     return { ok: true };
   }
-  const { apiKey } = integration;
+  const { credential } = integration;
 
   // By URL rather than by stored id: there is one subscription per event and only one id column.
   const token = await getOrCreateWebhookToken(storeId);
-  const existing = await listWebhooks(apiKey, network);
+  const existing = await listWebhooks(credential, network);
   if (!existing.ok) return { ok: false, error: existing.error };
 
   for (const hook of existing.hooks) {
     if (!hook.webhook_id || !hook.url?.endsWith(`/api/shipstation/webhook/${token}`)) continue;
     const response = await shipStationFetch(
       `/v2/environment/webhooks/${encodeURIComponent(hook.webhook_id)}`,
-      { apiKey, method: 'DELETE', operation: 'delete webhook', ...network }
+      { credential, method: 'DELETE', operation: 'delete webhook', ...network }
     );
     // A 404 means it is already gone, which is the state we wanted.
     if (!response.ok && response.status !== 404) {

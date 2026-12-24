@@ -56,6 +56,8 @@ Switching loads `/admin` afresh, as signing out does, so nothing from the last s
 
 About 120 client call sites move to `adminFetch`. An ESLint rule bans plain `fetch` to those routes, so the
 next one cannot be missed. The other API routes, about 70, do not change: they read `session.storeId`.
+`/api/shipstation/oauth/start` counts too. Its callback cannot carry a header, but the sign-in attempt
+already names the store.
 
 **Rejected:** the store in the URL (`/admin/[store]/…`). It is the nicer end state and gives shareable
 links, but it moves every admin page and the API calls would still need the header. It can be added later.
@@ -68,6 +70,8 @@ links, but it moves every admin page and the API calls would still need the head
 is free, and needs no subscription.
 
 - Setup runs are kept per store, so an unfinished second store never disturbs the first.
+- The ShipStation sign-in callback looks up the setup run by user. It must use the store named in the
+  attempt, or a second store would connect without its setup step being ticked.
 - At most 10 stores per account, a constant. While stores are free, this is the only limit on abuse.
 - To take a store down, unpublish it, as today. **Closing** a store comes with billing: it is how a merchant
   will stop paying for one. It keeps the data and the address, and can be undone.
@@ -158,16 +162,26 @@ Where a store has no connection, the ShipStation step, the ShipStation card and 
 **Use the connection from Basecamp Audio**, above the normal form. One button per connected store.
 
 Both need a recent second factor, asked for once if both are used within ten minutes. The browser sends
-only the other store's id. The server checks that one person owns both stores, and no key ever reaches the
-page.
+only the other store's id. The server checks that one person owns both stores, and no key or token ever
+reaches the page.
 
-### ShipStation: copy the key
+### ShipStation: sign in again, or copy the key
 
-The key is tested live, then stored on the new store through `saveConnection`, which also registers that
-store's own webhooks.
+| The other store connected by | The button |
+|---|---|
+| Signing in, the main way since 3.25.0 | Starts a sign-in for this store, and says to choose the account Basecamp Audio uses. One approval, if they are still signed in to ShipStation |
+| API key | Copies the key: tested live, then stored through `saveConnection` |
 
-A copy, not a link, because sync progress, webhooks and settings all belong to a store. The cost is that
-replacing a key would leave the other store on the old one, so saving a new key offers **Also update
+Either way the new store registers its own webhooks.
+
+**A sign-in is never copied.** Its refresh token may work only once, so two stores holding copies would sign
+each other out.
+
+- [ ] Check on a live account that a second sign-in leaves the first one working. If it does not, both stores
+      must share one set of tokens, kept in a row of its own instead of on `store_integrations`.
+
+A key is copied, not linked, because sync progress, webhooks and settings all belong to a store. The cost is
+that replacing a key would leave the other store on the old one, so saving a new key offers **Also update
 Fernwood Goods, which uses the same key**, ticked.
 
 | On one shared ShipStation account | |
@@ -219,7 +233,7 @@ thing they will ask.
 
 ## 7. Data
 
-Migrations are expand-only. 048 and 049 are taken by open pull requests, so these start at 050.
+Migrations are expand-only. 048 is on `main` and 049 is in an open pull request, so these start at 050.
 
 | Change | For |
 |---|---|
@@ -243,6 +257,8 @@ of stores.
 | 2 | **Reuse buttons** | A second store takes an order using the first store's ShipStation and Stripe |
 | Later | **New prices, Basic and Pro** | A new merchant pays $1 once, then $9.99 or $39.99. A current one notices nothing |
 | Later | **Pay for extra stores, and close them** | A merchant agrees to $20 a month, sees it on the next invoice, and can close the store |
+
+**Phase 2 waits for one real ShipStation sign-in.** The sign-in on `main` has only run against a stand-in.
 
 **Phase 1 comes before MCP phase 2**, which builds the consent page and connection table. Everything else in
 the two plans can go in either order.
