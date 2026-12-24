@@ -30,7 +30,7 @@ import {
 import { useRouter, useSearchParams } from 'next/navigation';
 import { attentionLabel } from '@/lib/catalog/attention';
 import ProductEditForm from '@/components/admin/ProductEditForm';
-import { fieldId, parseProductTab, type ProductTab } from '@/components/admin/productTabs';
+import { focusField, parseProductTab, type ProductTab } from '@/components/admin/productTabs';
 import { VariantEditor, uploadedImages } from '@/components/admin/variants';
 import { PurchaseMoreButton } from '@/components/admin/PurchaseMore';
 import ProductAnalytics from '@/components/admin/ProductAnalytics';
@@ -481,7 +481,7 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
             onAdd={() => {
               openTab('sourcing');
               /* After the tab has rendered its panel. */
-              setTimeout(() => document.getElementById(fieldId('sourcing_url'))?.focus(), 0);
+              setTimeout(() => focusField('sourcing_url'), 0);
             }}
           />
           <Button

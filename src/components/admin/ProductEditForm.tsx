@@ -35,7 +35,7 @@ import RichTextEditor from './RichTextEditor';
 import ImageGalleryManager from './ImageGalleryManager';
 import { parseSourcingUrl } from '@/lib/catalog/sourcing';
 import { Product } from '@/types/database';
-import { FIELD_TAB, TABS, fieldId, type ProductTab } from './productTabs';
+import { FIELD_TAB, TABS, fieldId, focusField, type ProductTab } from './productTabs';
 import styles from './ProductEditForm.module.css';
 
 interface ImageItem {
@@ -270,18 +270,21 @@ export default function ProductEditForm({
       if (!field) return;
       focusNext.current = field;
       onTabChange(FIELD_TAB[field]);
-      if (FIELD_TAB[field] === tab) document.getElementById(fieldId(field))?.focus();
+      if (FIELD_TAB[field] === tab) focusField(field);
     },
     [onTabChange, tab]
   );
 
   useEffect(() => {
     /* On a phone the list scrolls sideways, and the open tab may be off the edge of it. */
-    listRef.current
-      ?.querySelector('[aria-selected="true"]')
-      ?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+    const list = listRef.current;
+    const open = list?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (list && open) {
+      const middle = open.getBoundingClientRect().left - list.getBoundingClientRect().left + open.offsetWidth / 2;
+      list.scrollLeft += middle - list.clientWidth / 2;
+    }
     if (focusNext.current && FIELD_TAB[focusNext.current] === tab) {
-      document.getElementById(fieldId(focusNext.current))?.focus();
+      focusField(focusNext.current);
       focusNext.current = null;
     }
   }, [tab]);
@@ -431,7 +434,7 @@ export default function ProductEditForm({
   }));
 
   return (
-    <Tabs value={tab} onChange={(value) => value && onTabChange(value as ProductTab)}>
+    <Tabs className={styles.root} value={tab} onChange={(value) => value && onTabChange(value as ProductTab)}>
       <Tabs.List ref={listRef} className={styles.list} aria-label="Product sections">
         {TABS.map(({ value, label }) => {
           const count = Object.keys(validationErrors).filter((field) => FIELD_TAB[field] === value).length;
@@ -983,12 +986,12 @@ export default function ProductEditForm({
       {/* Variants save on their own and analytics saves nothing, so there the bar shows only when
           product changes are waiting on another tab. */}
       {((tab !== 'variants' && tab !== 'analytics') || hasChanges) && (
-        <Group justify="space-between" className={styles.bar}>
+        <Group justify="space-between" className={styles.bar} data-unsaved={hasChanges || undefined}>
           <Text size="sm" role="status" c={hasChanges ? undefined : 'dimmed'}>
             {hasChanges
               ? tab === 'variants'
                 ? 'Unsaved product changes. Variants save separately, above.'
-                : 'You have unsaved changes on this product.'
+                : 'You have unsaved changes.'
               : 'All changes saved'}
           </Text>
           <Group gap="sm">

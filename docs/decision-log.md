@@ -4672,7 +4672,7 @@ people's names and email addresses.
 
 - [x] Details, Images, Pricing, Stock & shipping, Variants, Sourcing, SEO and Analytics, each on its own tab
       (`src/components/admin/productTabs.ts` says what is where)
-- [x] The save bar stays on screen; `?tab=` in the address opens a tab
+- [x] The save bar stays on screen while there are unsaved changes; `?tab=` in the address opens a tab
 
 **Why**: ten sections and the variant grid were one page, so finding one meant scrolling past the rest.
 
@@ -4686,3 +4686,6 @@ refused for reasons that need an answer; their tab shows when it holds unsaved c
 every tab with a problem shows how many.
 
 **Changing tabs is not a step in the browser's history.** Back leaves the product.
+
+**A row of tabs that runs off the screen says so.** A shadow marks each edge with more past it, because at some
+widths the cut falls between two labels and looks like the end.

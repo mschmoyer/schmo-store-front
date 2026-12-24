@@ -5,6 +5,20 @@
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
+  /* A shadow at whichever edge has more tabs past it. The first two layers are covers that scroll
+   * with the tabs and so hide the shadow once that end is reached. A label cut in half is not enough
+   * of a hint: at some widths the cut falls between two tabs. */
+  background:
+    linear-gradient(to right, var(--surface) 40%, transparent) left / 48px 110% no-repeat local,
+    linear-gradient(to left, var(--surface) 40%, transparent) right / 48px 110% no-repeat local,
+    linear-gradient(to right, rgba(17, 18, 20, 0.28), transparent) left / 20px 100% no-repeat scroll,
+    linear-gradient(to left, rgba(17, 18, 20, 0.28), transparent) right / 20px 100% no-repeat scroll;
+}
+
+/* A field that takes focus, from a failed save or the Tab key, stops clear of the save bar instead of
+ * behind it, with room for its error. */
+.root :is(input, textarea, button, a, [contenteditable]) {
+  scroll-margin-block: 80px 200px;
 }
 
 .tab {
@@ -39,11 +53,15 @@
   display: none;
 }
 
-/* Always in reach: the field being edited and the button that saves it may be a tab apart. */
-.bar {
+/* In reach whenever there is something to save: the field being edited and the button that saves it
+ * may be a tab apart. Otherwise it stays at the end, or on a small phone it would cover the tabs. */
+.bar[data-unsaved] {
   position: sticky;
   bottom: 0;
   z-index: 10;
+}
+
+.bar {
   margin-top: var(--space-4);
   padding: var(--space-3) 0;
   border-top: 1px solid var(--border);

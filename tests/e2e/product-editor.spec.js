@@ -119,3 +119,33 @@ test('the tabs work by keyboard, and on a phone without widening the page', asyn
   await page.getByLabel('Product Name').fill('Tee three');
   await expect(page.getByRole('button', { name: 'Save Changes' })).toBeInViewport({ ratio: 0.95 });
 });
+
+test.describe('on a small phone', () => {
+  test.use({ viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+
+  test('a swipe reaches the last tab, and a refused save shows the field', async ({ page }) => {
+    const list = page.getByRole('tablist', { name: 'Product sections' });
+    await list.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const box = await list.boundingBox();
+    const touch = await page.context().newCDPSession(page);
+    await expect(async () => {
+      await touch.send('Input.synthesizeScrollGesture', {
+        x: box.x + box.width - 30, y: box.y + box.height / 2, xDistance: -150, gestureSourceType: 'touch'
+      });
+      await expect(tab(page, 'Analytics')).toBeInViewport({ ratio: 0.95, timeout: 100 });
+    }).toPass({ timeout: 10_000 });
+
+    await tab(page, 'SEO').tap();
+    await page.getByLabel('Meta Title').fill('x'.repeat(61));
+    await tab(page, 'Details').tap();
+    await page.getByRole('button', { name: 'Save Changes' }).tap();
+    await expect(page.getByLabel('Meta Title')).toBeFocused();
+    await expect(tab(page, /^SEO/)).toBeInViewport({ ratio: 0.95 });
+    /* On screen is not enough: the save bar is on screen too, and it used to be on top. */
+    const covered = () => page.getByLabel('Meta Title').evaluate((el) => {
+      const { left, width, top, height } = el.getBoundingClientRect();
+      return document.elementFromPoint(left + width / 2, top + height / 2) !== el;
+    });
+    await expect.poll(covered).toBe(false);
+  });
+});

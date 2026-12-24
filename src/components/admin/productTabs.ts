@@ -39,6 +39,20 @@ export function fieldId(field: string): string {
 }
 
 /**
+ * Put the cursor in a field and the field in the middle of the screen.
+ *
+ * Focus alone scrolls smoothly here, and any other scroll cancels that halfway, which left the field
+ * behind the save bar.
+ *
+ * @param field - A key of {@link FIELD_TAB}, on the tab that is open.
+ */
+export function focusField(field: string): void {
+  const element = document.getElementById(fieldId(field));
+  element?.focus({ preventScroll: true });
+  element?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+}
+
+/**
  * Read a tab from an address.
  *
  * @param value - The `tab` parameter.
