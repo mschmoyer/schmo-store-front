@@ -134,6 +134,12 @@ describe('navigation schemas', () => {
     ).toBe(false);
   });
 
+  it('explains a limit in words a merchant can act on, not zod\'s', () => {
+    const first = (item: unknown) => navItemSchema.safeParse(item).error?.issues[0].message;
+    expect(first({ label: 'x'.repeat(61), href: '/products' })).toBe('Keep menu labels to 60 characters or fewer');
+    expect(first({ label: 'x', href: '' })).toBe('A menu item needs a link');
+  });
+
   it('rejects unknown keys so a typo cannot persist into JSONB', () => {
     expect(
       navItemSchema.safeParse({ label: 'x', href: '/products', taget: '_blank' }).success,

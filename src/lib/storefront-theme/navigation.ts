@@ -97,11 +97,11 @@ export function isSafeNavHref(href: string): boolean {
 const navHrefSchema = z
   .string()
   .trim()
-  .min(1)
-  .max(2048)
+  .min(1, 'A menu item needs a link')
+  .max(2048, 'That link is too long')
   .refine(isSafeNavHref, 'Links must be a store path like /products, or an http(s), mailto or tel URL');
 
-const navLabelSchema = z.string().trim().min(1, 'A menu item needs a label').max(60);
+const navLabelSchema = z.string().trim().min(1, 'A menu item needs a label').max(60, 'Keep menu labels to 60 characters or fewer');
 
 /** A second-level menu item. Cannot nest further — see `MAX_NAV_DEPTH`. */
 const navChildSchema = z
@@ -113,11 +113,11 @@ export const navItemSchema = z
   .object({
     label: navLabelSchema,
     href: navHrefSchema,
-    children: z.array(navChildSchema).max(MAX_NAV_CHILDREN).optional(),
+    children: z.array(navChildSchema).max(MAX_NAV_CHILDREN, `A dropdown can hold at most ${MAX_NAV_CHILDREN} links`).optional(),
   })
   .strict();
 
-export const navMenuSchema = z.array(navItemSchema).max(MAX_NAV_ITEMS);
+export const navMenuSchema = z.array(navItemSchema).max(MAX_NAV_ITEMS, `A menu can hold at most ${MAX_NAV_ITEMS} items`);
 
 /** The wire shape of a navigation patch. Both menus optional and independently settable. */
 export const storeNavigationSchema = z

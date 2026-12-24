@@ -13,7 +13,7 @@ const ShipStationUpdateSchema = z.object({
   /** Blank keeps the stored key, so settings can be saved without the merchant finding it again. */
   apiKey: z.string().trim().optional(),
   apiSecret: z.string().trim().optional(),
-  configuration: z.record(z.unknown()).optional(),
+  configuration: z.record(z.string(), z.unknown()).optional(),
   isActive: z.boolean().optional(),
   autoSyncEnabled: z.boolean().optional(),
   autoSyncInterval: z.enum(['10min', '15min', '30min', '1hour', '4hour', '1day', '24hour']).optional(),
@@ -94,7 +94,7 @@ export async function POST(request: NextRequest) {
     const parsed = ShipStationUpdateSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
       return NextResponse.json(
-        { success: false, error: 'Invalid request data', details: parsed.error.errors },
+        { success: false, error: 'Invalid request data', details: parsed.error.issues },
         { status: 400 }
       );
     }
