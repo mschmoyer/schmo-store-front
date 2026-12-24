@@ -5,14 +5,23 @@
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
-  /* A shadow at whichever edge has more tabs past it. The first two layers are covers that scroll
-   * with the tabs and so hide the shadow once that end is reached. A label cut in half is not enough
-   * of a hint: at some widths the cut falls between two tabs. */
-  background:
-    linear-gradient(to right, var(--surface) 40%, transparent) left / 48px 110% no-repeat local,
-    linear-gradient(to left, var(--surface) 40%, transparent) right / 48px 110% no-repeat local,
-    linear-gradient(to right, rgba(17, 18, 20, 0.28), transparent) left / 20px 100% no-repeat scroll,
-    linear-gradient(to left, rgba(17, 18, 20, 0.28), transparent) right / 20px 100% no-repeat scroll;
+  /* A shadow at whichever edge has more tabs past it. A label cut in half is not enough of a hint: at
+   * some widths the cut falls between two tabs. */
+  --edge: rgba(17, 18, 20, 0.35);
+}
+
+.list[data-more-start] {
+  box-shadow: inset 14px 0 10px -10px var(--edge);
+}
+
+.list[data-more-end] {
+  box-shadow: inset -14px 0 10px -10px var(--edge);
+}
+
+.list[data-more-start][data-more-end] {
+  box-shadow:
+    inset 14px 0 10px -10px var(--edge),
+    inset -14px 0 10px -10px var(--edge);
 }
 
 /* A field that takes focus, from a failed save or the Tab key, stops clear of the save bar instead of

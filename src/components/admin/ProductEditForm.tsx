@@ -36,6 +36,7 @@ import ImageGalleryManager from './ImageGalleryManager';
 import { parseSourcingUrl } from '@/lib/catalog/sourcing';
 import { Product } from '@/types/database';
 import { FIELD_TAB, TABS, fieldId, focusField, type ProductTab } from './productTabs';
+import { useScrollEdges } from './useScrollEdges';
 import styles from './ProductEditForm.module.css';
 
 interface ImageItem {
@@ -261,6 +262,7 @@ export default function ProductEditForm({
   }
 
   const listRef = useRef<HTMLDivElement>(null);
+  const more = useScrollEdges(listRef);
   /** A field to put the cursor in once its tab is showing; a hidden field cannot take focus. */
   const focusNext = useRef<string | null>(null);
 
@@ -435,7 +437,13 @@ export default function ProductEditForm({
 
   return (
     <Tabs className={styles.root} value={tab} onChange={(value) => value && onTabChange(value as ProductTab)}>
-      <Tabs.List ref={listRef} className={styles.list} aria-label="Product sections">
+      <Tabs.List
+        ref={listRef}
+        className={styles.list}
+        aria-label="Product sections"
+        data-more-start={more.start || undefined}
+        data-more-end={more.end || undefined}
+      >
         {TABS.map(({ value, label }) => {
           const count = Object.keys(validationErrors).filter((field) => FIELD_TAB[field] === value).length;
           return (

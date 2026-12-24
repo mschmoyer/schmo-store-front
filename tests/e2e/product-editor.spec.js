@@ -125,7 +125,10 @@ test.describe('on a small phone', () => {
 
   test('a swipe reaches the last tab, and a refused save shows the field', async ({ page }) => {
     const list = page.getByRole('tablist', { name: 'Product sections' });
-    await list.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await list.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    /* The row says there is more, and stops saying so at the end. */
+    await expect(list).toHaveAttribute('data-more-end');
+    await expect(list).not.toHaveAttribute('data-more-start');
     const box = await list.boundingBox();
     const touch = await page.context().newCDPSession(page);
     await expect(async () => {
@@ -134,6 +137,8 @@ test.describe('on a small phone', () => {
       });
       await expect(tab(page, 'Analytics')).toBeInViewport({ ratio: 0.95, timeout: 100 });
     }).toPass({ timeout: 10_000 });
+    await expect(list).not.toHaveAttribute('data-more-end');
+    await expect(list).toHaveAttribute('data-more-start');
 
     await tab(page, 'SEO').tap();
     await page.getByLabel('Meta Title').fill('x'.repeat(61));
