@@ -181,14 +181,41 @@
 
 /* -- Layout variants ------------------------------------------------------ */
 
-/* logo-center: brand centred, nav left, actions right. */
+/* With no room for everything, a long menu takes a second line. It used to take the shop's name. */
+@media (min-width: 901px) {
+  .brand {
+    flex-shrink: 0;
+    max-width: 40%;
+  }
+
+  .nav,
+  .navRow {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .nav {
+    min-width: 0;
+  }
+
+  /* The search box gives way before the menu wraps. */
+  .actions {
+    flex-shrink: 1000;
+  }
+
+  .bar .searchForm {
+    min-width: 196px;
+  }
+}
+
+/* logo-center: brand centred on its own line, nav left and actions right beneath it. */
 :global(.storefront[data-header='logo-center']) .bar {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 :global(.storefront[data-header='logo-center']) .brand {
-  grid-column: 2;
+  grid-column: 1 / -1;
   justify-self: center;
 }
 
@@ -197,7 +224,7 @@
 }
 
 :global(.storefront[data-header='logo-center']) .actions {
-  grid-column: 3;
+  grid-column: 2;
 }
 
 /* logo-left-nav-below: a second row carries the navigation. */
