@@ -13,6 +13,7 @@ import * as React from 'react';
 import { IconPhoto, IconUpload, IconX } from '@tabler/icons-react';
 
 import { Input } from '@/components/ui';
+import { uploadImages } from '@/lib/media/upload-client';
 
 import { asText } from './BasicControls';
 import type { SettingControlProps } from './types';
@@ -44,8 +45,7 @@ export function ImageControl({
   /**
    * Upload a chosen file through the media library and set its stored URL.
    *
-   * On a store with no image storage configured the endpoint returns 503; this
-   * shows an honest inline message and leaves the URL box usable, rather than
+   * A refusal shows its reason inline and leaves the URL box usable, rather than
    * pretending an upload happened.
    *
    * @param event - The file input change
@@ -58,26 +58,10 @@ export function ImageControl({
     setUploading(true);
     setUploadError(null);
     try {
-      const body = new FormData();
-      // The route takes a batch under `files`, and reports on each one. This
-      // control uploads a single image, so it reads the first result back.
-      body.append('files', file);
-      const response = await fetch('/api/admin/media', {
-        method: 'POST',
-        body,
-      });
-      const result = await response.json().catch(() => null);
-      if (!response.ok || !result?.success) {
-        // A rejected file is named individually in `failed`, which carries the
-        // reason worth showing — "Could not be read as an image" beats a
-        // generic failure the merchant cannot act on.
-        const reason: string | undefined = result?.failed?.[0]?.reason ?? result?.error;
-        setUploadError(reason ?? 'That image could not be uploaded.');
-        return;
-      }
-      const uploaded: string | undefined = result?.media?.[0]?.url;
+      const { media, failed } = await uploadImages([file]);
+      const uploaded = media[0]?.url;
       if (!uploaded) {
-        setUploadError('That image could not be uploaded.');
+        setUploadError(failed[0]?.reason ?? 'That image could not be uploaded.');
         return;
       }
       onChange(uploaded);

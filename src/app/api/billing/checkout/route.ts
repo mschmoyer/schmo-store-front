@@ -2,7 +2,7 @@
  * POST /api/billing/checkout
  *
  * Starts platform billing for the signed-in merchant: a Stripe Checkout Session in `subscription`
- * mode for the $19.99/month price with exactly one discount attached — see `./decide.ts` for the
+ * mode for the $19.99/month price with at most one discount attached — see `./decide.ts` for the
  * coupon/claim/intro-offer precedence and why that decision lives in its own module.
  *
  * A code supplied in this request is reserved via `attributeCoupon` before the Checkout Session is
@@ -17,7 +17,6 @@ import { requireMerchant } from '@/lib/billing/auth';
 import {
   getBillingCustomerId,
   getSubscriptionForOwner,
-  isEntitled,
   saveBillingCustomerId,
 } from '@/lib/billing/subscriptions';
 import { describeIntroOffer } from '@/lib/billing/intro-offer';
@@ -28,7 +27,12 @@ import { ensureStripeCouponFor, deriveSubscriptionParams } from '@/lib/stripe/pl
 import { StripeNotConfiguredError, getAppBaseUrl, getStripe, isStripeConfigured } from '@/lib/stripe/client';
 import { ensurePlatformPlan } from '@/lib/stripe/prices';
 import { PLATFORM_PLAN } from '@/lib/stripe/products';
-import { resolvePlatformCouponDiscount, type CheckoutCouponFailureReason } from './decide';
+import {
+  limitIntroToFirstSubscription,
+  refuseSecondSubscription,
+  resolvePlatformCouponDiscount,
+  type CheckoutCouponFailureReason,
+} from './decide';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -103,13 +107,19 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   try {
     const existing = await getSubscriptionForOwner(merchant.userId);
-    if (existing && isEntitled(existing.status) && !existing.cancelAtPeriodEnd) {
+    // Reuse the merchant's Stripe customer so the billing portal and invoices stay on one account.
+    let customerId = existing?.stripeCustomerId ?? (await getBillingCustomerId(merchant.userId));
+
+    // Asked of Stripe, not our mirror: a delayed webhook must not let someone subscribe twice.
+    const stripe = getStripe('billing checkout');
+    const history = customerId
+      ? (await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 100 })).data
+      : [];
+
+    const refusal = refuseSecondSubscription(history);
+    if (refusal) {
       return NextResponse.json(
-        {
-          success: false,
-          error: 'You already have an active subscription',
-          code: 'ALREADY_SUBSCRIBED',
-        },
+        { success: false, error: refusal.message, code: refusal.code },
         { status: 409 }
       );
     }
@@ -123,13 +133,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     if (!discountResolution.ok) {
       return couponFailureResponse(discountResolution.reason);
     }
-    const chosen = discountResolution.discount;
+    const chosen = limitIntroToFirstSubscription(discountResolution.discount, history);
 
-    const stripe = getStripe('billing checkout');
     const plan = await ensurePlatformPlan(stripe);
-
-    // Reuse the merchant's Stripe customer so the billing portal and invoices stay on one account.
-    let customerId = existing?.stripeCustomerId ?? (await getBillingCustomerId(merchant.userId));
 
     if (!customerId) {
       const customer = await stripe.customers.create({
@@ -147,9 +153,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const baseUrl = getAppBaseUrl();
 
-    // Exactly one discount reaches Stripe — a platform coupon replaces the intro offer, never
+    // At most one discount reaches Stripe — a platform coupon replaces the intro offer, never
     // stacks with it. `amountDueTodayCents` / `offer` below are derived from whichever branch ran.
-    let discounts: Stripe.Checkout.SessionCreateParams.Discount[];
+    let discounts: Stripe.Checkout.SessionCreateParams.Discount[] | undefined;
     let paymentMethodCollection: Stripe.Checkout.SessionCreateParams.PaymentMethodCollection | undefined;
     let amountDueTodayCents: number;
     let offer: unknown;
@@ -179,6 +185,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         platform_coupon_id: chosen.coupon.id,
         platform_coupon_code: chosen.coupon.code,
       };
+    } else if (chosen.kind === 'none') {
+      amountDueTodayCents = plan.listAmountCents;
+      offer = null;
+      discountMetadata = { discount_source: 'none' };
     } else {
       discounts = [{ coupon: plan.introCouponId }];
       paymentMethodCollection = undefined;
@@ -195,7 +205,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       mode: 'subscription',
       customer: customerId,
       line_items: [{ price: plan.priceId, quantity: 1 }],
-      discounts,
+      ...(discounts ? { discounts } : {}),
       client_reference_id: merchant.userId,
       // `allow_promotion_codes` is deliberately absent: Stripe rejects a session carrying it
       // alongside `discounts` even as `false` ("only specify one of ... discounts"), and broke

@@ -12,6 +12,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 
+import { AdminApiError } from '@/lib/api/AdminApiError';
 import { requireAuth } from '@/lib/auth/session';
 import { getDraftTheme, getPublishedTheme, saveDraft } from '@/lib/storefront-theme/db';
 import { mintPreviewToken } from '@/lib/storefront-theme/preview';
@@ -152,6 +153,9 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
   } catch (error) {
     if (error instanceof z.ZodError) {
       return badRequest('The theme payload is not valid.', zodFieldErrors(error));
+    }
+    if (error instanceof AdminApiError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
     }
     console.error('Failed to save storefront theme draft:', error);
     return NextResponse.json(

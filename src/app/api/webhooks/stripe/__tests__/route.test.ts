@@ -36,7 +36,7 @@ import type Stripe from 'stripe';
 import { upsertSubscriptionFromStripe } from '@/lib/billing/subscriptions';
 import { getStripe } from '@/lib/stripe/client';
 import { closeOutPlatformCouponRedemption } from '../_lib/platform-coupon-redemption';
-import { syncSubscriptionFromCheckout } from '../route';
+import { handleSubscriptionUpserted, syncSubscriptionFromCheckout } from '../route';
 
 /** `@types/jest` is not a dependency here, so `jest.Mock` does not exist at type level even though
  * the global value does - use `ReturnType<typeof jest.fn>` instead, per this repo's test notes. */
@@ -156,5 +156,21 @@ describe('syncSubscriptionFromCheckout', () => {
     expect(mockUpsert).toHaveBeenCalledTimes(1);
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Stripe is down'));
     errorSpy.mockRestore();
+  });
+});
+
+describe('handleSubscriptionUpserted', () => {
+  it('stores what Stripe says now, not a late event`s stale past_due', async () => {
+    jest.clearAllMocks();
+    const current = subscriptionFixture({ status: 'active' });
+    const retrieve: Mock = jest.fn();
+    retrieve.mockResolvedValue(current);
+    mockGetStripe.mockReturnValue({ subscriptions: { retrieve } });
+
+    await handleSubscriptionUpserted({
+      data: { object: subscriptionFixture({ status: 'past_due' }) },
+    } as unknown as Stripe.Event);
+
+    expect(mockUpsert).toHaveBeenCalledWith(current);
   });
 });

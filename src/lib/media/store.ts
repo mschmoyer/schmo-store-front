@@ -16,15 +16,8 @@ import { createHash } from 'crypto';
 import { db } from '@/lib/database/connection';
 import { AdminApiError } from '@/lib/api/AdminApiError';
 import { probeImage, type ImageFormat } from './image';
-
-/**
- * The largest file accepted, in bytes.
- *
- * Ten megabytes is generous for a catalogue image and small enough that a request body sits
- * comfortably inside a serverless function's memory. A merchant uploading a 40 MB camera original
- * gets told the limit rather than a timeout.
- */
-export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+import { PLATFORM_REQUEST_BYTES, formatSize } from './limits';
+import { optimizeImage } from './optimize';
 
 /**
  * The largest edge accepted, in pixels.
@@ -85,9 +78,11 @@ export async function storeMedia(
   file: File,
   uploadedBy?: string
 ): Promise<{ media: MediaRecord; created: boolean }> {
-  if (file.size > MAX_UPLOAD_BYTES) {
+  const name = file.name || 'That file';
+  /* No host this runs on delivers more; elsewhere this stops an unbounded read into memory. */
+  if (file.size > PLATFORM_REQUEST_BYTES) {
     throw new AdminApiError(
-      `${file.name || 'That file'} is ${formatSize(file.size)}. The limit is ${formatSize(MAX_UPLOAD_BYTES)}.`,
+      `${name} is ${formatSize(file.size)}. The limit is ${formatSize(PLATFORM_REQUEST_BYTES)}.`,
       413
     );
   }
@@ -95,32 +90,28 @@ export async function storeMedia(
     throw new AdminApiError(`${file.name || 'That file'} is empty.`, 400);
   }
 
-  const bytes = Buffer.from(await file.arrayBuffer());
+  const received = Buffer.from(await file.arrayBuffer());
 
-  /* Checked against the bytes we actually received rather than the size the client declared: a
-   * `Content-Length` is as much a claim as a `Content-Type`. */
-  if (bytes.length > MAX_UPLOAD_BYTES) {
+  const original = probeImage(received);
+  if (!original) {
     throw new AdminApiError(
-      `${file.name || 'That file'} is ${formatSize(bytes.length)}. The limit is ${formatSize(MAX_UPLOAD_BYTES)}.`,
-      413
-    );
-  }
-
-  const probe = probeImage(bytes);
-  if (!probe) {
-    throw new AdminApiError(
-      `${file.name || 'That file'} is not a JPEG, PNG, GIF or WebP image. ` +
+      `${name} is not a JPEG, PNG, GIF or WebP image. ` +
         'SVG files are not accepted because they can carry scripts.',
       415
     );
   }
-  if (probe.width > MAX_DIMENSION || probe.height > MAX_DIMENSION) {
+  if (original.width > MAX_DIMENSION || original.height > MAX_DIMENSION) {
     throw new AdminApiError(
-      `${file.name || 'That image'} is ${probe.width}×${probe.height}. ` +
+      `${file.name || 'That image'} is ${original.width}×${original.height}. ` +
         `The limit is ${MAX_DIMENSION} pixels on either edge.`,
       413
     );
   }
+
+  /* Dimensions are checked first, so nothing is decoded that claims to be enormous. What is stored
+   * is described from its own bytes, because compressing can change the format and the size. */
+  const bytes = await optimizeImage(received, name);
+  const probe = probeImage(bytes) ?? original;
 
   const checksum = createHash('sha256').update(bytes).digest('hex');
 
@@ -128,13 +119,17 @@ export async function storeMedia(
    * `DO UPDATE` on a no-op rather than `DO NOTHING`, so re-uploading a file the merchant already
    * has returns its row instead of an empty result the caller has to go and fetch. `xmax = 0` is
    * how Postgres tells us which branch ran: it is zero only for a row this statement inserted.
+   *
+   * Uploading an image again also restarts its grace period, or the sweep in `./cleanup` could
+   * delete the row this just handed back before the merchant has saved it.
    */
   const result = await db.query<MediaRecord & { created: boolean }>(
     `INSERT INTO product_media
        (store_id, checksum, content_type, byte_size, width, height, filename, bytes, uploaded_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      ON CONFLICT (store_id, checksum) DO UPDATE
-       SET filename = COALESCE(product_media.filename, EXCLUDED.filename)
+       SET filename = COALESCE(product_media.filename, EXCLUDED.filename),
+           unreferenced_since = NULL
      RETURNING id, content_type, byte_size, width, height, filename, alt_text, created_at,
                (xmax = 0) AS created`,
     [
@@ -206,38 +201,42 @@ export async function listMedia(
 }
 
 /**
- * Delete one of the store's images, and take its URL out of every product that used it.
+ * Delete one of the store's images, unless anything still uses it.
  *
- * Doing both in one transaction is the point. Deleting only the row leaves products pointing at a
- * URL that now 404s, and a broken image on a storefront is worse than the image the merchant
- * meant to replace.
+ * "Uses" is the sweep's own test, `referenced_media_ids()` in migration 046, so a direct delete can
+ * never remove what the sweep would keep. This used to detach the image from products and delete it
+ * regardless, which broke blog posts, themes, pages and past orders showing the same row.
+ *
+ * Lock first, then look, for the reason given in `./cleanup`. Unlike the sweep this waits for a save
+ * in progress, because somebody is waiting for the answer.
  *
  * @param storeId - The owning store.
  * @param id - The media row's id.
- * @returns How many products referenced it, or null when there is no such image in this store.
+ * @returns False when there is no such image in this store.
+ * @throws {AdminApiError} 409 when the image is still in use. Nothing is changed.
  */
-export async function deleteMedia(storeId: string, id: string): Promise<{ detached: number } | null> {
+export async function deleteMedia(storeId: string, id: string): Promise<boolean> {
   return db.transaction(async (client) => {
-    const found = await client.query('SELECT id FROM product_media WHERE id = $1 AND store_id = $2', [
-      id,
-      storeId
-    ]);
-    if (found.rows.length === 0) return null;
-
-    const url = mediaUrl(id);
-    const detached = await client.query(
-      `UPDATE products
-          SET gallery_images = array_remove(gallery_images, $1),
-              featured_image_url = CASE WHEN featured_image_url = $1 THEN NULL
-                                        ELSE featured_image_url END,
-              updated_at = NOW()
-        WHERE store_id = $2
-          AND ($1 = ANY(COALESCE(gallery_images, ARRAY[]::text[])) OR featured_image_url = $1)`,
-      [url, storeId]
+    const found = await client.query(
+      'SELECT id FROM product_media WHERE id = $1 AND store_id = $2 FOR UPDATE',
+      [id, storeId]
     );
+    if (found.rows.length === 0) return false;
 
-    await client.query('DELETE FROM product_media WHERE id = $1 AND store_id = $2', [id, storeId]);
-    return { detached: detached.rowCount ?? 0 };
+    const deleted = await client.query(
+      `DELETE FROM product_media
+        WHERE id = $1 AND store_id = $2
+          AND id NOT IN (SELECT id FROM referenced_media_ids() AS id)`,
+      [id, storeId]
+    );
+    if (deleted.rowCount === 0) {
+      throw new AdminApiError(
+        'This image is still in use by a product, blog post, page, theme or past order. ' +
+          'Remove it there first.',
+        409
+      );
+    }
+    return true;
   });
 }
 
@@ -262,16 +261,4 @@ export async function setAltText(
   );
   const row = result.rows[0];
   return row ? { ...row, url: mediaUrl(row.id) } : null;
-}
-
-/**
- * A byte count as a person would say it.
- *
- * @param bytes - The count.
- * @returns A short label such as "1.4 MB".
- */
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} bytes`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

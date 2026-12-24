@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { db } from '@/lib/database/connection';
+import { PUBLIC_STORE_SQL, publicStoreSql } from '@/lib/database/public-store';
 import { isLegalDraft } from '@/components/marketing/data/legal';
 import { ROUTES } from '@/components/marketing/data/routes';
 import { SITE_URL } from '@/lib/seo/siteUrl';
@@ -44,7 +45,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     const stores = await db.query<{ store_slug: string; updated_at: Date }>(
       `SELECT store_slug, updated_at FROM stores
-        WHERE is_active = true AND is_public = true AND store_slug IS NOT NULL
+        WHERE ${PUBLIC_STORE_SQL} AND store_slug IS NOT NULL
         ORDER BY store_slug
         LIMIT 5000`
     );
@@ -64,8 +65,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         WHERE p.is_active = true
           AND p.status = 'active'
           AND p.slug IS NOT NULL
-          AND s.is_active = true
-          AND s.is_public = true
+          AND ${publicStoreSql('s')}
         ORDER BY s.store_slug, p.slug
         LIMIT 45000`
     );

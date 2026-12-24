@@ -17,7 +17,7 @@ Cron. `docs/heroku-scheduler-setup.md` has been deleted.
 | Database           | Neon serverless Postgres, region `aws-us-east-1`               |
 | DB driver          | `@neondatabase/serverless` in production, `pg` locally         |
 | Migrations         | `node database/migrate.js`, run from the Vercel build command  |
-| Scheduled jobs     | Daily Vercel Cron safety net → `/api/jobs/process`, `/api/cron/inventory-snapshot`, `/api/cron/coupon-sweep`; per-store refresh on storefront visit |
+| Scheduled jobs     | Daily Vercel Cron safety net → `/api/jobs/process`, `/api/cron/inventory-snapshot`, `/api/cron/coupon-sweep`, `/api/cron/media-sweep`; per-store refresh on storefront visit |
 | Readiness probe    | `GET /api/health`                                              |
 
 ### Why `iad1`
@@ -252,6 +252,7 @@ Declared in `vercel.json`:
 | `/api/jobs/process`             | `20 8 * * *` (daily 08:20) | Safety-net drain of `job_queue`, unscoped: NULL-`store_id` jobs, elapsed retries, stores nobody visited |
 | `/api/cron/inventory-snapshot`  | `25 8 * * *` (daily 08:25) | Today's inventory snapshot for every active store that does not have one yet |
 | `/api/cron/coupon-sweep`        | `30 8 * * *` (daily 08:30) | Releases signup-coupon reservations nobody converted |
+| `/api/cron/media-sweep`         | `35 8 * * *` (daily 08:35) | Marks uploaded images nothing uses, and deletes those still unused 7 days later |
 
 **Why everything is daily and clustered.** Production Postgres is Neon, which
 scales to zero after ~5 idle minutes. The old `*/5` queue drain and hourly

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
+import { PUBLIC_STORE_SQL } from '@/lib/database/public-store';
 
 export async function GET(request: NextRequest) {
   try {
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest) {
       let query = `SELECT id, store_name, store_slug, store_description, hero_title, hero_description, 
                           theme_name, currency, is_active, is_public, meta_title, meta_description
                    FROM stores 
-                   WHERE is_active = true AND is_public = true`;
+                   WHERE ${PUBLIC_STORE_SQL}`;
       let params: string[] = [];
       
       if (slug) {
@@ -45,7 +46,7 @@ export async function GET(request: NextRequest) {
       const result = await db.query(
         `SELECT id, store_name, store_slug, store_description, theme_name, is_active, is_public, meta_description
          FROM stores 
-         WHERE is_active = true AND is_public = true
+         WHERE ${PUBLIC_STORE_SQL}
          ORDER BY created_at DESC`
       );
 

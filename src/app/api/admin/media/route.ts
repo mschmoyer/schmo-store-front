@@ -11,7 +11,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse, AdminApiError } from '@/lib/api/adminError';
-import { listMedia, storeMedia, MAX_UPLOAD_BYTES } from '@/lib/media/store';
+import { MAX_FILES_PER_REQUEST, MAX_STORED_BYTES, PLATFORM_REQUEST_BYTES, formatSize } from '@/lib/media/limits';
+import { listMedia, storeMedia } from '@/lib/media/store';
 
 /** Images are read from the request body, so this cannot be prerendered. */
 export const dynamic = 'force-dynamic';
@@ -62,14 +63,23 @@ export async function POST(request: NextRequest) {
       throw new AdminApiError('Send the images as multipart/form-data under the field "files".', 415);
     }
 
+    /* In production the host has already refused these, in plain text. Refusing them here too makes
+     * the limit the same in development, and the answer readable. */
+    if (Number(request.headers.get('content-length')) > PLATFORM_REQUEST_BYTES) {
+      throw new AdminApiError(
+        `That upload is over the ${formatSize(PLATFORM_REQUEST_BYTES)} limit. Send fewer or smaller images.`,
+        413
+      );
+    }
+
     const form = await request.formData();
     const files = form.getAll('files').filter((entry): entry is File => entry instanceof File);
 
     if (files.length === 0) {
       throw new AdminApiError('No files were included in the upload.', 400);
     }
-    if (files.length > 20) {
-      throw new AdminApiError('Upload at most 20 images at a time.', 400);
+    if (files.length > MAX_FILES_PER_REQUEST) {
+      throw new AdminApiError(`Upload at most ${MAX_FILES_PER_REQUEST} images at a time.`, 400);
     }
 
     const stored: Awaited<ReturnType<typeof storeMedia>>['media'][] = [];
@@ -100,7 +110,7 @@ export async function POST(request: NextRequest) {
         stored: stored.length,
         duplicates,
         failed,
-        max_bytes: MAX_UPLOAD_BYTES
+        max_bytes: MAX_STORED_BYTES
       },
       { status: stored.length > 0 ? 201 : 400 }
     );

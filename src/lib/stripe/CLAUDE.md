@@ -131,6 +131,7 @@ Connect (payouts to merchants) ────────────────�
 | `billing/platform-coupons.ts` | The pure signup-coupon model (flow A, `docs/plans/platform-coupons.md` §2): normalisation, `describePlatformCoupon`, `isRedeemable`, `requiresPaymentMethod`, `computeDiscountedPriceCents`/`computeDiscountEndsAt`. No Stripe, no database — same shape as `intro-offer.ts`. | Re-derive this arithmetic inline anywhere else, including `/pricing`. |
 | `billing/coupon-codes.ts` | Signup-code generation: `node:crypto`'s `randomInt` (never `Math.random`), an alphabet with `0/O/1/I/L` removed (~4.95 bits/char — documented rather than rounded up to a flattering 5). | |
 | `billing/coupon-windows.ts` | The three window constants — `PLATFORM_CLAIM_RESERVATION_DAYS`, `PLATFORM_DISCOUNT_WARNING_DAYS`, `PLATFORM_DISCOUNT_GRACE_DAYS` — in a module with zero imports, so a client component (the dashboard's reservation banner) can read them without dragging in `pg` via `coupon-claims.ts`. `coupon-claims.ts` and `discount-notice.ts` re-export from here under their historical names. | Duplicate one of these three numbers anywhere, with or without a comment pointing back here. |
+| `billing/grace.ts` | The grace period: which statuses are a lapse, when a store goes offline, who may subscribe again. | Import the database here; client components use it. |
 | `billing/discount-notice.ts` | The `/admin` / `/admin/billing` free-window alert ladder as one pure function, `resolveDiscountNotice(discountEndsAt, hasPaymentMethod, now, status)` — plan §5.1/§5.2. Never produces a grace state with a card on file: Stripe's own dunning is that grace. | Fold the reservation clock (`attributed_at`) into this — it only ever reads `discount_ends_at`. |
 | `billing/coupon-claims.ts` | The platform-coupon claim lifecycle (flow A, `docs/plans/platform-coupons.md` §6): `attributeCoupon`, `markRedeemed`, `releaseClaim`, `releaseExpiredClaims`, `resolveActiveClaim`, `backfillStoreId`. | Write `platform_coupon_redemptions.status` anywhere else. |
 | `webhooks/stripe/_lib/platform-coupon-redemption.ts` | Redemption close-out: reads a platform coupon off a subscription's discount (falling back to `coupons.retrieve` when it arrives unexpanded) and calls `coupon-claims.ts`'s `markRedeemed`. Called from `checkout.session.completed`'s platform-billing branch only — see "Platform signup coupons" below for why not `customer.subscription.created`. | Throw. Every failure is caught and reported as a typed outcome — a coupon problem must never fail the webhook. |
@@ -148,11 +149,11 @@ Every call in the codebase, and where it lives:
 | `coupons.retrieve` / `coupons.create` | `stripe/platform-coupons.ts` (signup coupon, repeating/forever) | A |
 | `coupons.retrieve` | `webhooks/stripe/_lib/platform-coupon-redemption.ts` (fallback when a subscription's discount arrives as an unexpanded coupon id) | A |
 | `customers.create` | `api/billing/checkout/route.ts` | A |
-| `checkout.sessions.create` | `api/billing/checkout/route.ts` (mode `subscription`, carrying exactly one discount — a platform coupon or the intro offer) | A |
+| `checkout.sessions.create` | `api/billing/checkout/route.ts` (mode `subscription`, carrying at most one discount — a platform coupon, or the intro offer on a first subscription) | A |
 | `checkout.sessions.create` | `api/checkout/session/route.ts` (mode `payment`) | B |
 | `checkout.sessions.retrieve` | `api/checkout/confirm/route.ts` | B |
 | `subscriptions.retrieve` | `api/webhooks/stripe/route.ts` (two handlers) | A |
-| `subscriptions.list` | `api/billing/status/route.ts` (now with `expand: ['data.discounts']` — see "The intro offer" below) | A |
+| `subscriptions.list` | `api/billing/checkout/route.ts`, `api/billing/status/route.ts` (now with `expand: ['data.discounts']` — see "The intro offer" below) | A |
 | `billingPortal.sessions.create` | `api/billing/portal/route.ts` | A |
 | `paymentMethods.list` | `api/billing/coupon/notice/route.ts` (card-on-file check, for the `/admin` alert ladder) | A |
 | `accounts.create` / `accounts.retrieve` / `accounts.createLoginLink` | `stripe/connect.ts` | Connect |
@@ -258,10 +259,17 @@ narrative. This section is the contract: what a change here must not break.
   whose subscription this is. `customer.subscription.updated` is never wired to it — `markRedeemed`
   is a no-op on an already-`redeemed` claim, so there is nothing to gain by calling it again on every
   renewal.
-* **Grace is messaging, never enforcement.** `resolveDiscountNotice()` never returns a grace state
+* **The coupon ladder is messaging only.** `resolveDiscountNotice()` never returns a grace state
   with a card on file (Stripe's own dunning already is the grace, and `isEntitled()` already counts
-  `past_due` as entitled). Nothing in this codebase disables a storefront for non-payment — coupon or
-  otherwise — so a no-card coupon's expiry banner is advisory, not a lock.
+  `past_due` as entitled). `billing/grace.ts` is what takes an unpaid storefront offline.
+
+## Lapsed subscriptions
+
+`subscriptions.lapsed_at` starts a 14-day grace period; then `publicStoreSql`
+(`database/public-store.ts`) hides the store. **Every public query on `stores` must use it**, never a
+hand-written `is_active AND is_public`. Never close admin or billing: that is where a merchant pays.
+A second subscription is refused, and the intro offer limited to the first, from Stripe's own list
+of subscriptions rather than our mirror. See `docs/payments.md`, "When a merchant stops paying".
 
 ## Connect and fees
 
@@ -349,8 +357,8 @@ have since been fixed and are kept so the list reads as history.
   the webhook's 200.
 - **No refund UI.** `charge.refunded` is recorded when a refund is issued from the Stripe dashboard;
   there is no in-app way to issue one, and a refund does not restock.
-- **No entitlement enforcement.** `subscriptions.status` is recorded and displayed; nothing disables
-  a storefront whose merchant stopped paying.
+- ~~No entitlement enforcement~~ — **fixed** for lapsed subscriptions. A merchant who never subscribes
+  still keeps a live storefront.
 - **Async payment methods unmodelled.** No handler for
   `checkout.session.async_payment_succeeded` / `_failed`, so a delayed method would complete
   checkout without producing an order.

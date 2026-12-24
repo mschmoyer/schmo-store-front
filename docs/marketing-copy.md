@@ -638,8 +638,8 @@ If it ever does, existing accounts keep the price they signed up at. Writing tha
 of writing it here.
 
 **Do you offer refunds?**
-`[GATED: requires an actual refund policy decision. Write it, then publish it. Do not ship this page
-with the question omitted — buyers read the absence.]`
+By request. Ask us and we'll look at it. You can cancel in your admin at any time, and cancelling
+inside the $1 period means the $19.99 is never charged.
 
 ---
 

@@ -1,5 +1,6 @@
 import { BlogPost, BlogPostData, BlogFilters, PaginationData } from '@/types/blog';
 import { db } from '@/lib/database/connection';
+import { saveWithMedia } from '@/lib/media/references';
 import slugify from 'slugify';
 import readingTime from 'reading-time';
 import { sanitizeRichText } from '@/app/store/_lib/html';
@@ -221,13 +222,19 @@ export const blogUtils = {
       postData.meta_title,
       postData.meta_description,
       postData.status,
-      postData.published_at,
-      postData.scheduled_for,
+      /* The editor sends '' for a date nobody set, which Postgres refuses as a timestamp. */
+      postData.published_at || null,
+      postData.scheduled_for || null,
       postData.tags,
       postData.categories?.[0] // Store as single category for now
     ];
 
-    const result = await db.query(query, params);
+    const result = await saveWithMedia(
+      db,
+      [postData.content, postData.featured_image],
+      async () => null,
+      (q) => q.query(query, params)
+    );
     const row = result.rows[0] as unknown as BlogPostRow;
     
     return {
@@ -322,7 +329,16 @@ export const blogUtils = {
         created_at, updated_at, tags, category as categories, view_count
     `;
 
-    const result = await db.query(query, params);
+    const result = await saveWithMedia(
+      db,
+      [postData.content, postData.featured_image],
+      (q) =>
+        q.query(
+          'SELECT content, featured_image_url FROM blog_posts WHERE store_id = $1 AND id = $2 FOR UPDATE',
+          [storeId, id]
+        ),
+      (q) => q.query(query, params)
+    );
     if (result.rows.length === 0) return null;
 
     const row = result.rows[0] as unknown as BlogPostRow;

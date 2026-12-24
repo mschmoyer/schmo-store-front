@@ -48,14 +48,8 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { EmptyState } from '@/components/ui';
-
-/** One image as `/api/admin/media` returns it. */
-interface UploadedMedia {
-  id: string;
-  url: string;
-  filename: string | null;
-  alt_text: string | null;
-}
+import { MAX_SOURCE_BYTES, MAX_STORED_BYTES, formatSize } from '@/lib/media/limits';
+import { uploadImages } from '@/lib/media/upload-client';
 
 interface ImageItem {
   id: string;
@@ -74,7 +68,6 @@ interface ImageGalleryManagerProps {
   description?: string;
   error?: string;
   acceptedFileTypes?: string;
-  maxFileSize?: number; // in MB
 }
 
 /**
@@ -94,8 +87,7 @@ export default function ImageGalleryManager({
   label = 'Product Images',
   description = 'Upload images or add image URLs. First image will be the featured image.',
   error,
-  acceptedFileTypes = 'image/*',
-  maxFileSize = 10 // MB; mirrors MAX_UPLOAD_BYTES in src/lib/media/store.ts
+  acceptedFileTypes = 'image/*'
 }: ImageGalleryManagerProps) {
   const [uploadModalOpened, { open: openUploadModal, close: closeUploadModal }] = useDisclosure(false);
   const [urlModalOpened, { open: openUrlModal, close: closeUrlModal }] = useDisclosure(false);
@@ -175,47 +167,12 @@ export default function ImageGalleryManager({
   const handleFileUpload = async () => {
     if (!uploadFiles.length) return;
 
-
     setUploading(true);
     try {
-      /* Checked here as well as on the server, purely so a merchant on a slow connection is not
-       * told about the limit after uploading 200 MB. The server's check is the one that decides. */
-      const tooBig = uploadFiles.filter((file) => file.size > maxFileSize * 1024 * 1024);
-      const sendable = uploadFiles.filter((file) => file.size <= maxFileSize * 1024 * 1024);
-
-      if (tooBig.length > 0) {
-        notifications.show({
-          title: `${tooBig.length} file${tooBig.length === 1 ? '' : 's'} too large`,
-          message: `${tooBig.map((f) => f.name).join(', ')} — the limit is ${maxFileSize}MB each.`,
-          color: 'yellow',
-          autoClose: 8000
-        });
-      }
-      if (sendable.length === 0) {
-        setUploading(false);
-        return;
-      }
-
-      const form = new FormData();
-      /* Sent in one request rather than one per file, so the batch is reported as a batch and a
-       * slow connection pays for a single round trip. */
-      for (const file of sendable) form.append('files', file);
-
-      const response = await fetch('/api/admin/media', {
-        method: 'POST',
-        body: form
-      });
-      const payload = await response.json();
-
-      const uploaded: UploadedMedia[] = Array.isArray(payload?.media) ? payload.media : [];
-      const failed: { filename: string; reason: string }[] = Array.isArray(payload?.failed)
-        ? payload.failed
-        : [];
+      const { media: uploaded, failed } = await uploadImages(uploadFiles);
 
       if (uploaded.length === 0) {
-        throw new Error(
-          failed[0]?.reason ?? payload?.error ?? `Upload failed (${response.status})`
-        );
+        throw new Error(failed.map((f) => `${f.filename}: ${f.reason}`).join(' '));
       }
 
       const newImages: ImageItem[] = uploaded.map((media) => ({
@@ -596,7 +553,9 @@ export default function ImageGalleryManager({
             leftSection={<IconUpload size={16} />}
           />
           <Text size="xs" c="dimmed">
-            Maximum file size: {maxFileSize}MB. Accepted formats: JPG, PNG, GIF, WebP
+            JPG, PNG, GIF or WebP, up to {formatSize(MAX_SOURCE_BYTES)} each. Large images are
+            compressed to fit within {formatSize(MAX_STORED_BYTES)}. Animated images are kept as they
+            are, so they must already be {formatSize(MAX_STORED_BYTES)} or smaller.
           </Text>
           <Group justify="flex-end" mt="md">
             <Button variant="light" onClick={closeUploadModal}>

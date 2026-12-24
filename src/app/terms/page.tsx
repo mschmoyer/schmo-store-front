@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { Decision } from '@/components/marketing/legal/Decision';
 import { LegalPage, LegalSection, legalPageMeta } from '@/components/marketing/legal/LegalPage';
 import { INTRO_MONTHS, INTRO_TOTAL, MONTHLY_PRICE, usd } from '@/components/marketing/data/pricing';
+import { BILLING_GRACE_DAYS } from '@/lib/billing/grace';
 import { showLegalPages } from '@/components/marketing/data/legal';
 import { ROUTES } from '@/components/marketing/data/routes';
 
@@ -74,6 +75,11 @@ export default function TermsPage() {
           You can cancel at any time from Billing in your admin. If you cancel during the first{' '}
           {INTRO_MONTHS} months at the standard price, you owe the {intro} and are not charged the{' '}
           {price}.
+        </p>
+        <p>
+          If your subscription ends or a payment fails, your storefront stays online for{' '}
+          {BILLING_GRACE_DAYS} more days. After that it goes offline until you pay or subscribe again.
+          You can still sign in to your admin.
         </p>
         <p>
           <Decision name="afterCancellation" />

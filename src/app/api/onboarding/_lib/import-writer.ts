@@ -8,6 +8,7 @@
  */
 
 import { db } from '@/lib/database/connection';
+import { isDeadImage } from '@/lib/media/references';
 import { toStoredWeight } from '@/lib/shipstation/weight';
 import type { ShipStationProduct, ProductWriter } from './import';
 
@@ -75,23 +76,61 @@ export const upsertProduct: ProductWriter = async (product, storeId, stock) => {
     [storeId, shipstationId, sku]
   );
 
-  if (existing.rows.length > 0) {
-    await db.query(
-      `UPDATE products
-          SET shipstation_product_id = COALESCE($2, shipstation_product_id),
-              sku = $3, name = $4, short_description = $5, base_price = $6,
-              featured_image_url = $7, is_active = $8, stock_quantity = $9,
-              category_id = $10, weight = COALESCE($11::numeric, weight),
-              weight_unit = COALESCE($12::text, weight_unit), updated_at = NOW()
-        WHERE id = $1`,
+  await db.transaction(async (tx) => {
+    // As in the hourly sync: a link to one of our own images that has been deleted leaves the
+    // product's current image alone, and so does an image the merchant chose themselves.
+    const deadImage = await isDeadImage(tx, typed.thumbnail_url);
+    const image = deadImage ? null : (typed.thumbnail_url ?? null);
+
+    if (existing.rows.length > 0) {
+      await tx.query(
+        `UPDATE products
+            SET shipstation_product_id = COALESCE($2, shipstation_product_id),
+                sku = $3, name = $4, short_description = $5, base_price = $6,
+                featured_image_url = CASE WHEN 'featured_image_url' = ANY(field_locks) OR $13::boolean
+                                          THEN featured_image_url ELSE $7 END,
+                is_active = $8, stock_quantity = $9,
+                category_id = $10, weight = COALESCE($11::numeric, weight),
+                weight_unit = COALESCE($12::text, weight_unit), updated_at = NOW()
+          WHERE id = $1 AND store_id = $14`,
+        [
+          existing.rows[0].id,
+          shipstationId,
+          sku,
+          name,
+          typed.description ?? null,
+          price,
+          image,
+          active,
+          stock,
+          category,
+          weight?.value ?? null,
+          weight?.unit ?? null,
+          deadImage,
+          storeId,
+        ]
+      );
+      return;
+    }
+
+    await tx.query(
+      `INSERT INTO products (
+          id, store_id, shipstation_product_id, sku, name, slug, short_description,
+          base_price, featured_image_url, is_active, stock_quantity, category_id,
+          weight, weight_unit, created_at, updated_at
+       ) VALUES (
+          gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+          $12::numeric, COALESCE($13::text, 'lb'), NOW(), NOW()
+       )`,
       [
-        existing.rows[0].id,
+        storeId,
         shipstationId,
         sku,
         name,
+        slug,
         typed.description ?? null,
         price,
-        typed.thumbnail_url ?? null,
+        image,
         active,
         stock,
         category,
@@ -99,33 +138,6 @@ export const upsertProduct: ProductWriter = async (product, storeId, stock) => {
         weight?.unit ?? null,
       ]
     );
-    return true;
-  }
-
-  await db.query(
-    `INSERT INTO products (
-        id, store_id, shipstation_product_id, sku, name, slug, short_description,
-        base_price, featured_image_url, is_active, stock_quantity, category_id,
-        weight, weight_unit, created_at, updated_at
-     ) VALUES (
-        gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-        $12::numeric, COALESCE($13::text, 'lb'), NOW(), NOW()
-     )`,
-    [
-      storeId,
-      shipstationId,
-      sku,
-      name,
-      slug,
-      typed.description ?? null,
-      price,
-      typed.thumbnail_url ?? null,
-      active,
-      stock,
-      category,
-      weight?.value ?? null,
-      weight?.unit ?? null,
-    ]
-  );
+  });
   return true;
 };

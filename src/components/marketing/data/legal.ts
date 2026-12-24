@@ -46,10 +46,11 @@ export const LEGAL_DECISIONS = {
   eligibility: undecided('Who may open an account, including minimum age and supported countries'),
   shopperTerms: undecided('Whether these terms also cover shoppers, and what applies to them'),
   subscriptionTax: undecided('Whether the prices above include tax'),
-  refunds: undecided('Refund policy for subscription payments'),
-  afterCancellation: undecided(
-    'When the storefront goes offline after cancelling, and what happens to its data'
-  ),
+  refunds: {
+    prompt: 'Refund policy for subscription payments',
+    value: 'Refunds of subscription payments are by request. Contact us to ask for one.',
+  },
+  afterCancellation: undecided('What happens to a store’s data after it goes offline, and when'),
   merchantDuties: undecided('What merchants are responsible for toward their own customers'),
   acceptableUse: undecided('What may not be sold or done on RebelShops'),
   contentRights: undecided('Who owns store content, and what RebelShops may do with it'),

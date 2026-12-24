@@ -10,6 +10,7 @@
  */
 
 import { db } from '@/lib/database';
+import { saveWithMedia } from '@/lib/media/references';
 
 import type { StoreNavigation } from './navigation';
 import { presetSections, themeFromLegacyName } from './presets';
@@ -260,6 +261,7 @@ function withPresetComposition(
  * @param sections - The section list to persist, or undefined to keep the current one
  * @param navigation - The header/footer menus to persist, or undefined to keep the current ones
  * @returns The saved draft record
+ * @throws {AdminApiError} 422 when it adds an uploaded image that no longer exists
  */
 export async function saveDraft(
   storeId: string,
@@ -308,18 +310,29 @@ export async function saveDraft(
   }
   const fallbackSections = JSON.stringify(presetSections(fallbackPreset));
 
-  const result = await db.query<ThemeRow>(
-    `INSERT INTO storefront_themes (store_id, status, theme, sections, navigation, version)
-     VALUES ($1, 'draft', COALESCE($2::jsonb, '{}'::jsonb), COALESCE($3::jsonb, $4::jsonb),
-             COALESCE($5::jsonb, '{}'::jsonb), 1)
-     ON CONFLICT (store_id, status) DO UPDATE
-        SET theme      = COALESCE($2::jsonb, storefront_themes.theme),
-            sections   = COALESCE($3::jsonb, storefront_themes.sections),
-            navigation = COALESCE($5::jsonb, storefront_themes.navigation),
-            version    = storefront_themes.version + 1,
-            updated_at = NOW()
-     RETURNING ${SELECT_COLUMNS}`,
-    [storeId, themeJson, sectionsJson, fallbackSections, navigationJson],
+  const result = await saveWithMedia(
+    db,
+    [theme, resolvedSections, navigation],
+    /* Both rows: resetting a draft puts back what is already live. */
+    (q) =>
+      q.query(
+        'SELECT theme, sections, navigation FROM storefront_themes WHERE store_id = $1 FOR UPDATE',
+        [storeId],
+      ),
+    (q) =>
+      q.query<ThemeRow>(
+        `INSERT INTO storefront_themes (store_id, status, theme, sections, navigation, version)
+         VALUES ($1, 'draft', COALESCE($2::jsonb, '{}'::jsonb), COALESCE($3::jsonb, $4::jsonb),
+                 COALESCE($5::jsonb, '{}'::jsonb), 1)
+         ON CONFLICT (store_id, status) DO UPDATE
+            SET theme      = COALESCE($2::jsonb, storefront_themes.theme),
+                sections   = COALESCE($3::jsonb, storefront_themes.sections),
+                navigation = COALESCE($5::jsonb, storefront_themes.navigation),
+                version    = storefront_themes.version + 1,
+                updated_at = NOW()
+         RETURNING ${SELECT_COLUMNS}`,
+        [storeId, themeJson, sectionsJson, fallbackSections, navigationJson],
+      ),
   );
 
   return resolveRecord(toRecord(result.rows[0]));

@@ -7,6 +7,8 @@ import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse, AdminApiError } from '@/lib/api/adminError';
 import { deleteMedia, setAltText } from '@/lib/media/store';
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 /**
  * PATCH /api/admin/media/[mediaId]
  *
@@ -40,11 +42,11 @@ export async function PATCH(
 /**
  * DELETE /api/admin/media/[mediaId]
  *
- * Remove the image and detach it from every product that used it, in one transaction.
+ * Delete the image, unless a product, blog post, page, theme, order or anything else still uses it.
  *
  * @param request - The incoming request.
  * @param context - Route parameters.
- * @returns How many products stopped referencing it.
+ * @returns 200 when deleted, 404 when there is no such image, 409 when it is in use.
  */
 export async function DELETE(
   request: NextRequest,
@@ -55,17 +57,11 @@ export async function DELETE(
     if (!user.storeId) throw new AdminApiError('Store not found', 404);
 
     const { mediaId } = await context.params;
-    const result = await deleteMedia(user.storeId, mediaId);
-    if (!result) throw new AdminApiError('Image not found', 404);
+    if (!UUID.test(mediaId) || !(await deleteMedia(user.storeId, mediaId))) {
+      throw new AdminApiError('Image not found', 404);
+    }
 
-    return NextResponse.json({
-      success: true,
-      detached_from_products: result.detached,
-      message:
-        result.detached > 0
-          ? `Image deleted and removed from ${result.detached} product${result.detached === 1 ? '' : 's'}.`
-          : 'Image deleted.'
-    });
+    return NextResponse.json({ success: true, message: 'Image deleted.' });
   } catch (error) {
     return adminErrorResponse(error, 'DELETE /api/admin/media/[mediaId]');
   }

@@ -22,7 +22,7 @@ const COPY = {
     icon: IconMoonStars,
     title: 'This shop is closed',
     body:
-      'The owner has deactivated it for now. If this is your shop, reactivate it from your dashboard to start selling again.',
+      'It is not taking orders right now. If this is your shop, your dashboard shows what it needs to open again.',
   },
 } as const;
 

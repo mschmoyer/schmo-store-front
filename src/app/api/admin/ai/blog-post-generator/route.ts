@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
+import { AdminApiError } from '@/lib/api/AdminApiError';
 import { requireAuth } from '@/lib/auth/session';
+import { saveWithMedia } from '@/lib/media/references';
 import { OpenAIService } from '@/lib/services/openai';
 import { 
   buildBlogPostPrompt, 
@@ -99,7 +101,7 @@ export async function POST(request: NextRequest) {
     );
 
     // Save blog post as draft to database
-    const insertResult = await db.query(`
+    const insertPost = (on: Pick<typeof db, 'query'>) => on.query(`
       INSERT INTO blog_posts (
         store_id, 
         title, 
@@ -124,6 +126,12 @@ export async function POST(request: NextRequest) {
       generatedBlogPost.metaDescription,
       generatedBlogPost.tags
     ]);
+    const insertResult = await saveWithMedia(
+      db,
+      generatedBlogPost.content,
+      async () => null,
+      insertPost
+    );
 
     const newBlogPost = insertResult.rows[0];
     
@@ -148,6 +156,9 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error) {
+    if (error instanceof AdminApiError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error('Error generating blog post:', error);
     return NextResponse.json(
       { error: 'Failed to generate blog post' },

@@ -28,6 +28,8 @@ import { fetchWithStepUp } from '@/components/auth/step-up';
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { BillingLapseAlert } from '@/components/admin/BillingLapseAlert';
+import type { BillingLapse } from '@/lib/billing/grace';
 
 /**
  * What a not-yet-subscribed merchant will actually be charged today — `pendingOffer` from
@@ -36,7 +38,7 @@ import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
  * standard intro offer.
  */
 interface PendingOffer {
-  kind: 'intro' | 'platform_coupon';
+  kind: 'intro' | 'platform_coupon' | 'standard';
   label: string;
   description: string;
   amountDueTodayCents: number;
@@ -76,6 +78,9 @@ interface BillingStatus {
   subscribed: boolean;
   entitled: boolean;
   plan: { key: string };
+  /** False while an existing subscription can still charge them. */
+  canSubscribe: boolean;
+  lapse: BillingLapse | null;
   pendingOffer: PendingOffer | null;
   subscription: SubscriptionState | null;
 }
@@ -518,7 +523,9 @@ function BillingContent(): React.ReactElement {
   }
 
   const pendingOffer = billing?.pendingOffer ?? null;
-  const subscription = billing?.subscription ?? null;
+  const lastSubscription = billing?.subscription ?? null;
+  // One that has ended is history: the page offers a new one instead of controls for it.
+  const subscription = billing?.canSubscribe ? null : lastSubscription;
   const discount = subscription?.discount ?? null;
 
   return (
@@ -576,6 +583,12 @@ function BillingContent(): React.ReactElement {
           }}
         >
           {error}
+        </div>
+      ) : null}
+
+      {billing?.lapse ? (
+        <div style={{ marginBottom: 24 }}>
+          <BillingLapseAlert lapse={billing.lapse} canSubscribe={billing.canSubscribe} />
         </div>
       ) : null}
 
@@ -662,8 +675,8 @@ function BillingContent(): React.ReactElement {
             </DetailRow>
             {subscription.lastPaymentStatus === 'failed' ? (
               <p style={{ color: TOKENS.rose500, fontSize: '0.875rem', marginTop: 16 }}>
-                Your last payment failed. Update your card in the billing portal to keep your
-                storefront live.
+                Your last payment failed. Choose Manage or cancel to update your card and pay the
+                open invoice.
               </p>
             ) : null}
 
@@ -698,7 +711,9 @@ function BillingContent(): React.ReactElement {
                 {pendingOffer?.amountDueTodayFormatted ?? '—'}
               </span>
               <span style={{ color: TOKENS.ink500 }}>
-                today, then {pendingOffer?.listAmountFormatted ?? '—'} / month once your offer ends
+                {pendingOffer?.kind === 'standard'
+                  ? '/ month'
+                  : `today, then ${pendingOffer?.listAmountFormatted ?? '—'} / month once your offer ends`}
               </span>
             </div>
 
@@ -832,6 +847,16 @@ function BillingContent(): React.ReactElement {
                 return amount ? `Subscribe for ${amount}` : 'Subscribe';
               })()}
             </PrimaryButton>
+            {lastSubscription ? (
+              <div style={{ marginTop: 16 }}>
+                <SecondaryButton
+                  onClick={() => void post('/api/billing/portal', 'portal')}
+                  disabled={busy !== null || !billing.configured}
+                >
+                  {busy === 'portal' ? 'Opening…' : 'Past invoices'}
+                </SecondaryButton>
+              </div>
+            ) : null}
           </>
         )}
       </Panel>
