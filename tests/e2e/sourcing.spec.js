@@ -131,3 +131,24 @@ test('Products opens on active, and on the last view after that', async ({ page 
   await expect(page.getByRole('link', { name: 'Printed tee' })).toBeVisible();
   await expect(page.getByText('Unfinished mug')).toHaveCount(0);
 });
+
+test('Inventory can show only active products, and remembers it', async ({ page }) => {
+  const tee = page.getByRole('row').filter({ hasText: 'Printed tee' });
+  const mug = page.getByRole('row').filter({ hasText: 'Unfinished mug' });
+  await page.goto('/admin/inventory');
+  await expect(tee.first()).toBeVisible();
+  await expect(mug.first()).toBeVisible();
+
+  await page.getByRole('textbox', { name: 'Filter by active' }).click();
+  await page.getByRole('option', { name: 'Active products' }).click();
+  await expect(mug).toHaveCount(0);
+  await expect(tee.first()).toBeVisible();
+
+  await page.goto('/admin/inventory');
+  await expect(tee.first()).toBeVisible();
+  await expect(mug).toHaveCount(0);
+  await expect(page).toHaveURL(/is_active=true/);
+
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(mug.first()).toBeVisible();
+});

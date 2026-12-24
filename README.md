@@ -299,7 +299,7 @@ node scripts/grant-admin.js you@example.com --revoke
 - **Held Orders**: A paid order that came up short is kept, flagged and not sent to ShipStation until
   released
 - **Inventory**: On hand, committed, available, on order and days of cover shown apart from one
-  another, backed by an append-only stock ledger with reasons
+  another, backed by an append-only stock ledger with reasons. Filter to active products, or to the rest
 - **Multiple locations**: Stock counted per location, with transfers recorded as a paired movement
 - **Restocking**: Select what needs ordering and turn it straight into a purchase order
 - **Quarantine**: Units held back from sale without leaving the shelf

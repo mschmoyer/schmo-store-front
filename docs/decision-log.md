@@ -4730,3 +4730,11 @@ $90 and sold at $120 was listed as selling below cost.
 
 **Unchanged on purpose.** The CSV's price columns still hold the sale and base price, because an import writes
 those two back. A bulk price change still changes the column it names, with or without an override.
+
+## Inventory can be filtered to active products (2026-12-24)
+
+- [x] "Active products" or "Drafts and archived", beside the category and supplier filters. The CSV follows it
+- [x] The choice is remembered like the other filters, and Clear filters removes it
+
+**It is a filter, not the starting view.** Products opens on active products; Inventory still opens on everything,
+because a draft can have stock on the shelf. The counts on the views stay store-wide, as they do for a category.

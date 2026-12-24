@@ -45,6 +45,8 @@ export interface InventoryParams {
   categoryId: string;
   supplierId: string;
   locationId: string;
+  /** `true`, `false`, or empty for every product. */
+  isActive: string;
   sortBy: string;
   sortOrder: 'asc' | 'desc';
   page: number;
@@ -54,12 +56,14 @@ export interface InventoryParams {
 /** What is remembered between visits. */
 const STORED: StoredQueryConfig = {
   page: 'inventory',
-  remembered: ['view', 'category_id', 'supplier_id', 'location_id', 'sort_by', 'sort_order', 'limit'],
+  remembered: [
+    'view', 'category_id', 'supplier_id', 'location_id', 'is_active', 'sort_by', 'sort_order', 'limit'
+  ],
   transient: ['search', 'page'],
   marker: { name: 'view', whenAbsent: 'all' }
 };
 
-const FILTER_KEYS = ['search', 'category_id', 'supplier_id'] as const;
+const FILTER_KEYS = ['search', 'category_id', 'supplier_id', 'is_active'] as const;
 
 /**
  * Read the inventory grid's state from the URL and write changes back to it.
@@ -76,6 +80,7 @@ export function useInventoryParams() {
       search: searchParams.get('search') ?? '',
       categoryId: searchParams.get('category_id') ?? '',
       supplierId: searchParams.get('supplier_id') ?? '',
+      isActive: ['true', 'false'].find((value) => value === searchParams.get('is_active')) ?? '',
       /* Location is not cleared when the view changes: it is a lens on the whole page, not a
        * filter within a view. A merchant working out of one warehouse stays in it. */
       locationId: searchParams.get('location_id') ?? '',
@@ -120,6 +125,7 @@ export function useInventoryParams() {
     if (params.search) query.set('search', params.search);
     if (params.categoryId) query.set('category_id', params.categoryId);
     if (params.supplierId) query.set('supplier_id', params.supplierId);
+    if (params.isActive) query.set('is_active', params.isActive);
     if (params.locationId) query.set('location_id', params.locationId);
     query.set('sort_by', params.sortBy);
     query.set('sort_order', params.sortOrder);

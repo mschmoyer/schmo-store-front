@@ -524,6 +524,19 @@ export default function InventoryPage(): React.ReactElement {
           )}
 
           <Select
+            placeholder="Any product"
+            aria-label="Filter by active"
+            data={[
+              { value: 'true', label: 'Active products' },
+              { value: 'false', label: 'Drafts and archived' }
+            ]}
+            value={params.isActive || null}
+            onChange={(value) => update({ is_active: value })}
+            clearable
+            w={180}
+          />
+
+          <Select
             placeholder="Any category"
             aria-label="Filter by category"
             data={categories}
