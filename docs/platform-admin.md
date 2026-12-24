@@ -110,7 +110,7 @@ Three tables now touch traffic, and they are not duplicates of each other:
 | Table | Grain | What it is for |
 |---|---|---|
 | `visitors` | `UNIQUE (store_id, ip_address, visited_date)` | Unique visitors per store per day. Structurally cannot count clicks — that is the point of the constraint. |
-| `page_analytics` | One row per marketing-site event | The landing-page funnel. Written by `src/lib/analytics.ts`. |
+| `page_analytics` | One row per product fetched from `/api/stores/[storeId]/products/[productId]` | Nothing reads it. Visits to RebelShops' own pages are not recorded anywhere. |
 | `storefront_click_events` | One row per buyer hit on a storefront | Platform traffic. Every event, so it can answer both "how many clicks" and "how many people". |
 
 `storefront_click_events` stores a **salted SHA-256 `ip_hash`, never the address**. The console

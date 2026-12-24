@@ -43,28 +43,6 @@ export interface StoreUpdateRequest {
   isPublic?: boolean;
 }
 
-export interface SlugGenerationRequest {
-  title: string;
-}
-
-export interface SlugGenerationResponse {
-  success: boolean;
-  slug?: string;
-  suggestions?: string[];
-  error?: string;
-}
-
-export interface SlugAvailabilityRequest {
-  slug: string;
-}
-
-export interface SlugAvailabilityResponse {
-  success: boolean;
-  available: boolean;
-  suggestions?: string[];
-  error?: string;
-}
-
 export interface StoreStats {
   totalViews: number;
   totalOrders: number;

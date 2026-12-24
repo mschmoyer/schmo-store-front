@@ -125,15 +125,6 @@ export function validateEmail(email: string): boolean {
   }
 }
 
-export function validateStoreSlug(slug: string): boolean {
-  try {
-    storeSlugSchema.parse(slug);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export function generateSlugFromTitle(title: string): string {
   return title
     .toLowerCase()

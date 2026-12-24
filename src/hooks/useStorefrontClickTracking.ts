@@ -27,18 +27,17 @@
  *
  * ## Identity
  *
- * `visitorId` in `localStorage` and `sessionId` in `sessionStorage`, under the same `visitor_id` /
- * `session_id` keys `src/lib/analytics.ts` already uses, so a visitor has one identity across both
- * trackers rather than two that disagree. New ids are `crypto.randomUUID()`; the pre-UUID format
- * that file writes is read back unchanged when it is already there. Storage that throws (Safari
+ * `visitorId` in `localStorage` and `sessionId` in `sessionStorage`. New ids are
+ * `crypto.randomUUID()`; an older `visitor_…` id already in a browser, from the homepage tracker
+ * removed in 3.25.1, is kept so a returning visitor is not counted twice. Storage that throws (Safari
  * private mode, disabled cookies) degrades to an anonymous, un-stitched event rather than an error.
  *
  * ## Not tracking
  *
  * `navigator.doNotTrack === '1'` or `navigator.globalPrivacyControl === true` suppresses the
- * beacon entirely, and the headers are checked again server-side. See the decision recorded in
- * `src/lib/analytics/storefront-clicks.ts` — an undercount of people who asked not to be counted
- * is the failure mode we chose.
+ * beacon and the ids entirely, and the headers are checked again server-side. See the decision
+ * recorded in `src/lib/analytics/storefront-clicks.ts` — an undercount of people who asked not to be
+ * counted is the failure mode we chose.
  */
 
 import { usePathname } from 'next/navigation';
@@ -46,9 +45,9 @@ import { useEffect, useRef } from 'react';
 
 import type { StorefrontClickEventType } from '@/lib/analytics/storefront-clicks';
 
-/** `localStorage` key shared with `src/lib/analytics.ts`, so one visitor is one id. */
+/** `localStorage` key for the visitor id. */
 const VISITOR_KEY = 'visitor_id';
-/** `sessionStorage` key shared with `src/lib/analytics.ts`. */
+/** `sessionStorage` key for the session id. */
 const SESSION_KEY = 'session_id';
 /** The cart's `localStorage` key, fixed by `components/store/cart/CartProvider.tsx`. */
 const CART_KEY = 'cart';
@@ -118,8 +117,7 @@ export function isTrackingSuppressed(): boolean {
 /**
  * A random identifier, preferring `crypto.randomUUID`.
  *
- * `randomUUID` is unavailable in insecure contexts (a plain-http staging host), so the fallback
- * mirrors the format `src/lib/analytics.ts` already writes rather than inventing a third one.
+ * `randomUUID` is unavailable in insecure contexts (a plain-http staging host), so there is a fallback.
  *
  * @returns An identifier no longer than the column's 64 characters
  */
@@ -129,7 +127,7 @@ function newId(): string {
       return crypto.randomUUID();
     }
   } catch {
-    // Fall through to the legacy format.
+    // Fall through to the fallback format.
   }
   return `visitor_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
 }
@@ -157,19 +155,19 @@ function readOrCreateId(storage: Storage | undefined, key: string): string | nul
 
 /**
  * This browser's persistent visitor id, creating one on first use.
- * @returns The visitor id, or null when `localStorage` is unavailable
+ * @returns The visitor id, or null when `localStorage` is unavailable or tracking is refused
  */
 export function storefrontVisitorId(): string | null {
-  if (typeof window === 'undefined') return null;
+  if (typeof window === 'undefined' || isTrackingSuppressed()) return null;
   return readOrCreateId(window.localStorage, VISITOR_KEY);
 }
 
 /**
  * This tab's session id, creating one on first use.
- * @returns The session id, or null when `sessionStorage` is unavailable
+ * @returns The session id, or null when `sessionStorage` is unavailable or tracking is refused
  */
 export function storefrontSessionId(): string | null {
-  if (typeof window === 'undefined') return null;
+  if (typeof window === 'undefined' || isTrackingSuppressed()) return null;
   return readOrCreateId(window.sessionStorage, SESSION_KEY);
 }
 
