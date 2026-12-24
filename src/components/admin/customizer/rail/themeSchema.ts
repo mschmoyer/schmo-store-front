@@ -652,6 +652,55 @@ export const FOOTER_FIELDS: ThemeFieldDescriptor[] = [
   toggle('footer.showNewsletter', 'Show the newsletter signup'),
 ];
 
+/** The other logo settings only mean something once there is one. */
+const hasLogo = (read: (path: string) => unknown): boolean => Boolean(read('identity.logo'));
+
+/**
+ * Build an image descriptor.
+ * @param path - Dotted theme path
+ * @param label - Merchant-facing label
+ * @param help - What it is for, and what stands in while it is empty
+ * @returns A theme field descriptor
+ */
+function image(path: string, label: string, help: string): ThemeFieldDescriptor {
+  return { path, field: { id: path, label, type: 'image', default: '', help } };
+}
+
+/** Header settings, then what the preview cannot show, which `IdentityPanel` draws a sample of. */
+export const LOGO_FIELDS: ThemeFieldDescriptor[] = [
+  image('identity.logo', 'Logo', 'Shown at the top of every page. A PNG with a see-through background suits any colour.'),
+  {
+    ...select('identity.logoSize', 'Logo size', [
+      ['normal', 'Normal'],
+      ['large', 'Large'],
+    ]),
+    showWhen: hasLogo,
+  },
+  {
+    ...toggle(
+      'identity.showName',
+      "Show your shop's name beside it",
+      'Turn this off if your logo already spells your name.',
+      true,
+    ),
+    showWhen: hasLogo,
+  },
+];
+
+export const TAB_FIELDS: ThemeFieldDescriptor[] = [
+  text(
+    'identity.title',
+    'Browser tab title',
+    "What tabs, bookmarks and search results call your home page. Other pages show their own name and then your shop's.",
+  ),
+  image('identity.icon', 'Tab icon', "Square works best. Empty uses your shop's first letter on your brand colour."),
+  image(
+    'identity.appIcon',
+    'App icon',
+    "Shown when someone adds your shop to their phone's home screen. Empty uses the tab icon.",
+  ),
+];
+
 /** The theme panels, in the order the rail lists them. */
 export const THEME_GROUPS: ThemeGroup[] = [
   {
@@ -660,6 +709,13 @@ export const THEME_GROUPS: ThemeGroup[] = [
     icon: 'IconTemplate',
     description: `${PRESET_LIST.length} complete looks to start from`,
     fields: [],
+  },
+  {
+    id: 'identity',
+    label: 'Logo and icons',
+    icon: 'IconBuildingStore',
+    description: 'Logo, browser tab, phone home screen',
+    fields: [...LOGO_FIELDS, ...TAB_FIELDS],
   },
   {
     id: 'colors',

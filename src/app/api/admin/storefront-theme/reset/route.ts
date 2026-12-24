@@ -13,7 +13,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { requireAuth } from '@/lib/auth/session';
-import { resetDraft, saveDraft } from '@/lib/storefront-theme/db';
+import { getDraftTheme, resetDraft, saveDraft } from '@/lib/storefront-theme/db';
 import { getPreset, starterSections } from '@/lib/storefront-theme/presets';
 import { auditContrast } from '@/lib/storefront-theme/resolve';
 
@@ -65,7 +65,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           preset: ['Not one of the available presets.'],
         });
       }
-      draft = await saveDraft(storeId, { preset: preset.id }, starterSections(preset.id));
+      // The logo, title and icons are the shop's, not the look's.
+      const identity = (await getDraftTheme(storeId))?.raw.identity;
+      draft = await saveDraft(
+        storeId,
+        { preset: preset.id, ...(identity ? { identity } : {}) },
+        starterSections(preset.id),
+      );
     } else {
       draft = await resetDraft(storeId);
     }

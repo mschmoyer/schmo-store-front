@@ -141,6 +141,7 @@ export const BASE_THEME: StorefrontTheme = {
     veil: 80,
     phoneImage: '',
   },
+  identity: { logo: '', logoSize: 'normal', showName: true, title: '', icon: '', appIcon: '' },
   custom: {},
 };
 

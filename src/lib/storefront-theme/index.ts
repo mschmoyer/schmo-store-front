@@ -16,6 +16,7 @@ export * from './color';
 export * from './defaults';
 export * from './presets';
 export * from './fonts';
+export * from './identity';
 export * from './page-background';
 export * from './resolve';
 export * from './surfaces';

@@ -225,6 +225,21 @@ export interface ThemePageBackground {
   phoneImage?: string;
 }
 
+/** What says whose shop this is, wherever it shows up. Not part of a look: presets leave it alone. */
+export interface ThemeIdentity {
+  /** Header logo. Every image here is an unchecked string; read them through `identity.ts`. */
+  logo: string;
+  logoSize: 'normal' | 'large';
+  /** Keep the shop's name beside the logo. Off suits a logo that already spells it. */
+  showName: boolean;
+  /** The home page's title in tabs, bookmarks and search results. Empty uses the shop's name. */
+  title: string;
+  /** The tab icon. Empty uses `appIcon`, then the shop's initial. */
+  icon: string;
+  /** The icon on a phone's home screen. Empty uses `icon`, then the shop's initial. */
+  appIcon: string;
+}
+
 export interface ThemeCustom {
   /** Merchant-authored CSS. Hostile input; always run through `sanitizeCustomCss`. */
   css?: string;
@@ -245,6 +260,7 @@ export interface StorefrontTheme {
   footer: ThemeFooter;
   /** Read through `pageBackground()`: the URL and veil in here are unchecked. */
   pageBackground?: ThemePageBackground;
+  identity?: ThemeIdentity;
   custom?: ThemeCustom;
 }
 
@@ -592,6 +608,18 @@ export const themePageBackgroundInputSchema = z
   .partial()
   .strict();
 
+export const themeIdentityInputSchema = z
+  .object({
+    logo: z.string().max(2048),
+    logoSize: z.enum(['normal', 'large']),
+    showName: z.boolean(),
+    title: z.string().max(120),
+    icon: z.string().max(2048),
+    appIcon: z.string().max(2048),
+  })
+  .partial()
+  .strict();
+
 export const themeCustomInputSchema = z
   .object({
     css: z.string().max(MAX_CUSTOM_CSS_LENGTH, 'Custom CSS is too long'),
@@ -617,6 +645,7 @@ export const storefrontThemeInputSchema = z
     header: themeHeaderInputSchema,
     footer: themeFooterInputSchema,
     pageBackground: themePageBackgroundInputSchema,
+    identity: themeIdentityInputSchema,
     custom: themeCustomInputSchema,
   })
   .partial()

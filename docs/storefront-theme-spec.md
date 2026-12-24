@@ -100,6 +100,11 @@ interface StorefrontTheme {
     veil: number;            // % of the page colour over the image; raised if text needs it
     phoneImage?: string;     // instead of `image` on a phone
   };
+  identity?: {               // whose shop it is; a change of preset keeps it
+    logo: string; logoSize: 'normal' | 'large'; showName: boolean;
+    title: string;           // the home page's <title>; '' uses the shop's name
+    icon: string; appIcon: string;   // each stands in for the other, then the shop's initial
+  };
   custom?: { css?: string };   // sanitized, see §7
 }
 ```
@@ -147,6 +152,9 @@ stores from looking broken.
   so it shows between sections. Header, footer, cards and tinted bands keep their own colour. The page
   colour is laid over the image at `veil`%, or more if the theme's text needs it (`page-background.ts`).
   With no image, no rule is emitted.
+- **Identity**: `shopMetadata` (`src/app/store/_lib/metadata.ts`) builds the `<head>` of a shop and its blog.
+  It answers every field the root layout sets about RebelShops, because Next hands down any it leaves out.
+  Icons are PNGs made on request: `/api/media/<id>?icon=<size>` for an upload, `/api/shop-icon` for an initial.
 - **Surfaces** re-point the `--st-*` tokens. An element with `data-surface="card|brand|one|two"` gets the
   full set re-derived for that ground, so everything inside it reads without knowing where it is. Every ink,
   whether picked by the merchant or derived, is lifted to 4.5:1. A component must never set a colour because

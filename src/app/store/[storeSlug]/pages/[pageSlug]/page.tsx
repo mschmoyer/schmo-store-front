@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { StorefrontShell } from '@/components/store/StorefrontShell';
 import { SectionList } from '@/components/store/sections';
 import { SectionHeading, StoreBand, StoreContainer } from '@/components/store/ui';
+import { storefrontUrl } from '@/lib/seo/siteUrl';
 import { getDraftPage, getPublishedPage } from '@/lib/storefront-theme/pages.db';
 
 import { loadStorefront, type SearchParams } from '../../../_lib/load';
@@ -54,9 +55,16 @@ export async function generateMetadata({ params }: StorePageProps): Promise<Meta
   const page = await getPublishedPage(store.id, pageSlug);
   if (!page) return {};
 
+  const title = page.seo.metaTitle || page.title;
+  const description = page.seo.metaDescription || undefined;
+  // Its own, or it inherits the layout's and tells Google it is a copy of the shop's home page.
+  const canonical = storefrontUrl(store.storeSlug, `/pages/${pageSlug}`);
+
   return {
-    title: page.seo.metaTitle || `${page.title} — ${store.storeName}`,
-    description: page.seo.metaDescription || undefined,
+    title,
+    description,
+    alternates: { canonical },
+    openGraph: { title, description, type: 'website', siteName: store.storeName, url: canonical },
     ...(page.seo.noindex ? { robots: { index: false, follow: false } } : {}),
   };
 }

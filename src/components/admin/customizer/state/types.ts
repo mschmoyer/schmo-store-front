@@ -48,6 +48,7 @@ export type Selection =
 /** The theme panels, in rail order. */
 export type ThemeGroupId =
   | 'presets'
+  | 'identity'
   | 'colors'
   | 'page-background'
   | 'surfaces'

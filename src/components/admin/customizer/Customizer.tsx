@@ -98,7 +98,12 @@ type Dialog =
  */
 export function Customizer({ fontScopeClassName }: CustomizerProps): React.ReactElement {
   const [state, dispatch] = React.useReducer(customizerReducer, initialState(EMPTY_DOC));
-  const [meta, setMeta] = React.useState({ storeId: '', storeSlug: '', storeName: '' });
+  const [meta, setMeta] = React.useState({
+    storeId: '',
+    storeSlug: '',
+    storeName: '',
+    defaultTitle: '',
+  });
   const [previewToken, setPreviewToken] = React.useState<string | null>(null);
   const [viewport, setViewport] = React.useState<ViewportId>('desktop');
   const [publishing, setPublishing] = React.useState(false);
@@ -278,7 +283,7 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
         notifications.show({
           color: 'green',
           title: present.page ? `"${present.page.title}" is live` : 'Your storefront is live',
-          message: 'Every visitor now sees these changes.',
+          message: 'Every visitor sees these changes within a minute.',
           icon: <IconCheck size={16} />,
         });
       } catch (error) {
@@ -489,6 +494,8 @@ export function Customizer({ fontScopeClassName }: CustomizerProps): React.React
             theme={present.theme}
             resolved={resolved as unknown as Record<string, unknown>}
             storeId={meta.storeId}
+            storeName={meta.storeName}
+            defaultTitle={meta.defaultTitle}
             onThemeChange={onThemeChange}
             onSectionSetting={onSectionSetting}
             onReorder={(ids) => dispatch({ type: 'sections/reorder', ids })}

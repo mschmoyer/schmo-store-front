@@ -17,6 +17,7 @@ export interface LoadedDocument {
   storeId: string;
   storeSlug: string;
   storeName: string;
+  defaultTitle: string;
   previewToken: string;
 }
 
@@ -31,6 +32,7 @@ export async function loadDocument(slug: string | null): Promise<LoadedDocument>
     storeId: shop.storeId,
     storeSlug: shop.storeSlug,
     storeName: shop.storeName || shop.storeSlug,
+    defaultTitle: shop.defaultTitle || shop.storeName || shop.storeSlug,
     previewToken: shop.previewToken,
   };
 

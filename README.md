@@ -251,6 +251,8 @@ prove the seed is idempotent.
   stamps, mounts and duotone; slanted, torn, wavy and zigzag section edges; stickers from the merchant's art
 - **Sections**: sixteen types, including gallery, video, columns and comparison table. Every one has the same
   settings for color, spacing, heading, background image, cards and which devices show it
+- **Logo, title and icons**: the shop's own logo, browser tab title, tab icon and phone home-screen icon, or its
+  initial on its brand color until it has one
 - **Hero composition**: edge-to-edge, brand color, overlapping panel, cutout and one-sided fade
   layouts, with text contrast guaranteed over any photo
 - **Page background image**: one image behind every page, filling the screen, at the top or repeating,

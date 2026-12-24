@@ -28,6 +28,22 @@ invented facts, which a shop would be publishing as its own.
 **Existing shops keep their look, except where text could not be read.** Status and brand-coloured text got
 darker or lighter, the hero's second button turned light over a photo, and long menus wrap.
 
+### A shop's own logo, title and icons
+
+**Problem**: every shop's browser tab and home-screen shortcut showed the RebelShops R, its shared links
+carried our title and picture, and its blog was titled and canonicalised as our marketing site. Nothing
+could set a logo, though the header has always drawn one.
+
+- [x] Theme > Logo and icons: logo, logo size, name beside it, tab title, tab icon, app icon
+- [x] With no icon, a shop shows its initial on its brand colour. **This changes the tab icon of every live shop**
+- [x] Shops and their blogs answer every field the root layout sets about us
+- [x] Custom pages have their own canonical address, and no longer name the shop twice in the title
+
+**Kept in the theme**, so it drafts, publishes and restores with everything else, but a change of preset keeps
+it: a logo belongs to the shop, not to a look.
+
+**Icons are converted when asked for.** Uploads are stored as WebP, which iOS will not use on a home screen.
+
 ### Controls for every site builder setting
 
 - [x] Theme panels for surfaces, cards, label and accent fonts, dividing lines and product card details

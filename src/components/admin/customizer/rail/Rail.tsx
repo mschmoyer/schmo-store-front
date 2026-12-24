@@ -39,6 +39,7 @@ import { PageDetailsPanel, type PageDetailsPanelProps } from './PageDetailsPanel
 import { PresetPanel } from './PresetPanel';
 import { SectionList } from './SectionList';
 import { SectionSettingsPanel } from './SectionSettingsPanel';
+import { IdentityPanel } from './IdentityPanel';
 import { SurfacesPanel } from './SurfacesPanel';
 import { FONT_FIELDS, THEME_GROUPS } from './themeSchema';
 import { ThemeFieldsPanel } from './ThemeFieldsPanel';
@@ -59,6 +60,9 @@ export interface RailProps {
   /** The theme with defaults and preset merged in, for showing effective values. */
   resolved: Record<string, unknown>;
   storeId: string;
+  storeName: string;
+  /** The home page's title until the merchant writes one. */
+  defaultTitle: string;
 
   onThemeChange: (path: string, value: unknown) => void;
   onSectionSetting: (id: string, fieldId: string, value: unknown, mergeKey?: string) => void;
@@ -352,6 +356,8 @@ export function Rail(props: RailProps): React.ReactElement {
                   <ThemeFieldsPanel fields={group?.fields ?? []} {...panel} />
                 </div>
               </>
+            ) : selection.group === 'identity' ? (
+              <IdentityPanel {...panel} storeName={props.storeName} defaultTitle={props.defaultTitle} />
             ) : selection.group === 'surfaces' ? (
               <SurfacesPanel {...panel} fontScopeClassName={fontScopeClassName} />
             ) : (

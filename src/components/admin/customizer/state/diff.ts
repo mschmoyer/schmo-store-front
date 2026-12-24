@@ -37,9 +37,24 @@ export interface DiffEntry {
   kind?: 'color' | 'text';
 }
 
+/** Settings whose value is an address nobody would recognise. */
+const IMAGE_PATHS = new Set([
+  'identity.logo',
+  'identity.icon',
+  'identity.appIcon',
+  'pageBackground.image',
+  'pageBackground.phoneImage',
+]);
+
 /** Theme paths worth naming, in the order a merchant thinks about them. */
 export const THEME_FIELDS: ReadonlyArray<{ path: string; label: string; kind?: 'color' }> = [
   { path: 'preset', label: 'Preset' },
+  { path: 'identity.logo', label: 'Logo' },
+  { path: 'identity.logoSize', label: 'Logo size' },
+  { path: 'identity.showName', label: 'Name beside the logo' },
+  { path: 'identity.title', label: 'Browser tab title' },
+  { path: 'identity.icon', label: 'Tab icon' },
+  { path: 'identity.appIcon', label: 'App icon' },
   { path: 'brand.color', label: 'Brand colour', kind: 'color' },
   { path: 'brand.colorOnBrand', label: 'Text on brand', kind: 'color' },
   { path: 'brand.surface', label: 'Page background', kind: 'color' },
@@ -144,7 +159,7 @@ function displayValue(path: string, value: unknown): string {
     if (value === 'body') return 'Same as body text';
     return FONTS[value as keyof typeof FONTS]?.label ?? String(value);
   }
-  if (path === 'pageBackground.image' || path === 'pageBackground.phoneImage') return 'your image';
+  if (IMAGE_PATHS.has(path)) return 'your image';
   return OPTION_LABELS.get(`${path}=${String(value)}`) ?? String(value);
 }
 

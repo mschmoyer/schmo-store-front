@@ -14,6 +14,8 @@ export function serverRendered(theme: StorefrontThemeInput): unknown {
   return [
     resolved.cards,
     resolved.header,
+    // Not the title or the icons, which a page cannot show.
+    [resolved.identity?.logo, resolved.identity?.logoSize, resolved.identity?.showName],
     resolved.footer,
     resolved.productCard,
     // Setting up a surface moves everything already asking for it.

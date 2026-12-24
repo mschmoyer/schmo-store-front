@@ -29,6 +29,8 @@ export interface ThemePayload {
   storeId: string;
   storeSlug: string;
   storeName: string;
+  /** What the home page is called until the theme has a title of its own. */
+  defaultTitle?: string;
   theme: StorefrontThemeInput;
   sections: Section[];
   navigation?: StoreNavigation;

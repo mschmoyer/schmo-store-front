@@ -28,6 +28,7 @@ npm run test:e2e:ui                       # interactive runner
 | `card-looks.spec.js` | Card styles and decoration: contrast, and every button still clickable |
 | `new-sections.spec.js` | Gallery, video, columns and comparison, and which images each device downloads |
 | `readable-shop.spec.js` | One `h1` and readable words on every storefront route, on two palettes |
+| `shop-identity.spec.js` | Logo, tab title and icons, from the editor to a shopper's tab, and on the blog |
 | `page-editing.spec.js` | A custom page from template to shopper, restoring a published version, switching pages |
 | `admin-navigation.spec.js` | Admin shell and navigation |
 | `admin-products.spec.js` | Products listing and edit (documented in detail below) |

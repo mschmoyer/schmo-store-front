@@ -386,11 +386,14 @@ export function customizerReducer(
     case 'theme/preset': {
       // Forking from a preset drops the merchant's theme overrides — that is
       // the point of the action — but keeps their hand-written CSS, which is
-      // separate work and far more expensive to lose.
-      const css = (state.present.theme.custom as { css?: string } | undefined)?.css;
+      // separate work and far more expensive to lose, and their logo, title and
+      // icons, which are the shop's rather than the look's.
+      const { custom, identity } = state.present.theme;
+      const css = custom?.css;
       const theme = {
         version: 1 as const,
         preset: action.preset,
+        ...(identity ? { identity } : {}),
         ...(css ? { custom: { css } } : {}),
       };
       return commit(state, { ...state.present, theme });

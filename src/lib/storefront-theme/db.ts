@@ -70,7 +70,13 @@ interface CacheEntry {
 /** Published themes change rarely; 60s bounds staleness after an out-of-band write. */
 const PUBLISHED_CACHE_TTL_MS = 60_000;
 
-const publishedCache = new Map<string, CacheEntry>();
+/**
+ * On `globalThis` because Next bundles pages and routes apart, each with its own copy of this module.
+ * Publishing cleared the route's copy, and the shop's pages went on serving theirs for a minute.
+ * Another server instance still can, which is what the limit above is for.
+ */
+const shared = globalThis as unknown as { __publishedThemes?: Map<string, CacheEntry> };
+const publishedCache = (shared.__publishedThemes ??= new Map());
 
 /**
  * Drop a store's cached published theme.

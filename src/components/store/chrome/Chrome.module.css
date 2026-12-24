@@ -71,7 +71,12 @@
   display: block;
   height: 34px;
   width: auto;
+  max-width: 100%;
   object-fit: contain;
+}
+
+.brandLogoLarge {
+  height: clamp(40px, 5vw, 60px);
 }
 
 .brandName {

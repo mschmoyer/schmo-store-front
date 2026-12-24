@@ -136,6 +136,8 @@ it would run on a page that takes payments.
 
 ## 6. Still open
 
+Added alongside the phases: a logo, browser title, tab icon and app icon for every shop.
+
 - [ ] A manual pass on iOS Safari. CI covers Chromium only.
 - [ ] Quick add on a phone: on shops that show it, the button is clipped by the picture and cannot be tapped.
       Older than this work; fixing it changes how those shops look.

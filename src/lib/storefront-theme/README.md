@@ -372,6 +372,19 @@ larger of that and the merchant's own. `ensureOverImage` then adjusts one ink; w
 
 ---
 
+## `identity.ts`
+
+```ts
+shopLogo(theme: ResolvedTheme): string                       // same-origin path or https URL, else ''
+shopTitle(theme: ResolvedTheme, fallback: string): string
+shopIcons(theme: ResolvedTheme, name: string): { tab, home, android }   // one URL per use
+```
+
+A shop with no icon gets its initial on its brand colour, so no shop shows the platform's. The editor's sample
+tab and the shop's `<head>` both read these.
+
+---
+
 ## `sanitize.ts`
 
 ```ts
