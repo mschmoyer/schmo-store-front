@@ -196,11 +196,15 @@ const setStore = (column: string, value: string | boolean | null) =>
         [randomUUID(), /no longer in your store/],
         [await addProduct(mine, 'Draft', { status: 'draft' }), /not published/],
       ] as const) {
-        const { status, body } = await save({ productIds: [own, bad] });
+        const { status, body } = await save({ layout: 'products', productIds: [own, bad] });
         expect(status).toBe(422);
         expect(body.fields.productIds).toMatch(reason);
       }
       expect((await read()).settings.productIds).toEqual([]);
+    });
+
+    it('lets go of a product kept from a layout no longer in use', async () => {
+      expect((await save({ layout: 'photo', productIds: [randomUUID()] })).status).toBe(200);
     });
 
     it.each(['uploadedImage', 'image', 'logo'])('refuses a deleted upload as %s, and stores nothing', async (field) => {
@@ -238,7 +242,7 @@ const setStore = (column: string, value: string | boolean | null) =>
       });
     });
 
-    it('uses the live hero section’s picture until the store has one of its own', async () => {
+    it('uses the picture the home page opens with', async () => {
       const hero = (id: string, enabled: boolean, image: string) => ({ id, type: 'hero', enabled, settings: { image } });
       await db.query(
         `INSERT INTO storefront_themes (store_id, status, theme, sections)
@@ -252,15 +256,13 @@ const setStore = (column: string, value: string | boolean | null) =>
       invalidateThemeCache(mine.storeId);
       expect((await read()).defaults.image).toBe('/live.jpg');
 
-      const setHero = (isPublic: boolean) =>
-        db.query(
-          `INSERT INTO store_config (store_id, config_key, config_value, is_public) VALUES ($1, 'hero_image_url', '/own.jpg', $2)
-           ON CONFLICT (store_id, config_key) DO UPDATE SET is_public = EXCLUDED.is_public`,
-          [mine.storeId, isPublic]
-        );
-      await setHero(false);
+      await db.query(
+        `INSERT INTO store_config (store_id, config_key, config_value, is_public) VALUES ($1, 'hero_image_url', '/own.jpg', true)`,
+        [mine.storeId]
+      );
       expect((await read()).defaults.image).toBe('/live.jpg');
-      await setHero(true);
+      await db.query(`UPDATE storefront_themes SET sections = '[]' WHERE store_id = $1`, [mine.storeId]);
+      invalidateThemeCache(mine.storeId);
       expect((await read()).defaults.image).toBe('/own.jpg');
     });
 
@@ -304,7 +306,7 @@ const setStore = (column: string, value: string | boolean | null) =>
       const gone = await upload(mine);
       await deleteMedia(mine.storeId, gone);
       for (const over of [
-        { source: 'uploaded' }, { layout: 'collage' }, { productIds: [await addProduct(theirs, 'Foreign')] },
+        { source: 'uploaded' }, { layout: 'collage' }, { layout: 'products', productIds: [await addProduct(theirs, 'Foreign')] },
         { image: mediaUrl(gone) },
       ]) {
         const response = await render(over);

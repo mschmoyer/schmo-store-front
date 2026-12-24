@@ -13,7 +13,7 @@ import styles from './controls.module.css';
 const SOURCES: Record<SocialPreviewSettings['source'], ChoiceText> = {
   generated: {
     label: 'Design it for me',
-    hint: 'Made from your logo, colours and products.',
+    hint: 'Made from your logo, colors and products.',
   },
   uploaded: {
     label: 'Use my own artwork',

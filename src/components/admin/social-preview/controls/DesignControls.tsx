@@ -21,12 +21,12 @@ import { ProductPicker } from './ProductPicker';
 const LAYOUTS: Record<SocialPreviewSettings['layout'], ChoiceText> = {
   auto: {
     label: 'Choose for me',
-    hint: 'A photo, products or words, from what your store has.',
+    hint: 'Your products first, then your photo, then words.',
     art: <LayoutThumb layout="auto" />,
   },
   photo: {
     label: 'Photo',
-    hint: 'One picture behind your headline.',
+    hint: 'One large picture beside your headline.',
     art: <LayoutThumb layout="photo" />,
   },
   products: {
@@ -69,12 +69,12 @@ export function DesignControls({ data, ...props }: DesignControlsProps): React.R
       />
       {visible.has('image') ? (
         <ImageField
-          label="Background picture"
-          noun="background picture"
+          label="Photo"
+          noun="photo"
           value={settings.image}
           fallback={defaults.image}
           clearLabel="Use my store's"
-          hint="A wide picture works best."
+          hint="It fills a square, so a square or upright picture loses the least."
           fallbackHint="Using the main picture from your home page."
           error={errors.image}
           onChange={(image) => onChange({ image })}

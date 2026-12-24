@@ -84,6 +84,7 @@ function RenderState({ card }: { card: CardRender }): React.ReactElement {
           </>
         ) : null}
         {card.status === 'ready' ? 'This is the real picture apps will get.' : null}
+        {card.status === 'waiting' ? 'Upload your artwork to see it here.' : null}
       </p>
       {card.status === 'failed' ? (
         <div className={styles.failure} role="alert">

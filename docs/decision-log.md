@@ -11,7 +11,8 @@ merchant's address. Custom pages called the home page their original, and blog p
 - [x] Title, description, address and picture are right on every storefront and blog page, for X too
 - [x] A private store shows nothing, where it used to show an advertisement for us
 - [x] `docs/link-previews.md` says how it works
-- [ ] Merchant settings: own artwork, layout, words, products. Cards already obey them; saving and the editor are next
+- [x] **Selling > Link Preview**: merchants pick a layout, colour, photo, products, logo and words, or upload finished
+      artwork. The preview is the real card, shown as a message, a team chat and a feed show it
 - [ ] Owner: after deploy, put a store's link through Facebook's Sharing Debugger once. Apps keep what they saw
 - [ ] `BlogSEO` is used by nothing and never worked here (`next/head`). Delete it
 
@@ -21,6 +22,9 @@ address it has been told to stay out of. Product links pointed at `/api/media`, 
 **No price on a card.** Apps keep it for weeks, and an old price is a claim the merchant never made.
 
 **Products before the hero photograph**, once a store has two: what a shop sells tells a friend more than its mood.
+
+**The editor draws with the live renderer**, not a browser copy of it, so what a merchant approves is what is sent.
+Settings are one JSON value in `store_config`. That table is already checked before an upload is deleted.
 
 ### Shops that can look like anything (site builder phases 1 to 6)
 

@@ -219,7 +219,7 @@ export interface ShareProduct {
 }
 
 /**
- * Products a store's share card can picture. Only ones with an image.
+ * Products a store's share card can picture: published, with an image.
  *
  * @param storeId - The store being shared
  * @param productIds - The merchant's picks, in order. Empty means featured, then newest
@@ -232,18 +232,24 @@ export async function getShareProducts(
   limit = 3,
 ): Promise<ShareProduct[]> {
   const picked = productIds.length > 0;
-  const result = await runQuery<{ id: string; name: string; featured_image_url: string }>(
-    `SELECT p.id, COALESCE(p.override_name, p.name) AS name, p.featured_image_url
+  const result = await runQuery<{
+    id: string;
+    name: string;
+    featured_image_url: string | null;
+    gallery_images: string[] | null;
+  }>(
+    `SELECT p.id, COALESCE(NULLIF(p.override_name, ''), p.name) AS name, p.featured_image_url, p.gallery_images
        FROM products p
-      WHERE p.store_id = $1 AND p.is_active = true AND COALESCE(p.featured_image_url, '') <> ''
+      WHERE p.store_id = $1 AND p.is_active = true
+        AND (p.featured_image_url <> '' OR cardinality(p.gallery_images) > 0)
         ${picked ? 'AND p.id = ANY($3::uuid[])' : ''}
-      ORDER BY ${picked ? 'array_position($3::uuid[], p.id)' : 'p.is_featured DESC NULLS LAST, p.created_at DESC'}
+      ORDER BY ${picked ? 'array_position($3::uuid[], p.id)' : 'p.is_featured DESC NULLS LAST, p.created_at DESC, p.id'}
       LIMIT $2`,
     picked ? [storeId, limit, productIds] : [storeId, limit],
   );
-  return result.rows.flatMap((row) => {
-    const imageUrl = renderableImageUrl(row.featured_image_url);
-    return imageUrl ? [{ id: row.id, name: row.name, imageUrl }] : [];
+  return result.rows.flatMap(({ id, name, featured_image_url, gallery_images }) => {
+    const imageUrl = [featured_image_url, ...(gallery_images ?? [])].map(renderableImageUrl).find(Boolean);
+    return imageUrl ? [{ id, name, imageUrl }] : [];
   });
 }
 

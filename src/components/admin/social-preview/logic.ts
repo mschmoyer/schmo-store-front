@@ -51,9 +51,10 @@ export function sameSettings(a: SocialPreviewSettings, b: SocialPreviewSettings)
  * redraw an identical picture and use up the render limit.
  *
  * @param settings - The form's settings.
- * @returns The JSON body. Equal strings draw equal cards.
+ * @returns The JSON body. Equal strings draw equal cards. Null while there is no artwork to show yet.
  */
-export function cardRequest(settings: SocialPreviewSettings): string {
+export function cardRequest(settings: SocialPreviewSettings): string | null {
+  if (settings.source === 'uploaded' && !settings.uploadedImage) return null;
   return JSON.stringify({ ...tidy(settings), shareTitle: '', shareDescription: '' });
 }
 

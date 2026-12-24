@@ -24,10 +24,10 @@ export function CardImage({ card, storeName }: CardImageProps): React.ReactEleme
         /* A blob: address, which next/image refuses. */
         // eslint-disable-next-line @next/next/no-img-element
         <img src={card.url} alt={`Link preview picture for ${storeName}`} />
-      ) : card.status === 'failed' ? (
-        <IconPhotoOff size={28} aria-hidden="true" />
-      ) : (
+      ) : card.status === 'drawing' ? (
         <Skeleton height="100%" radius="0" />
+      ) : (
+        <IconPhotoOff size={28} aria-hidden="true" />
       )}
     </div>
   );

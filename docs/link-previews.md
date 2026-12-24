@@ -12,8 +12,21 @@ What an app shows when someone shares a link to a store, a product or a blog pos
 | `src/lib/social-preview/render.tsx` | Loads fonts and pictures, returns a JPEG |
 | `src/lib/social-preview/metadata.ts` | The tags |
 | `…/social-image/route.ts` | Serves a card, beside the page it belongs to |
+| `src/lib/social-preview/{validate,save}.ts` | Checks and stores what a merchant chose |
+| `src/app/api/admin/social-preview/` | Reads and saves settings, and draws unsaved ones |
+| `/admin/link-preview`, `src/components/admin/social-preview/` | The editor |
 
 Settings are JSON in `store_config` under `social_preview`. A store without them gets a card anyway.
+
+## What a merchant can choose
+
+A card we design (layout, background colour, headline, tagline, logo, and a photo or up to three products), or finished
+artwork that replaces it. Also the title and description beside the picture. Anything left empty follows the storefront,
+and the editor shows what that is.
+
+Products and posts keep their own picture and words. They take the store's logo and background colour.
+
+A photo or products chosen for one layout are kept but not used by another. `auto` really is automatic.
 
 ## Adding a page a shopper might share
 

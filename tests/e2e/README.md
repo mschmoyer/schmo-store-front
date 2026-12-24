@@ -29,6 +29,8 @@ npm run test:e2e:ui                       # interactive runner
 | `new-sections.spec.js` | Gallery, video, columns and comparison, and which images each device downloads |
 | `readable-shop.spec.js` | One `h1` and readable words on every storefront route, on two palettes |
 | `shop-identity.spec.js` | Logo, tab title and icons, from the editor to a shopper's tab, and on the blog |
+| `social-preview.spec.js` | The tags and picture an app gets for a shared store, product and post |
+| `link-preview-editor.spec.js` | A merchant's choices, from `/admin/link-preview` to the shared link |
 | `page-editing.spec.js` | A custom page from template to shopper, restoring a published version, switching pages |
 | `admin-navigation.spec.js` | Admin shell and navigation |
 | `admin-products.spec.js` | Products listing and edit (documented in detail below) |

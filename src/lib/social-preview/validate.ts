@@ -96,19 +96,20 @@ export function validateSocialPreview(body: unknown): SocialPreviewSettings {
 /**
  * Refuse products that this store does not sell, or that shoppers cannot see.
  *
- * Another store's product gets the same answer as one that never existed.
+ * Another store's product gets the same answer as one that never existed. Picks kept from a layout no longer
+ * in use are let through: nothing draws them, and the form has no control to remove them with.
  *
  * @param on - The pool, or the transaction doing the write.
  * @param storeId - The tenant.
- * @param productIds - What the merchant chose.
+ * @param settings - What the merchant chose.
  * @throws {SocialPreviewFieldError} 422 naming `productIds`.
  */
 export async function assertProductsPublished(
   on: Queryable,
   storeId: string,
-  productIds: readonly string[]
+  { source, layout, productIds }: SocialPreviewSettings
 ): Promise<void> {
-  if (productIds.length === 0) return;
+  if (source !== 'generated' || layout !== 'products' || productIds.length === 0) return;
   const { rows } = await on.query<{ id: string; is_active: boolean | null }>(
     'SELECT id, is_active FROM products WHERE store_id = $1 AND id = ANY($2::uuid[])',
     [storeId, productIds]

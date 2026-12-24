@@ -38,9 +38,14 @@ describe('cardRequest', () => {
   });
 
   it('is the whole of the settings', () => {
-    expect(JSON.parse(cardRequest(settings({ headline: 'Tools' })))).toEqual(
+    expect(JSON.parse(cardRequest(settings({ headline: 'Tools' })) ?? '')).toEqual(
       settings({ headline: 'Tools' }),
     );
+  });
+
+  it('is not made for artwork that is not there yet', () => {
+    expect(cardRequest(settings({ source: 'uploaded' }))).toBeNull();
+    expect(cardRequest(settings({ source: 'uploaded', uploadedImage: '/a.png' }))).not.toBeNull();
   });
 });
 

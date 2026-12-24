@@ -71,6 +71,17 @@ it('draws the first card at once', async () => {
   expect(result.current).toMatchObject({ status: 'ready', url: 'blob:1' });
 });
 
+it('keeps the last card, and asks for nothing, until there is artwork', async () => {
+  const { result, edit } = await drawn();
+  edit({ source: 'uploaded' });
+  await wait(DELAY);
+  expect(pending).toHaveLength(1);
+  expect(result.current).toMatchObject({ status: 'waiting', url: 'blob:1' });
+  edit({ source: 'uploaded', uploadedImage: '/a.png' });
+  await wait(DELAY);
+  expect(pending).toHaveLength(2);
+});
+
 it('waits for the typing to stop, then draws once', async () => {
   const { edit } = await drawn();
   for (const headline of ['T', 'To', 'Tools']) {

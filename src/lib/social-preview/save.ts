@@ -26,7 +26,7 @@ export async function saveSocialPreviewSettings(
     settings,
     (tx) => tx.query(`${STORED} FOR UPDATE`, [storeId, SOCIAL_PREVIEW_KEY]),
     async (on) => {
-      await assertProductsPublished(on, storeId, settings.productIds);
+      await assertProductsPublished(on, storeId, settings);
       return on.query<{ config_value: string }>(
         `INSERT INTO store_config (store_id, config_key, config_value, config_type, is_public)
          VALUES ($1, $2, $3, 'json', FALSE)
@@ -54,7 +54,7 @@ export async function assertSocialPreviewSavable(
   storeId: string,
   settings: SocialPreviewSettings
 ): Promise<void> {
-  await assertProductsPublished(db, storeId, settings.productIds);
+  await assertProductsPublished(db, storeId, settings);
   const stored = await db.query(STORED, [storeId, SOCIAL_PREVIEW_KEY]);
   await assertNewMediaStored(db, stored.rows, settings);
 }

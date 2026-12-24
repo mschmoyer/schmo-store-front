@@ -21,29 +21,31 @@ const DRAWINGS: Record<SocialPreviewSettings['layout'], React.ReactNode> = {
   ),
   photo: (
     <>
-      <rect className={styles.thumbPicture} x="0" y="0" width="120" height="63" />
-      <circle className={styles.thumbSheet} cx="92" cy="17" r="7" />
-      <path className={styles.thumbHill} d="M0 63V48l30-20 26 20 24-16 40 24v7z" />
-      <rect className={styles.thumbSheet} x="10" y="42" width="44" height="6" rx="2" />
-      <rect className={styles.thumbSheet} x="10" y="52" width="28" height="3" rx="1.5" />
+      <rect className={styles.thumbInk} x="8" y="24" width="38" height="7" rx="2" />
+      <rect className={styles.thumbInk} x="8" y="35" width="24" height="7" rx="2" />
+      <rect className={styles.thumbLine} x="8" y="48" width="32" height="3" rx="1.5" />
+      <rect className={styles.thumbPicture} x="56" y="0" width="64" height="63" />
+      <circle className={styles.thumbSheet} cx="102" cy="16" r="6" />
+      <path className={styles.thumbHill} d="M56 63V48l20-18 18 18 10-9 16 14v10z" />
     </>
   ),
   products: (
     <>
-      <rect className={styles.thumbInk} x="10" y="22" width="30" height="7" rx="2" />
-      <rect className={styles.thumbInk} x="10" y="33" width="20" height="7" rx="2" />
-      <rect className={styles.thumbLine} x="10" y="46" width="26" height="3" rx="1.5" />
-      <rect className={styles.thumbPicture} x="48" y="16" width="19" height="31" rx="3" />
-      <rect className={styles.thumbPicture} x="70" y="16" width="19" height="31" rx="3" />
-      <rect className={styles.thumbPicture} x="92" y="16" width="19" height="31" rx="3" />
+      <rect className={styles.thumbInk} x="8" y="24" width="38" height="7" rx="2" />
+      <rect className={styles.thumbInk} x="8" y="35" width="24" height="7" rx="2" />
+      <rect className={styles.thumbLine} x="8" y="48" width="32" height="3" rx="1.5" />
+      <rect className={styles.thumbPicture} x="56" y="0" width="40" height="63" />
+      <rect className={styles.thumbPicture} x="98" y="0" width="22" height="30.5" />
+      <rect className={styles.thumbPicture} x="98" y="32.5" width="22" height="30.5" />
     </>
   ),
   poster: (
     <>
-      <circle className={styles.thumbInk} cx="14" cy="12" r="4" />
-      <rect className={styles.thumbInk} x="10" y="22" width="88" height="9" rx="2" />
-      <rect className={styles.thumbInk} x="10" y="35" width="62" height="9" rx="2" />
-      <rect className={styles.thumbLine} x="10" y="51" width="52" height="3" rx="1.5" />
+      <rect className={styles.thumbInk} x="8" y="20" width="58" height="9" rx="2" />
+      <rect className={styles.thumbInk} x="8" y="33" width="40" height="9" rx="2" />
+      <rect className={styles.thumbLine} x="8" y="48" width="46" height="3" rx="1.5" />
+      <rect className={styles.thumbPicture} x="78" y="0" width="42" height="63" />
+      <path className={styles.thumbInk} d="M89 45l8-27h4l8 27h-5l-1.6-6h-6.8L94 45zm7.8-10.5h4.4L99 26z" />
     </>
   ),
 };

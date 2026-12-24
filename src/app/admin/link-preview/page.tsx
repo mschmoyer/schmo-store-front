@@ -5,7 +5,7 @@ import { SocialPreviewScreen } from '@/components/admin/social-preview';
 export const metadata: Metadata = { title: 'Link preview' };
 
 /**
- * `/admin/social-preview`: the card shown when a store's link is shared.
+ * `/admin/link-preview`: the card shown when a store's link is shared.
  *
  * @returns The page.
  */

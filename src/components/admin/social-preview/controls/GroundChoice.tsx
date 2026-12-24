@@ -8,8 +8,8 @@ import type { ControlGroupProps } from '../types';
 import { ChoiceGroup, type ChoiceText } from './ChoiceGroup';
 
 const GROUNDS: Record<SocialPreviewSettings['ground'], ChoiceText> = {
-  surface: { label: 'Page colour' },
-  brand: { label: 'Brand colour' },
+  surface: { label: 'Page color' },
+  brand: { label: 'Brand color' },
 };
 
 /**
@@ -21,7 +21,7 @@ const GROUNDS: Record<SocialPreviewSettings['ground'], ChoiceText> = {
 export function GroundChoice({ settings, errors, onChange }: ControlGroupProps): React.ReactElement {
   return (
     <ChoiceGroup
-      legend="Background colour"
+      legend="Background color"
       hint="Both come from your store's design."
       options={SOCIAL_GROUNDS}
       describe={GROUNDS}

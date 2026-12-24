@@ -14,7 +14,8 @@ const COULD_NOT_DRAW = 'The card could not be drawn.';
 export interface CardRender {
   /** The last card drawn. It stays while the next one loads, and when that one fails. */
   url: string | null;
-  status: 'drawing' | 'ready' | 'failed';
+  /** `waiting` for artwork, which only the merchant can supply. */
+  status: 'waiting' | 'drawing' | 'ready' | 'failed';
   /** Why the latest card failed. */
   error: string | null;
   retry: () => void;
@@ -58,11 +59,11 @@ export function useCardRender(
   /** The first card is wanted at once. Only edits are worth waiting out. */
   const started = useRef(false);
 
-  const drawn = card?.request === request;
-  const failed = !drawn && failure?.request === request;
+  const drawn = request !== null && card?.request === request;
+  const failed = !drawn && request !== null && failure?.request === request;
 
   useEffect(() => {
-    if (drawn || failed) return undefined;
+    if (request === null || drawn || failed) return undefined;
     const controller = new AbortController();
     const { signal } = controller;
 
@@ -103,7 +104,7 @@ export function useCardRender(
 
   return {
     url,
-    status: drawn ? 'ready' : failed ? 'failed' : 'drawing',
+    status: request === null ? 'waiting' : drawn ? 'ready' : failed ? 'failed' : 'drawing',
     error: failed ? (failure?.message ?? null) : null,
     retry,
   };
