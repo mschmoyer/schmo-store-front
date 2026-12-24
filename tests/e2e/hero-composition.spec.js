@@ -88,6 +88,34 @@ test.afterAll(async ({ browser }) => {
   await page.close();
 });
 
+test('both buttons read over a dark photo in the original hero, whatever the button style', async ({ page }) => {
+  test.setTimeout(90_000);
+  // Light themes: their button inks are made for a pale page, and used to be drawn on the photo.
+  await page.setViewportSize(DESKTOP);
+  for (const preset of ['studio', 'marquee']) {
+    for (const style of ['solid', 'soft', 'outline']) {
+      const url = await draftHero(
+        page,
+        { layout: 'overlay', overlayOpacity: 35, image: '/demo/hero/demo-electronics.svg' },
+        { preset, buttons: { style } },
+      );
+      await page.goto(url);
+      const hero = page.locator('[data-section-type="hero"]');
+      await expect
+        .poll(() => hero.locator('img').first().evaluate((image) => image.complete && image.naturalWidth > 0))
+        .toBe(true);
+      for (const name of ['Shop', 'About']) {
+        const button = hero.getByRole('link', { name });
+        const where = `${name} on ${preset} with ${style} buttons`;
+        expect(await paintedContrast(page, button), where).toBeGreaterThanOrEqual(4.5);
+        await button.hover();
+        expect(await paintedContrast(page, button), `${where}, hovered`).toBeGreaterThanOrEqual(4.5);
+        await page.mouse.move(0, 0);
+      }
+    }
+  }
+});
+
 test('a hero setting repaints the preview, persists, and matches the storefront', async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize(DESKTOP);

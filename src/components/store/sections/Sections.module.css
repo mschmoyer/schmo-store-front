@@ -181,7 +181,7 @@
 :global(.storefront[data-scheme='light']) .heroOverlay .heroCopy:not(.heroInk) {
   --st-text: var(--st-surface-raised);
   --st-border-strong: var(--st-surface-raised);
-  --st-surface-sunken: transparent;
+  --st-surface-sunken: var(--st-overlay);
 }
 
 :global(.storefront[data-scheme='light'][data-buttons='outline']) .heroOverlay .heroCopy:not(.heroInk) {
