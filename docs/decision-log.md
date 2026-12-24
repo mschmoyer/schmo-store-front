@@ -16,6 +16,19 @@ was saved, the error was swallowed, and visitors were given lasting IDs even wit
 **Removed, not built.** No screen reads homepage visits, and `page_analytics` needs a `store_id` they do not have.
 Counting them means a new table, a retention period to publish, and a screen: start from the question it should answer.
 
+### Plan: one account, many stores
+
+Written, not built: `docs/plans/multi-store.md`. The MCP plan is amended to match, since both assumed one
+store per user and neither exists yet.
+
+**Extra stores are free for now.** The prices are a sketch for later: $1 in total for three months, then
+Basic $9.99 or Pro $39.99, and $20 for each store after the first.
+
+- [ ] Phase 1, switch and add, before MCP phase 2
+- [ ] Phase 2, reuse an integration
+- [ ] Before charging: the three questions in §10, then new prices, paid extra stores and closing a store
+- [ ] The pricing page and Terms say three months cost $1 in total. Stripe charges $1 a month, $3 in all
+
 ### Connect ShipStation by signing in (3.25.0)
 
 **Problem**: connecting meant finding an API key in ShipStation's settings and pasting it. ShipStation now has an
