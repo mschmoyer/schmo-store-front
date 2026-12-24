@@ -39,6 +39,8 @@ export interface VariantEditorProps {
   revision?: string;
   /** Called after a successful save. */
   onSaved?: (data: ProductVariants) => void;
+  /** Told when unsaved changes appear or go, for a page that may have this editor out of sight. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 interface SaveResponse {
@@ -72,6 +74,7 @@ export default function VariantEditor({
   images,
   revision,
   onSaved,
+  onDirtyChange,
 }: VariantEditorProps): React.ReactElement {
   const [state, dispatch] = useReducer(editorReducer, EMPTY);
   const [saved, setSaved] = useState<ProductVariants | null>(null);
@@ -94,6 +97,8 @@ export default function VariantEditor({
     [saved, state, baseline]
   );
   useUnsavedChangesWarning(dirty, 'You have unsaved variant changes. Leave without saving?');
+
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
 
   const dirtyRef = useRef(dirty);
   const savedRef = useRef(saved);

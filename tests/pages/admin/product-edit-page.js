@@ -21,7 +21,7 @@ class AdminProductEditPage {
     this.activeStatusBadge = '[data-testid="active-status-badge"]';
     
     // Tab navigation
-    this.detailsTab = 'button:has-text("Product Details")';
+    this.detailsTab = '[role=tab]:has-text("Details")';
     this.analyticsTab = 'button:has-text("Analytics")';
     this.advancedTab = 'button:has-text("Advanced Settings")';
     

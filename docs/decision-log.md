@@ -4667,3 +4667,22 @@ people's names and email addresses.
 - [ ] One supplier per product; a variant cannot name a different one. No supplier website or sourcing notes.
 - [ ] An order cannot be turned into a purchase order, and a purchase order is not sent to the supplier.
 - [ ] Settings are kept in one browser and do not follow a person to another.
+
+## The product editor in tabs (2026-12-24)
+
+- [x] Details, Images, Pricing, Stock & shipping, Variants, Sourcing, SEO and Analytics, each on its own tab
+      (`src/components/admin/productTabs.ts` says what is where)
+- [x] The save bar stays on screen; `?tab=` in the address opens a tab
+
+**Why**: ten sections and the variant grid were one page, so finding one meant scrolling past the rest.
+
+### Decisions
+
+**Tabs divide the page, not the save.** The product is still one form with one save, and every tab stays
+mounted, so nothing typed is lost by looking elsewhere. Variants keep their own save, because it can be
+refused for reasons that need an answer; their tab shows when it holds unsaved changes.
+
+**An error opens its tab.** A failed save goes to the first problem and puts the cursor in the field, and
+every tab with a problem shows how many.
+
+**Changing tabs is not a step in the browser's history.** Back leaves the product.

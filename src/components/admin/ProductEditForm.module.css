@@ -1,0 +1,51 @@
+/* One row that scrolls sideways on a phone. Wrapped onto three rows, the tabs would push the first
+ * field off the screen. */
+.list {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+.tab {
+  flex: none;
+  min-height: 44px;
+}
+
+.problem,
+.unsaved {
+  display: inline-block;
+  margin-left: var(--space-2);
+  border-radius: 999px;
+}
+
+.problem {
+  min-width: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  color: var(--danger-text);
+  background: var(--danger-subtle);
+}
+
+.unsaved {
+  width: 8px;
+  height: 8px;
+  background: var(--warning-solid);
+}
+
+.errors:empty {
+  display: none;
+}
+
+/* Always in reach: the field being edited and the button that saves it may be a tab apart. */
+.bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  margin-top: var(--space-4);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}

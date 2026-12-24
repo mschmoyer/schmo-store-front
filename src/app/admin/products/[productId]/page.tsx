@@ -6,7 +6,6 @@ import {
   Container,
   Title,
   Text,
-  Tabs,
   Breadcrumbs,
   Anchor,
   Group,
@@ -23,17 +22,15 @@ import { useDisclosure } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
 import {
   IconArrowLeft,
-  IconEdit,
   IconEye,
   IconTrash,
   IconAlertTriangle,
-  IconSettings,
-  IconChartBar,
   IconInfoCircle
 } from '@tabler/icons-react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { attentionLabel } from '@/lib/catalog/attention';
 import ProductEditForm from '@/components/admin/ProductEditForm';
+import { fieldId, parseProductTab, type ProductTab } from '@/components/admin/productTabs';
 import { VariantEditor, uploadedImages } from '@/components/admin/variants';
 import { PurchaseMoreButton } from '@/components/admin/PurchaseMore';
 import ProductAnalytics from '@/components/admin/ProductAnalytics';
@@ -106,13 +103,10 @@ interface ProductEditPageProps {
 /**
  * Product Edit Page Component
  * 
- * Comprehensive product editing interface with tabbed sections for:
- * - Product details editing
- * - Analytics and performance metrics
- * - Advanced settings and configurations
- * 
+ * Loads the product and holds what its tabs share. The tabs themselves are in `ProductEditForm`.
+ *
  * @param props - ProductEditPageProps
- * @returns JSX.Element
+ * @returns The page.
  */
 export default function ProductEditPage({ params }: ProductEditPageProps) {
   const router = useRouter();
@@ -124,12 +118,25 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<string>('details');
+  const searchParams = useSearchParams();
+  const [tab, setTab] = useState<ProductTab>(() => parseProductTab(searchParams.get('tab')));
+  const [variantsUnsaved, setVariantsUnsaved] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [productId, setProductId] = useState<string | null>(null);
   
   // Modal states
   const [deleteModalOpened, { open: openDeleteModal, close: closeDeleteModal }] = useDisclosure(false);
+
+  /**
+   * Open a tab and name it in the address, so that a reload or a shared link comes back to it. The
+   * entry is replaced: Back should leave the product, not walk through its tabs.
+   */
+  const openTab = useCallback((next: ProductTab) => {
+    setTab(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', next);
+    window.history.replaceState(null, '', url);
+  }, []);
 
   /**
    * Fetch product data with analytics and related information
@@ -472,9 +479,9 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
               suppliers.find((supplier) => supplier.id === product.supplier_id)?.name ?? null
             }
             onAdd={() => {
-              setActiveTab('details');
+              openTab('sourcing');
               /* After the tab has rendered its panel. */
-              setTimeout(() => document.getElementById('sourcing')?.focus(), 0);
+              setTimeout(() => document.getElementById(fieldId('sourcing_url'))?.focus(), 0);
             }}
           />
           <Button
@@ -524,40 +531,27 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
         </Alert>
       )}
 
-      {/* Main Content Tabs */}
-      <Tabs value={activeTab} onChange={(value) => value && setActiveTab(value)}>
-        <Tabs.List>
-          <Tabs.Tab value="details" leftSection={<IconEdit size={16} />}>
-            Product Details
-          </Tabs.Tab>
-          <Tabs.Tab value="analytics" leftSection={<IconChartBar size={16} />}>
-            Analytics
-          </Tabs.Tab>
-        </Tabs.List>
-
-        {/* Product Details Tab */}
-        <Tabs.Panel value="details" pt="md">
-          <ProductEditForm
-            product={product}
-            categories={categories}
-            suppliers={suppliers}
-            onSave={handleSave}
-            onCancel={handleBack}
-            loading={saving}
-            errors={formErrors}
+      <ProductEditForm
+        product={product}
+        categories={categories}
+        suppliers={suppliers}
+        onSave={handleSave}
+        onCancel={handleBack}
+        loading={saving}
+        errors={formErrors}
+        tab={tab}
+        onTabChange={openTab}
+        variantsUnsaved={variantsUnsaved}
+        variants={
+          <VariantEditor
+            productId={product.id}
+            images={uploadedImages([product.featured_image_url, ...(product.gallery_images ?? [])])}
+            revision={String(product.updated_at)}
+            onSaved={refreshProduct}
+            onDirtyChange={setVariantsUnsaved}
           />
-          <Box mt="md">
-            <VariantEditor
-              productId={product.id}
-              images={uploadedImages([product.featured_image_url, ...(product.gallery_images ?? [])])}
-              revision={String(product.updated_at)}
-              onSaved={refreshProduct}
-            />
-          </Box>
-        </Tabs.Panel>
-
-        {/* Analytics Tab */}
-        <Tabs.Panel value="analytics" pt="md">
+        }
+        analytics={
           <ProductAnalytics
             salesData={product.sales_data}
             movements={product.movements ?? []}
@@ -565,9 +559,8 @@ export default function ProductEditPage({ params }: ProductEditPageProps) {
             costPrice={product.cost_price === null ? null : Number(product.cost_price)}
             available={Number(product.available) || 0}
           />
-        </Tabs.Panel>
-
-      </Tabs>
+        }
+      />
 
       {/* Delete Confirmation Modal */}
       <Modal
