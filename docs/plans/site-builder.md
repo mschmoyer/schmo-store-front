@@ -139,7 +139,7 @@ it would run on a page that takes payments.
 Added alongside the phases: a logo, browser title, tab icon and app icon for every shop.
 
 - [ ] A manual pass on iOS Safari. CI covers Chromium only.
-- [ ] Quick add on a phone: on shops that show it, the button is clipped by the picture and cannot be tapped.
+- [x] Quick add on a phone: the button was clipped by the picture and could not be tapped. It now sits under the price.
       Older than this work; fixing it changes how those shops look.
 - [ ] Section links only go to pages of the shop. An outside address falls back to the product list, on purpose
       (`resolveStoreHref`), and the editor should say so beside the field.
