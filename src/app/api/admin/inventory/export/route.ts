@@ -22,6 +22,7 @@ import {
   buildInventoryOrderBy,
   buildInventoryWhere,
   inventoryFrom,
+  resolveActive,
   resolveDirection,
   resolveInventorySort,
   resolveInventoryState,
@@ -90,7 +91,8 @@ export async function GET(request: NextRequest) {
       categoryId: searchParams.get('category_id') || undefined,
       supplierId: searchParams.get('supplier_id') || undefined,
       locationId: searchParams.get('location_id') || undefined,
-      vendor: searchParams.get('vendor') || undefined
+      vendor: searchParams.get('vendor') || undefined,
+      isActive: resolveActive(searchParams.get('is_active'))
     };
 
     const where = buildInventoryWhere(user.storeId, filters);

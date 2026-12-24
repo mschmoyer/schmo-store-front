@@ -12,6 +12,7 @@ import {
   Paper,
   SegmentedControl,
   Stack,
+  Switch,
   Table,
   Text,
   TextInput,
@@ -144,6 +145,8 @@ export default function OrdersPage(): React.ReactElement {
       ? requestedStatus
       : 'unshipped'
   );
+  /* Off unless the link asks for it: this is the full record of what was paid for. */
+  const [activeOnly, setActiveOnly] = useState(searchParams?.get('products') === 'active');
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -165,6 +168,7 @@ export default function OrdersPage(): React.ReactElement {
     try {
       const query = new URLSearchParams({ page: String(page), limit: '25' });
       if (status) query.set('status', status);
+      if (activeOnly) query.set('products', 'active');
       if (debouncedSearch) query.set('search', debouncedSearch);
 
       const response = await fetch(`/api/admin/orders?${query.toString()}`, {
@@ -194,7 +198,7 @@ export default function OrdersPage(): React.ReactElement {
     } finally {
       setLoading(false);
     }
-  }, [page, status, debouncedSearch]);
+  }, [page, status, activeOnly, debouncedSearch]);
 
   useEffect(() => {
     void fetchOrders();
@@ -327,6 +331,14 @@ export default function OrdersPage(): React.ReactElement {
             data={STATUS_FILTERS}
             size="sm"
           />
+          <Switch
+            label="Active products only"
+            checked={activeOnly}
+            onChange={(event) => {
+              setActiveOnly(event.currentTarget.checked);
+              setPage(1);
+            }}
+          />
           <TextInput
             placeholder="Order number, customer, or tracking"
             leftSection={<IconSearch size={16} />}
@@ -348,9 +360,11 @@ export default function OrdersPage(): React.ReactElement {
         <EmptyState
           title={status === 'unshipped' ? 'Nothing waiting to ship' : 'No orders match this view'}
           description={
-            status === 'unshipped'
-              ? 'Every paid order has been dispatched. Switch to All to see the full history.'
-              : 'Try a different status, or clear the search.'
+            activeOnly
+              ? 'Orders whose products are all inactive are left out. Turn off "Active products only" to include them.'
+              : status === 'unshipped'
+                ? 'Every paid order has been dispatched. Switch to All to see the full history.'
+                : 'Try a different status, or clear the search.'
           }
         />
       ) : (

@@ -298,6 +298,8 @@ node scripts/grant-admin.js you@example.com --revoke
   stock, weight and image, with bulk editing and Shopify-style CSV
 - **Import from a web page**: Give a link to a product page and get an editable draft with its details,
   options and images. Never published for you, and sites that refuse automated reading are left alone
+- **Active products first**: Products, Inventory and the dashboard's shipping warning leave out products
+  that are not on the storefront. Drafts and the rest are one click away
 - **Held Orders**: A paid order that came up short is kept, flagged and not sent to ShipStation until
   released
 - **Inventory**: On hand, committed, available, on order and days of cover shown apart from one

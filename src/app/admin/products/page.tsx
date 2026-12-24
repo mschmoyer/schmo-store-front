@@ -79,7 +79,12 @@ import { InlineEdit } from '@/components/admin/catalog/InlineEdit';
 import { BulkBar, type BulkRequest } from '@/components/admin/catalog/BulkBar';
 import { ImportModal } from '@/components/admin/catalog/ImportModal';
 import { downloadWithAuth } from '@/components/admin/catalog/download';
-import { CATALOG_VIEWS, useCatalogParams, type CatalogViewKey } from '@/components/admin/catalog/useCatalogParams';
+import {
+  CATALOG_VIEWS,
+  DEFAULT_CATALOG_VIEW,
+  useCatalogParams,
+  type CatalogViewKey
+} from '@/components/admin/catalog/useCatalogParams';
 import table from '@/components/admin/adminTable.module.css';
 import styles from './products.module.css';
 
@@ -145,8 +150,9 @@ const STOCK_LABEL: Record<CatalogRow['stock_status'], string> = {
 export default function ProductsAdminPage(): React.ReactElement {
   const router = useRouter();
   const { user } = useAdmin();
-  const { params, update, setView, toggleSort, apiQuery, hasFilters, clearFilters } =
-    useCatalogParams();
+  const {
+    params, update, setView, includeInactive, toggleSort, apiQuery, hasFilters, clearFilters
+  } = useCatalogParams();
 
   const [rows, setRows] = useState<CatalogRow[]>([]);
   const [statistics, setStatistics] = useState<Statistics | null>(null);
@@ -399,15 +405,22 @@ export default function ProductsAdminPage(): React.ReactElement {
   );
 
   const viewCounts: Record<CatalogViewKey, number | undefined> = {
-    all: statistics?.total,
     active: statistics?.active,
     draft: statistics?.draft,
+    all: statistics?.total,
     incomplete: statistics?.incomplete,
     low_stock: statistics?.lowStock,
     out_of_stock: statistics?.outOfStock,
     no_cost: statistics?.uncosted,
     negative_margin: statistics?.negativeMargin
   };
+
+  /* Why the list is empty. A store whose products are all drafts opens on an empty Active view, and
+   * must not be told it has no products. */
+  const catalogueEmpty = statistics?.total === 0 && !hasFilters;
+  const nothingActive =
+    params.view === DEFAULT_CATALOG_VIEW && !hasFilters && !catalogueEmpty;
+  const viewIsActiveOnly = 'is_active' in CATALOG_VIEWS[params.view].params && params.view !== 'draft';
 
   const showingFrom = total === 0 ? 0 : (params.page - 1) * params.limit + 1;
   const showingTo = Math.min(params.page * params.limit, total);
@@ -501,14 +514,14 @@ export default function ProductsAdminPage(): React.ReactElement {
               label="Stock value at cost"
               value={statistics.inventoryValueAtCost}
               format="currency"
-              meta="What the shelf is worth"
+              meta="Active products on the shelf"
               href="/admin/inventory"
             />
             <StatCard
               label="Needs attention"
               value={statistics.incomplete}
               tone={statistics.incomplete > 0 ? 'warning' : 'neutral'}
-              meta="Listings missing images, copy or a price"
+              meta="Active listings missing images, copy or a price"
               href="/admin/products?view=incomplete"
             />
           </StatGrid>
@@ -518,7 +531,7 @@ export default function ProductsAdminPage(): React.ReactElement {
       <Paper withBorder radius="md" className={styles.panel}>
         <Tabs
           value={params.view}
-          onChange={(value) => setView((value ?? 'all') as CatalogViewKey)}
+          onChange={(value) => setView((value ?? DEFAULT_CATALOG_VIEW) as CatalogViewKey)}
           keepMounted={false}
         >
           <Tabs.List className={styles.tabs}>
@@ -653,21 +666,40 @@ export default function ProductsAdminPage(): React.ReactElement {
              */
           !error && rows.length === 0 ? (
           <EmptyState
-            title={hasFilters || params.view !== 'all' ? 'Nothing matches that' : 'No products yet'}
+            title={
+              catalogueEmpty
+                ? 'No products yet'
+                : nothingActive
+                  ? 'No active products'
+                  : 'Nothing matches that'
+            }
             description={
-              hasFilters || params.view !== 'all'
-                ? 'Try a different view, or clear the filters to see the whole catalogue.'
-                : 'Sync your ShipStation catalogue, or add a product by hand.'
+              catalogueEmpty
+                ? 'Sync your ShipStation catalogue, or add a product by hand.'
+                : nothingActive
+                  ? 'Shoppers see a product once you publish it. Drafts are in their own tab.'
+                  : viewIsActiveOnly
+                    ? 'This view shows active products only.'
+                    : 'Try a different view, or clear the filters to see the whole catalogue.'
             }
             action={
-              hasFilters || params.view !== 'all' ? (
-                <Button variant="default" onClick={clearFilters}>
-                  Clear filters
-                </Button>
-              ) : (
+              catalogueEmpty ? (
                 <Button component={Link} href="/admin/products/new" leftSection={<IconPlus size={16} />}>
                   Add product
                 </Button>
+              ) : (
+                <Group gap="xs" justify="center">
+                  {viewIsActiveOnly && (
+                    <Button variant="default" onClick={includeInactive}>
+                      {nothingActive ? 'Show all products' : 'Include inactive products'}
+                    </Button>
+                  )}
+                  {hasFilters && (
+                    <Button variant="default" onClick={clearFilters}>
+                      Clear filters
+                    </Button>
+                  )}
+                </Group>
               )
             }
           />
@@ -942,7 +974,11 @@ export default function ProductsAdminPage(): React.ReactElement {
       <ImportModal
         opened={importOpen}
         onClose={() => setImportOpen(false)}
-        onImported={load}
+        onImported={async (created) => {
+          /* New rows arrive as drafts, which the default view leaves out. */
+          if (created > 0 && params.view !== 'draft' && params.view !== 'all') setView('draft');
+          else await load();
+        }}
       />
     </Stack>
   );

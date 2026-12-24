@@ -42,6 +42,7 @@ class AdminProductsPage {
     await Promise.race([
       this.page.waitForSelector(this.productRows, { timeout: 20000 }),
       this.page.waitForSelector('text=No products yet', { timeout: 20000 }),
+      this.page.waitForSelector('text=No active products', { timeout: 20000 }),
       this.page.waitForSelector('text=Nothing matches that', { timeout: 20000 })
     ]);
   }

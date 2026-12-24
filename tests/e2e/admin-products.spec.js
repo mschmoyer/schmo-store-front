@@ -173,9 +173,25 @@ test.describe('Admin catalogue', () => {
     /* Landing on the detail page proves the product was created and has an id. */
     await page.waitForURL(/\/admin\/products\/[0-9a-f-]{36}/, { timeout: 20000 });
 
-    /* And it is in the catalogue. */
+    /* The catalogue opens on active products, so a draft is one click away rather than listed. */
     await products.goto();
+    await expect(
+      page.locator('[role=tab][aria-selected="true"]').filter({ hasText: 'Active' })
+    ).toHaveCount(1);
     await products.search(sku);
+    await expect(page.getByText('Nothing matches that')).toBeVisible();
+    await page.getByRole('button', { name: 'Include inactive products' }).click();
+    await expect.poll(() => products.rowCountValue()).toBe(1);
+    await expect(page.locator(products.searchInput)).toHaveValue(sku);
+
+    /* The stock list leaves it out the same way, until asked. */
+    await page.goto(`/admin/inventory?search=${sku}`);
+    await expect(page.getByText('Nothing matches that')).toBeVisible({ timeout: 20000 });
+    /* Mantine hides the input itself, so the label is what a user clicks. */
+    await page.getByText('Active products only', { exact: true }).click();
+    await expect(page.locator('table tbody tr').filter({ hasText: sku })).toHaveCount(1);
+
+    await page.goto(`/admin/products?view=all&search=${sku}`);
     await expect.poll(() => products.rowCountValue()).toBe(1);
 
     /* Clean up through the UI, which also exercises the delete path. */

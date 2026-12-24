@@ -123,8 +123,23 @@ export function resolveInventoryState(value: string | null | undefined): Invento
   return STATES.includes(value as InventoryState) ? (value as InventoryState) : undefined;
 }
 
+/**
+ * Read the `is_active` parameter. Anything but `true` or `false` means both.
+ *
+ * @param value - Raw `is_active` from the query string.
+ * @returns The scope, or undefined for every variant.
+ */
+export function resolveActive(value: string | null | undefined): boolean | undefined {
+  return value === 'true' ? true : value === 'false' ? false : undefined;
+}
+
+/** A variant shoppers can see. The same rule as `variant_stock.is_active`, which the dashboard counts by. */
+export const VARIANT_ACTIVE_SQL = '(v.is_active AND p.is_active)';
+
 /** Everything the inventory grid can be narrowed by. */
 export interface InventoryFilters {
+  /** True for variants shoppers can see, false for the rest, absent for both. */
+  isActive?: boolean;
   search?: string;
   state?: InventoryState;
   categoryId?: string;
@@ -211,6 +226,10 @@ export function buildInventoryWhere(storeId: string, filters: InventoryFilters):
   const locationParam = '$2';
   const conditions = ['v.store_id = $1'];
   const next = () => `$${params.length + 1}`;
+
+  if (filters.isActive !== undefined) {
+    conditions.push(`${VARIANT_ACTIVE_SQL} IS ${filters.isActive ? '' : 'NOT '}TRUE`);
+  }
 
   if (filters.search) {
     const term = `%${escapeLike(filters.search.trim())}%`;

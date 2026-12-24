@@ -2,6 +2,25 @@
 
 ## 2026-12-24
 
+### The admin leads with active products (3.26.0)
+
+**Problem**: the dashboard warned about old unshipped orders for products no longer on the site, and
+Products and Inventory opened on everything a store had ever listed.
+
+- [x] The dashboard's unshipped warning and tile cover orders with at least one active product. The tile
+      says how many it left out, and both links open the same orders
+- [x] Orders has an **Active products only** switch, off unless the dashboard's link turned it on
+- [x] Products opens on **Active**. Every tab and card but Drafts and All counts active products only
+- [x] Inventory has the same switch, on by default, covering its list, tabs, cards and export
+- [x] An empty list offers to include inactive products, and a CSV import that creates drafts opens Drafts
+
+**Revenue and profit still cover every order.** Taking a product off sale does not undo what it earned.
+
+**One active product is enough to keep an order in the warning.** Leaving out a mixed order would hide
+something the merchant still sells.
+
+**The API still returns every variant by default.** Purchase orders pick from the same list.
+
 ### The homepage no longer tracks visits (3.25.1)
 
 **Problem**: every homepage visit sent a request to `/api/analytics/landing`, which was never written. Nothing

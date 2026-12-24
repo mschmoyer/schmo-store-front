@@ -44,6 +44,8 @@ export interface InventoryParams {
   categoryId: string;
   supplierId: string;
   locationId: string;
+  /** Whether inactive products are left out. On unless the URL says `products=all`. */
+  activeOnly: boolean;
   sortBy: string;
   sortOrder: 'asc' | 'desc';
   page: number;
@@ -72,6 +74,8 @@ export function useInventoryParams() {
       /* Location is not cleared when the view changes: it is a lens on the whole page, not a
        * filter within a view. A merchant working out of one warehouse stays in it. */
       locationId: searchParams.get('location_id') ?? '',
+      /* The same kind of lens. */
+      activeOnly: searchParams.get('products') !== 'all',
       sortBy: searchParams.get('sort_by') ?? 'days_of_cover',
       sortOrder: searchParams.get('sort_order') === 'desc' ? 'desc' : 'asc',
       page: Math.max(1, Number.parseInt(searchParams.get('page') ?? '1', 10) || 1),
@@ -105,6 +109,28 @@ export function useInventoryParams() {
     [update]
   );
 
+  /** Show or leave out inactive products. */
+  const setActiveOnly = useCallback(
+    (activeOnly: boolean) => update({ products: activeOnly ? null : 'all' }),
+    [update]
+  );
+
+  /**
+   * Link to a view through the current lenses, so a card opens the rows it counted.
+   *
+   * @param view - The view to open.
+   * @returns The page address for that view.
+   */
+  const viewHref = useCallback(
+    (view: InventoryViewKey) => {
+      const query = new URLSearchParams({ view, state: INVENTORY_VIEWS[view].state });
+      if (params.locationId) query.set('location_id', params.locationId);
+      if (!params.activeOnly) query.set('products', 'all');
+      return `${pathname}?${query}`;
+    },
+    [params.activeOnly, params.locationId, pathname]
+  );
+
   const toggleSort = useCallback(
     (column: string, numeric = false) => {
       if (params.sortBy === column) {
@@ -124,6 +150,7 @@ export function useInventoryParams() {
     if (params.categoryId) query.set('category_id', params.categoryId);
     if (params.supplierId) query.set('supplier_id', params.supplierId);
     if (params.locationId) query.set('location_id', params.locationId);
+    if (params.activeOnly) query.set('is_active', 'true');
     query.set('sort_by', params.sortBy);
     query.set('sort_order', params.sortOrder);
     query.set('page', String(params.page));
@@ -137,5 +164,7 @@ export function useInventoryParams() {
     update(Object.fromEntries(FILTER_KEYS.map((key) => [key, null])));
   }, [update]);
 
-  return { params, update, setView, toggleSort, apiQuery, hasFilters, clearFilters };
+  return {
+    params, update, setView, setActiveOnly, viewHref, toggleSort, apiQuery, hasFilters, clearFilters
+  };
 }
