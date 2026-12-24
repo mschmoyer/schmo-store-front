@@ -1,8 +1,9 @@
 'use client';
 
 import * as React from 'react';
-import { IconPhoto, IconUpload } from '@tabler/icons-react';
+import { IconLibraryPhoto, IconPhoto, IconUpload } from '@tabler/icons-react';
 
+import { MediaPicker } from '@/components/admin/customizer/controls/MediaPicker';
 import { Button } from '@/components/ui';
 import { cn } from '@/lib/design/cn';
 import { uploadImages } from '@/lib/media/upload-client';
@@ -56,6 +57,7 @@ export function ImageField({
   const [uploading, setUploading] = React.useState(false);
   const [refusal, setRefusal] = React.useState<string | null>(null);
   const [broken, setBroken] = React.useState<string | null>(null);
+  const [picking, setPicking] = React.useState(false);
 
   const shown = value || fallback || '';
 
@@ -125,6 +127,15 @@ export function ImageField({
             >
               {value ? 'Replace' : 'Upload'}
             </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<IconLibraryPhoto size={14} />}
+              aria-label={`Choose ${noun} from your images`}
+              onClick={() => setPicking(true)}
+            >
+              Your images
+            </Button>
             {value ? (
               <Button variant="ghost" size="sm" onClick={() => onChange('')}>
                 {clearLabel}
@@ -141,6 +152,15 @@ export function ImageField({
         hidden
         aria-label={`Choose ${noun}`}
         onChange={(event) => void upload(event)}
+      />
+      <MediaPicker
+        opened={picking}
+        onClose={() => setPicking(false)}
+        currentUrl={value}
+        onChoose={(url) => {
+          setRefusal(null);
+          onChange(url);
+        }}
       />
       {problem ? (
         <p role="alert" className={cn(styles.message, styles.error)}>

@@ -47,10 +47,11 @@ async function sharedTags(request) {
   return { title: tag('title'), description: tag('description'), image: tag('image') };
 }
 
-/** Open the page and wait for the first card. */
+/** Open the page the way a merchant does, from the Dashboard, and wait for the first card. */
 async function open(page) {
   await signIn(page, THIRD_MERCHANT);
-  await page.goto('/admin/link-preview', { waitUntil: 'domcontentloaded' });
+  await page.goto('/admin', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('link', { name: 'See how your link looks when shared' }).click({ timeout: 60_000 });
   await expect(page.getByText('This is the real picture apps will get.')).toBeVisible({ timeout: 60_000 });
 }
 
@@ -93,7 +94,7 @@ test("a merchant's own artwork is the picture apps get", async ({ page, request 
   await expect(page.getByText('Upload your artwork to see it here.')).toBeVisible();
 
   const purple = { r: 120, g: 30, b: 200 };
-  await page.getByLabel('Choose artwork').setInputFiles({
+  await page.getByLabel('Choose artwork', { exact: true }).setInputFiles({
     name: 'artwork.png',
     mimeType: 'image/png',
     buffer: await sharp({ create: { width: 800, height: 800, channels: 3, background: purple } }).png().toBuffer(),
@@ -101,6 +102,13 @@ test("a merchant's own artwork is the picture apps get", async ({ page, request 
   await expect(page.getByText('This is the real picture apps will get.')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/This picture is 800 px wide/)).toBeVisible();
   await save(page);
+
+  // The upload is now one of the shop's images, ready to use again.
+  await page.getByRole('radio', { name: 'Design it for me' }).check();
+  await page.getByRole('radio', { name: 'Photo' }).check();
+  await page.getByRole('button', { name: 'Choose photo from your images' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /artwork\.png|800 × 800/ }).first().click();
+  await expect(page.getByRole('button', { name: 'Replace photo' })).toBeVisible();
 
   const { image } = await sharedTags(request);
   const { pathname, search } = new URL(image);

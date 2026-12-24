@@ -104,7 +104,8 @@ const NAV_GROUPS: NavGroup[] = [
     heading: 'Selling',
     items: [
       { label: 'Page Design', icon: IconPalette, href: '/admin/design', enabled: true },
-      { label: 'Link Preview', icon: IconShare, href: '/admin/link-preview', enabled: true },
+      /* Set once. Reached from the Dashboard, and from Page Design → Theme → Logo and icons. */
+      { label: 'Link Preview', icon: IconShare, href: '/admin/link-preview', enabled: false },
       { label: 'Pages', icon: IconFileText, href: '/admin/pages', enabled: true },
       { label: 'Blog', icon: IconArticle, href: '/admin/blog', enabled: true },
       /* Three working generators behind four "Coming Soon" cards. Not a destination. */
