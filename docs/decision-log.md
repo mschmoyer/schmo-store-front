@@ -4689,3 +4689,16 @@ every tab with a problem shows how many.
 
 **A row of tabs that runs off the screen says so.** A shadow marks each edge with more past it, because at some
 widths the cut falls between two labels and looks like the end.
+
+## Admin margins use the price a shopper pays (2026-12-24)
+
+- [x] The product page, the Products list (margin, price sort, price filter, "Priced below cost", retail value)
+      and the CSV's margin count an override price (`src/lib/catalog/shopperPrice.ts`)
+- [x] The list shows an override under the price, and a new margin straight after an edit
+- [ ] `variant_stock.price` and `VARIANT_PRICE_SQL` count an override of exactly 0 as a price; the cart does not
+
+**Why**: the cart charges override, then sale, then base. The admin left the override out, so a product costing
+$90 and sold at $120 was listed as selling below cost.
+
+**Unchanged on purpose.** The CSV's price columns still hold the sale and base price, because an import writes
+those two back. A bulk price change still changes the column it names, with or without an override.

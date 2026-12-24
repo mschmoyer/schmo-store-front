@@ -92,6 +92,8 @@ interface CatalogRow {
   featured_image_url: string | null;
   base_price: number;
   sale_price: number | null;
+  /** Charged instead of the price and the sale price when set. */
+  override_price: number | null;
   cost_price: number | null;
   effective_price: number;
   margin_percent: number | null;
@@ -326,6 +328,7 @@ export default function ProductsAdminPage(): React.ReactElement {
                   payload.data.product.sale_price === null
                     ? null
                     : Number(payload.data.product.sale_price),
+                override_price: Number(payload.data.product.override_price) || null,
                 cost_price:
                   payload.data.product.cost_price === null
                     ? null
@@ -823,10 +826,16 @@ export default function ProductsAdminPage(): React.ReactElement {
                         onMoveDown={() => focusCell(index + 1, 'price')}
                         cellKey="price"
                       />
-                      {row.sale_price !== null && (
+                      {row.override_price ? (
                         <div className={table.sub}>
-                          on sale at <Price value={row.sale_price} />
+                          override <Price value={row.override_price} />
                         </div>
+                      ) : (
+                        row.sale_price !== null && (
+                          <div className={table.sub}>
+                            on sale at <Price value={row.sale_price} />
+                          </div>
+                        )
                       )}
                     </Table.Td>
 

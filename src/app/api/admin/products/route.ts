@@ -17,6 +17,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import {
+  ISSUE_SQL,
   PRODUCT_STOCK_STATUS_SQL,
   buildOrderBy,
   buildProductWhere,
@@ -27,9 +28,12 @@ import {
   type ProductListFilters
 } from './_lib/query';
 import { adminErrorResponse } from '@/lib/api/adminError';
+import { shopperPrice, shopperPriceSql } from '@/lib/catalog/shopperPrice';
 import { requireSourcingUrl } from '@/lib/catalog/sourcing';
 import { slugify, uniqueProductSlug } from '@/lib/catalog/slug';
 import { saveWithMedia } from '@/lib/media/references';
+
+const PRICE_SQL = shopperPriceSql('p');
 
 /** Hard ceiling on page size, so a caller cannot ask for the whole catalogue in one response. */
 const MAX_LIMIT = 250;
@@ -104,7 +108,6 @@ export async function GET(request: NextRequest) {
     const rowsSql = `
       SELECT
         p.*,
-        COALESCE(p.sale_price, p.base_price)                       AS effective_price,
         c.name                                                     AS category_name,
         sup.name                                                   AS supplier_name,
         COALESCE(s.total_sales, 0)::int                            AS units_sold,
@@ -114,7 +117,7 @@ export async function GET(request: NextRequest) {
         COALESCE(w.units_30d, 0)::int                              AS units_30d,
         COALESCE(w.units_90d, 0)::int                              AS units_90d,
         p.stock_quantity * COALESCE(p.cost_price, 0)               AS inventory_value_at_cost,
-        p.stock_quantity * COALESCE(p.sale_price, p.base_price)    AS inventory_value_at_retail,
+        p.stock_quantity * ${PRICE_SQL}                            AS inventory_value_at_retail,
         ${PRODUCT_STOCK_STATUS_SQL}                                AS stock_status,
         /* Days of cover: at the last 90 days' rate, how long the shelf lasts. NULL when nothing
          * has sold, because "infinite cover" and "no demand signal" are different answers. */
@@ -173,10 +176,9 @@ export async function GET(request: NextRequest) {
                                        NULLIF(TRIM(short_description), '')) IS NULL
                            OR base_price IS NULL OR base_price <= 0)::int             AS incomplete,
         COUNT(*) FILTER (WHERE cost_price IS NULL OR cost_price <= 0)::int            AS uncosted,
-        COUNT(*) FILTER (WHERE cost_price IS NOT NULL
-                           AND COALESCE(sale_price, base_price) <= cost_price)::int AS negative_margin,
+        COUNT(*) FILTER (WHERE ${ISSUE_SQL.negative_margin})::int                      AS negative_margin,
         COALESCE(SUM(CASE WHEN track_inventory THEN stock_quantity * COALESCE(cost_price, 0) END), 0)::numeric AS inventory_value_at_cost,
-        COALESCE(SUM(CASE WHEN track_inventory THEN stock_quantity * COALESCE(sale_price, base_price) END), 0)::numeric AS inventory_value_at_retail
+        COALESCE(SUM(CASE WHEN track_inventory THEN stock_quantity * ${PRICE_SQL} END), 0)::numeric AS inventory_value_at_retail
       FROM products p
       CROSS JOIN LATERAL (SELECT ${PRODUCT_STOCK_STATUS_SQL} AS stock_status) st
       WHERE store_id = $1
@@ -192,15 +194,6 @@ export async function GET(request: NextRequest) {
     const stats = statsResult.rows[0] ?? {};
 
     const products = rowsResult.rows.map((row) => {
-      const effectivePrice = Number(row.effective_price) || 0;
-      const cost = row.cost_price === null ? null : Number(row.cost_price);
-      /* Margin is only meaningful once a cost is recorded; 100% margin on an unknown cost is a
-       * lie the grid should not tell. */
-      const marginPercent =
-        cost !== null && effectivePrice > 0
-          ? Math.round(((effectivePrice - cost) / effectivePrice) * 1000) / 10
-          : null;
-
       /* `pg` returns NUMERIC as a string to protect precision it cannot guarantee in a JS float.
        * That is the right default for money at rest, but these values are display figures the grid
        * sorts and formats, so they are coerced once here rather than in every component. */
@@ -208,9 +201,9 @@ export async function GET(request: NextRequest) {
         ...row,
         base_price: Number(row.base_price) || 0,
         sale_price: row.sale_price === null ? null : Number(row.sale_price),
-        cost_price: cost,
-        effective_price: effectivePrice,
-        margin_percent: marginPercent,
+        override_price: row.override_price === null ? null : Number(row.override_price),
+        cost_price: row.cost_price === null ? null : Number(row.cost_price),
+        ...shopperPrice(row),
         days_of_cover: row.days_of_cover === null ? null : Number(row.days_of_cover),
         inventory_value_at_cost: Number(row.inventory_value_at_cost) || 0,
         inventory_value_at_retail: Number(row.inventory_value_at_retail) || 0,
