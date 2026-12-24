@@ -9,6 +9,8 @@
  * are never cached: the customizer must always see exactly what it just saved.
  */
 
+import type { PoolClient } from 'pg';
+
 import { db } from '@/lib/database';
 import { saveWithMedia } from '@/lib/media/references';
 
@@ -17,6 +19,7 @@ import { presetSections, themeFromLegacyName } from './presets';
 import { defaultSections, normalizeSections } from './sections';
 import { resolveTheme } from './resolve';
 import type { ResolvedTheme, Section, StorefrontTheme, StorefrontThemeInput } from './types';
+import { recordPublishedVersion } from './versions.db';
 
 export type ThemeStatus = 'draft' | 'published';
 
@@ -203,7 +206,7 @@ export async function getDraftTheme(storeId: string): Promise<ResolvedThemeRecor
   const published = await getPublishedTheme(storeId);
   const seedTheme = published?.raw ?? {};
   const seedSections = published?.sections ?? presetSections(published?.raw?.preset);
-  return saveDraft(storeId, seedTheme, seedSections);
+  return saveDraft(storeId, seedTheme, seedSections, published?.navigation);
 }
 
 /**
@@ -339,7 +342,7 @@ export async function saveDraft(
 }
 
 /**
- * Copy the draft over the published row, in one transaction.
+ * Copy the draft over the published row and into the version history, in one transaction.
  *
  * @param storeId - Store UUID
  * @returns The newly published record, or null when there is no draft to publish
@@ -376,6 +379,7 @@ export async function publishDraft(storeId: string): Promise<ResolvedThemeRecord
         JSON.stringify(parseJson(row.navigation) ?? {}),
       ],
     );
+    await recordPublishedVersion(client, storeId, null);
     return result.rows[0] ?? null;
   });
 
@@ -383,6 +387,47 @@ export async function publishDraft(storeId: string): Promise<ResolvedThemeRecord
   invalidateThemeCache(storeId);
 
   return published ? resolveRecord(toRecord(published)) : null;
+}
+
+/**
+ * Publish the draft's theme and nothing else, inside a transaction that is publishing a page.
+ *
+ * The home page's sections and the menus stay as they are live: a merchant publishing their About
+ * page has not agreed to ship a half-finished home page. A shop that has never published gets the
+ * home page it is already showing, which comes from its legacy theme name.
+ *
+ * The caller must {@link invalidateThemeCache} once the transaction has committed.
+ *
+ * @param tx - The publishing transaction
+ * @param storeId - Store UUID
+ * @returns The live theme patch, or null when there is no draft
+ */
+export async function publishThemeOnly(
+  tx: PoolClient,
+  storeId: string,
+): Promise<StorefrontThemeInput | null> {
+  const shop = await tx.query<{ theme_name: string | null }>(
+    'SELECT theme_name FROM stores WHERE id = $1',
+    [storeId],
+  );
+  const shown = presetSections(themeFromLegacyName(shop.rows[0]?.theme_name).preset);
+
+  const result = await tx.query<{ theme: StorefrontThemeInput }>(
+    `INSERT INTO storefront_themes (store_id, status, theme, sections, published_at)
+     SELECT store_id, 'published', theme, $2::jsonb, NOW()
+       FROM storefront_themes
+      WHERE store_id = $1 AND status = 'draft'
+     ON CONFLICT (store_id, status) DO UPDATE
+        SET theme        = EXCLUDED.theme,
+            version      = storefront_themes.version + 1,
+            updated_at   = NOW(),
+            published_at = NOW()
+     RETURNING theme`,
+    [storeId, JSON.stringify(shown)],
+  );
+  if (!result.rows[0]) return null;
+  await recordPublishedVersion(tx, storeId, null);
+  return result.rows[0].theme;
 }
 
 /**

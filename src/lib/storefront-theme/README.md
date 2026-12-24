@@ -517,3 +517,10 @@ npx jest src/lib/storefront-theme
 `sanitize.test.ts` is an attack suite; `resolve.test.ts` pins the emitted
 property set against the spec and checks determinism; `presets.test.ts` proves
 the six presets are six designs.
+
+## Published versions
+
+`versions.db.ts` keeps the last ten publishes of the home page (theme, sections and menus) and of each custom
+page. `publishDraft` and `publishPage` record them in their own transaction; anything else that writes a
+published row must call `recordPublishedVersion` too. `restorePublishedVersion` writes the draft, never the
+live row.

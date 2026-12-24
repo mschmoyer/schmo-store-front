@@ -47,6 +47,7 @@ import {
   IconFile,
   IconHelpCircle,
   IconMail,
+  IconPencil,
   IconRocket,
   IconRuler2,
   IconTrash,
@@ -213,7 +214,7 @@ export default function AdminPagesScreen() {
 
       notifications.show({
         title: 'Page created',
-        message: `"${title.trim()}" is saved as a draft. Publish it when you are ready.`,
+        message: `"${title.trim()}" is saved as a draft. Edit it to fill in the prompts, then publish.`,
         color: 'green',
       });
       setChosen(null);
@@ -322,7 +323,7 @@ export default function AdminPagesScreen() {
               <Title order={4}>Your pages</Title>
               {pages.map((page) => (
                 <Card key={page.slug} withBorder padding="md">
-                  <Group justify="space-between" wrap="nowrap">
+                  <Group justify="space-between">
                     <div style={{ minWidth: 0 }}>
                       <Group gap="xs">
                         <Text fw={600}>{page.title}</Text>
@@ -354,6 +355,17 @@ export default function AdminPagesScreen() {
                           </ActionIcon>
                         </Tooltip>
                       ) : null}
+
+                      <Button
+                        component={Link}
+                        href={`/admin/design?page=${encodeURIComponent(page.slug)}`}
+                        size="xs"
+                        variant="default"
+                        leftSection={<IconPencil size={14} />}
+                        aria-label={`Edit ${page.title}`}
+                      >
+                        Edit
+                      </Button>
 
                       <Button
                         size="xs"

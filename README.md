@@ -250,7 +250,10 @@ prove the seed is idempotent.
 - **Page background image**: one image behind every page, filling the screen, at the top or repeating,
   faded as far as the shop's text needs to stay readable
 - **Custom Pages**: Merchant-authored pages (About, Shipping & returns, Contact, FAQ, ...) built
-  from the same section engine as the home page, with eight starter templates
+  from the same section engine as the home page, with eight starter templates, and edited in the
+  same customizer
+- **Version History**: The last ten published versions of the home page and of each custom page,
+  restored to the draft in one click
 - **Store Navigation**: Merchant-defined header and footer menus, published in the same
   transaction as the sections that link to them
 - **Product Search**: Real-time search with analytics tracking

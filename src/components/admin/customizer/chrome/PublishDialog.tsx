@@ -28,6 +28,10 @@ export interface PublishDialogProps {
   onConfirm: () => void;
   publishing: boolean;
   changes: DiffEntry[];
+  /** The custom page being published. Undefined for the home page, theme and menus. */
+  pageTitle?: string;
+  /** Something to say before the list, about what goes along or stays behind. */
+  note?: React.ReactNode;
   blocking: ContrastFinding[];
   /**
    * Findings that do not block publish but that the merchant must not discover
@@ -44,6 +48,13 @@ export interface PublishDialogProps {
 /** The order diff groups appear in. */
 const GROUP_ORDER: Array<DiffEntry['group']> = ['Theme', 'Sections', 'Custom CSS'];
 
+/** The same groups when a page is open, saying how far each one reaches. */
+const PAGE_GROUP_LABELS: Record<DiffEntry['group'], string> = {
+  Theme: 'Theme, across your whole shop',
+  Sections: 'This page',
+  'Custom CSS': 'Custom CSS, across your whole shop',
+};
+
 /**
  * Publish confirmation with a plain-English change list.
  * @param props - {@link PublishDialogProps}
@@ -55,6 +66,8 @@ export function PublishDialog({
   onConfirm,
   publishing,
   changes,
+  pageTitle,
+  note,
   blocking,
   warnings = [],
   onGoToFinding,
@@ -65,7 +78,7 @@ export function PublishDialog({
     <Modal
       opened={opened}
       onClose={onClose}
-      title="Publish to your live storefront"
+      title={pageTitle ? `Publish "${pageTitle}"` : 'Publish to your live storefront'}
       description={
         blocked
           ? blocking.length === 1
@@ -157,6 +170,8 @@ export function PublishDialog({
         </div>
       ) : null}
 
+      {note ? <p className={styles.publishNote}>{note}</p> : null}
+
       {changes.length === 0 ? (
         <p className={styles.railHint}>
           Nothing has changed since your last publish. There is nothing to send.
@@ -167,8 +182,10 @@ export function PublishDialog({
             const rows = changes.filter((entry) => entry.group === group);
             if (rows.length === 0) return null;
             return (
-              <div key={group}>
-                <p className={styles.diffGroupLabel}>{group}</p>
+              <div key={group} className={styles.diffGroup}>
+                <p className={styles.diffGroupLabel}>
+                  {pageTitle ? PAGE_GROUP_LABELS[group] : group}
+                </p>
                 <ul className={styles.diffList}>
                   {rows.map((entry, index) => (
                     <li className={styles.diffRow} key={`${group}-${index}`}>

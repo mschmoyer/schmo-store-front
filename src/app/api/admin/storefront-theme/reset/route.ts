@@ -78,6 +78,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         theme: draft.raw,
         resolvedTheme: draft.theme,
         sections: draft.sections,
+        navigation: draft.navigation,
         version: draft.version,
         contrast: auditContrast(draft.theme),
       },

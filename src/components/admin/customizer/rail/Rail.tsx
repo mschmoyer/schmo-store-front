@@ -14,7 +14,7 @@
  */
 
 import * as React from 'react';
-import { IconChevronLeft, IconChevronRight, IconRefresh } from '@tabler/icons-react';
+import { IconChevronLeft, IconChevronRight, IconFileText, IconRefresh } from '@tabler/icons-react';
 
 import { Badge, Button } from '@/components/ui';
 import {
@@ -27,10 +27,11 @@ import {
 import type { ContrastFinding } from '../contrast/findings';
 import { findingsForPath } from '../contrast/findings';
 import { ContrastNoticeList } from '../controls/ContrastNotice';
-import type { RailTab, Selection, ThemeGroupId } from '../state/types';
+import type { PageDetails, RailTab, Selection, ThemeGroupId } from '../state/types';
 import { AddSectionButton } from './AddSectionPicker';
 import { CustomCssPanel } from './CustomCssPanel';
 import { FontPicker } from './FontPicker';
+import { PageDetailsPanel, type PageDetailsPanelProps } from './PageDetailsPanel';
 import { PresetPanel } from './PresetPanel';
 import { SectionList } from './SectionList';
 import { SectionSettingsPanel } from './SectionSettingsPanel';
@@ -45,6 +46,9 @@ export interface RailProps {
   selection: Selection;
   onSelect: (selection: Selection) => void;
 
+  /** The custom page that is open, or undefined on the home page. */
+  page?: PageDetails;
+  onPageChange: PageDetailsPanelProps['onChange'];
   sections: Section[];
   theme: StorefrontThemeInput;
   /** The theme with defaults and preset merged in, for showing effective values. */
@@ -116,6 +120,8 @@ export function Rail(props: RailProps): React.ReactElement {
     onTabChange,
     selection,
     onSelect,
+    page,
+    onPageChange,
     sections,
     theme,
     resolved,
@@ -156,7 +162,7 @@ export function Rail(props: RailProps): React.ReactElement {
       ? `section:${selection.id}`
       : selection.kind === 'theme'
         ? `theme:${selection.group}`
-        : `root:${tab}`;
+        : `${selection.kind}:${tab}`;
 
   React.useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
@@ -216,6 +222,27 @@ export function Rail(props: RailProps): React.ReactElement {
             onDuplicate={() => onDuplicateSection(selectedSection.id)}
             onRemove={() => onRemoveSection(selectedSection.id)}
           />
+        </div>
+      </aside>
+    );
+  }
+
+  if (selection.kind === 'page' && page) {
+    return (
+      <aside className={styles.rail} aria-label="Page settings">
+        <div className={styles.railScroll} ref={scrollRef}>
+          <div className={styles.railHeader}>
+            <button
+              type="button"
+              className={styles.railBack}
+              onClick={() => onSelect({ kind: 'root' })}
+            >
+              <IconChevronLeft size={16} aria-hidden="true" />
+              Sections
+            </button>
+            <span className={styles.railTitle}>Page details</span>
+          </div>
+          <PageDetailsPanel key={page.slug} page={page} onChange={onPageChange} />
         </div>
       </aside>
     );
@@ -326,12 +353,23 @@ export function Rail(props: RailProps): React.ReactElement {
         {tab === 'sections' ? (
           <>
             <div className={styles.railGroup}>
-              <span className={styles.railLabel}>Home page</span>
+              <span className={styles.railLabel}>{page ? page.title : 'Home page'}</span>
               <p className={styles.railHint}>
                 Drag to reorder, or focus a grip and hold alt with the arrow keys. Click a section
                 in the preview to jump to it.
               </p>
             </div>
+
+            {page ? (
+              <div className={styles.navList}>
+                <NavRow
+                  icon={<IconFileText size={16} aria-hidden="true" />}
+                  title="Page details"
+                  subtitle="Title, search title and description"
+                  onClick={() => onSelect({ kind: 'page' })}
+                />
+              </div>
+            ) : null}
 
             <SectionList
               sections={sections}
@@ -351,6 +389,14 @@ export function Rail(props: RailProps): React.ReactElement {
           </>
         ) : (
           <>
+            {page ? (
+              <div className={styles.railGroup}>
+                <p className={styles.railHint}>
+                  The theme is shared by your whole shop, so changes here show on every page.
+                </p>
+              </div>
+            ) : null}
+
             {failureCount > 0 || adjustedCount > 0 ? (
               <div className={styles.railGroup}>
                 <ContrastNoticeList
@@ -394,7 +440,9 @@ export function Rail(props: RailProps): React.ReactElement {
                 Reset to the {currentPreset} preset
               </Button>
               <span className={styles.railHint}>
-                Puts the theme and every section back to how this preset ships.
+                {page
+                  ? 'Puts the theme back to how this preset ships. No page’s sections change.'
+                  : 'Puts the theme and every section back to how this preset ships.'}
               </span>
             </div>
           </>

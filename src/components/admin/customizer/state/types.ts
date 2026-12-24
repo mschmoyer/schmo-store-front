@@ -9,17 +9,39 @@
  * never a guess.
  */
 
-import type { Section, StorefrontThemeInput } from '@/lib/storefront-theme';
+import type {
+  PageSeo,
+  Section,
+  StoreNavigation,
+  StorefrontThemeInput,
+} from '@/lib/storefront-theme';
 
-/** The unit of work: everything the customizer can change about a storefront. */
+/** What a custom page has besides its sections. */
+export interface PageDetails {
+  slug: string;
+  title: string;
+  seo: PageSeo;
+}
+
+/**
+ * The unit of work: the shop-wide theme plus the sections of whatever is open.
+ *
+ * `page` is what says whose sections these are, and it travels with them, so a save always goes to
+ * the page the edit was made on. Without it the document is the home page.
+ */
 export interface CustomizerDoc {
   theme: StorefrontThemeInput;
   sections: Section[];
+  /** The custom page that is open. Absent on the home page. */
+  page?: PageDetails;
+  /** The menus, which publish and restore with the home page. Absent on a custom page. */
+  navigation?: StoreNavigation;
 }
 
 /** Which panel the settings rail is showing. */
 export type Selection =
   | { kind: 'root' }
+  | { kind: 'page' }
   | { kind: 'section'; id: string }
   | { kind: 'theme'; group: ThemeGroupId };
 
@@ -48,7 +70,10 @@ export interface CustomizerState {
   future: CustomizerDoc[];
   /** The document the server last confirmed it saved as the draft. */
   saved: CustomizerDoc;
-  /** The document the live storefront is serving, or null if never published. */
+  /**
+   * The document the live storefront is serving, or null if never published. For a custom page that
+   * is not live it holds the live theme, no sections and no `page`.
+   */
   published: CustomizerDoc | null;
   /** Current rail panel. */
   selection: Selection;

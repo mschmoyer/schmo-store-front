@@ -4660,3 +4660,41 @@ and navigation never sit on a picture.
       `customers.test.ts` sometimes fail when `order-emails.test.ts` cancels its order between two reads.
       Happens on `main` too. CI uses `--runInBand` and is not affected.
 
+---
+
+## Editing every page, and going back to a published version (2026-12-24)
+
+- [x] Every row in Pages has Edit, which opens it in the customizer (`/admin/design?page=<slug>`); a switcher
+      in the top bar moves between the home page and each page
+- [x] A page's title and search settings are edited beside its sections
+- [x] The last ten published versions of the home page and of each page, with restore (migration 049,
+      `src/lib/storefront-theme/versions.db.ts`)
+- [x] Fixed on the way: menus edited in Pages could not be published, because the customizer did not see them
+      as a change; an edit made just before following a link out of the customizer was dropped; a published
+      theme could go on reading "Not live yet" because the database returns its keys in another order
+
+**Why**: a page could be created from a template full of prompts, and then never edited. And publishing
+replaced the live copy, so a bad publish had no way back.
+
+### Decisions
+
+**A document carries its page.** What is open is a theme, sections, and the page they belong to. Every save
+picks its endpoint from that, so a page's sections cannot reach the home page or the reverse.
+
+**Publishing a page publishes the theme only if it has changes, and never the home page's sections or menus.**
+The dialog says so. Discarding a page's changes leaves the theme draft alone, for the same reason.
+
+**Restore fills the draft; Publish is a second button in the same panel.** Two clicks undo a bad publish, and
+only the second changes the shop. Undo brings the previous draft back. A restored page goes live without
+unpublished theme changes.
+
+**What was live when 049 ran is version 1.** Otherwise the first bad publish after it would be the only version.
+Publishing the same thing twice adds nothing, so it cannot push a good version out.
+
+**A version from another build is read leniently.** Settings this build does not know are dropped, since the
+save schema would refuse them on every later autosave. If no section survives, the restore is refused.
+
+### TODO
+
+- [ ] Images used only in an old version are kept until ten newer publishes replace it, so storage is freed later.
+- [ ] Two people editing the same page: the last save wins, as on the home page.

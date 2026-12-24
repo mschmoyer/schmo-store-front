@@ -24,6 +24,7 @@ npm run test:e2e:ui                       # interactive runner
 | `customizer.spec.js` | `/admin/design` theme customizer and live preview |
 | `hero-composition.spec.js` | Hero layout settings: preview, persistence, painted contrast, mobile |
 | `page-background.spec.js` | Page background image: upload, preview, persistence, painted contrast, a missing image |
+| `page-editing.spec.js` | A custom page from template to shopper, restoring a published version, switching pages |
 | `admin-navigation.spec.js` | Admin shell and navigation |
 | `admin-products.spec.js` | Products listing and edit (documented in detail below) |
 | `admin-inventory.spec.js` | Inventory management |

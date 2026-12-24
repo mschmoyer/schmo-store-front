@@ -8,9 +8,13 @@
 
 import type {
   FontDefinition,
+  PageSeo,
   PresetDefinition,
   Section,
   SectionDefinition,
+  StoreNavigation,
+  StorePage,
+  StorePageSummary,
   StorefrontThemeInput,
 } from '@/lib/storefront-theme';
 
@@ -27,6 +31,7 @@ export interface ThemePayload {
   storeName: string;
   theme: StorefrontThemeInput;
   sections: Section[];
+  navigation?: StoreNavigation;
   version: number;
   updatedAt: string | null;
   contrast: ContrastRow[];
@@ -34,6 +39,7 @@ export interface ThemePayload {
   published: {
     theme: StorefrontThemeInput;
     sections: Section[];
+    navigation?: StoreNavigation;
     version: number;
     publishedAt: string | null;
   } | null;
@@ -120,12 +126,13 @@ export const loadTheme = (): Promise<ThemePayload> =>
 
 /**
  * Save the draft.
- * @param body - The theme patch and/or the section list
+ * @param body - Any of the theme patch, the home page's sections and the menus
  * @returns The saved draft
  */
 export const saveDraft = (body: {
   theme?: StorefrontThemeInput;
   sections?: Section[];
+  navigation?: StoreNavigation;
 }): Promise<ThemePayload> =>
   request<ThemePayload>('/api/admin/storefront-theme', {
     method: 'PUT',
@@ -156,3 +163,85 @@ export const resetDraft = (preset?: string): Promise<ThemePayload> =>
  */
 export const loadCatalog = (): Promise<CatalogPayload> =>
   request<CatalogPayload>('/api/admin/storefront-theme/catalog');
+
+/** A version as the history endpoints return it. Mirrors `VersionContent` in `versions.db.ts`. */
+export type VersionContent =
+  | {
+      pageSlug: null;
+      theme: StorefrontThemeInput;
+      sections: Section[];
+      navigation: StoreNavigation;
+    }
+  | { pageSlug: string; title: string; sections: Section[]; seo: PageSeo };
+
+export interface PublishedVersion {
+  id: string;
+  version: number;
+  publishedAt: string;
+  /** Whether this is what shoppers see now. */
+  live: boolean;
+  content: VersionContent;
+}
+
+/**
+ * The address of one custom page's endpoints.
+ * @param slug - The page
+ * @returns An API path
+ */
+const pagePath = (slug: string): string => `/api/admin/pages/${encodeURIComponent(slug)}`;
+
+/**
+ * List the store's custom pages, for the page switcher.
+ * @returns Page summaries
+ */
+export const loadPages = (): Promise<{ pages: StorePageSummary[] }> =>
+  request<{ pages: StorePageSummary[] }>('/api/admin/pages');
+
+/**
+ * Load one custom page.
+ * @param slug - The page
+ * @returns Its draft, and the live copy when it has one
+ */
+export const loadPage = (slug: string): Promise<{ page: StorePage; published: StorePage | null }> =>
+  request(pagePath(slug));
+
+/**
+ * Save a custom page's draft.
+ * @param slug - The page
+ * @param body - Its whole content
+ * @returns A fresh preview token
+ */
+export const savePage = (
+  slug: string,
+  body: Omit<StorePage, 'slug'>,
+): Promise<{ previewToken: string }> =>
+  request(pagePath(slug), { method: 'PUT', body: JSON.stringify(body) });
+
+/**
+ * Publish a custom page's draft.
+ * @param slug - The page
+ * @param includeTheme - Also publish the shop-wide theme draft
+ * @returns The live page
+ */
+export const publishPage = (slug: string, includeTheme: boolean): Promise<{ page: StorePage }> =>
+  request(`${pagePath(slug)}/publish`, { method: 'POST', body: JSON.stringify({ includeTheme }) });
+
+/**
+ * Load the version history.
+ * @param slug - A custom page, or undefined for the home page, theme and menus
+ * @returns Versions, newest first
+ */
+export const loadVersions = (slug?: string): Promise<{ versions: PublishedVersion[] }> =>
+  request(
+    `/api/admin/storefront-theme/versions${slug ? `?page=${encodeURIComponent(slug)}` : ''}`,
+  );
+
+/**
+ * Copy a published version into the draft. The live shop does not change.
+ * @param id - The version
+ * @returns What the draft now holds
+ */
+export const restoreVersion = (id: string): Promise<{ content: VersionContent }> =>
+  request(`/api/admin/storefront-theme/versions/${encodeURIComponent(id)}/restore`, {
+    method: 'POST',
+  });
