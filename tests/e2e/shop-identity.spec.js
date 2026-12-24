@@ -1,21 +1,29 @@
 const { test, expect } = require('@playwright/test');
+const { Pool } = require('pg');
 const sharp = require('sharp');
 
+const { databaseUrl } = require('../fixtures/database');
 const { ORIGIN, signIn } = require('../fixtures/sign-in');
 
 /**
  * Logo, browser title and icons, from the upload button to the shopper's tab.
  *
  * Works on the third demo merchant and publishes, because a tab title only exists once the shop is
- * live. The theme goes back afterwards.
+ * live. The rows go back through the database afterwards: a shop that never published shows an older
+ * look, and no route can unpublish one.
  */
 
 const THIRD_MERCHANT = 'another.user@example.com';
 
 test.describe.configure({ mode: 'default' });
 
-/** @type {{ theme: object, sections: object[], storeSlug: string, storeName: string, published: object | null }} */
+const db = new Pool({ connectionString: databaseUrl() });
+const TABLES = ['storefront_themes', 'published_versions'];
+
+/** @type {{ storeId: string, storeSlug: string, storeName: string, sections: object[] }} */
 let original;
+/** @type {Record<string, object[]>} The shop's rows as they were, by table. */
+const rows = {};
 
 /** Read the signed-in merchant's draft. */
 async function loadDraft(page) {
@@ -70,17 +78,27 @@ async function uploadLogo(page) {
 
 test.beforeEach(async ({ page }) => {
   await signIn(page, THIRD_MERCHANT);
-  original ??= await loadDraft(page);
+  if (original) return;
+  for (const table of TABLES) {
+    const { rows: found } = await db.query(
+      `SELECT to_jsonb(t) AS row FROM ${table} t JOIN stores s ON s.id = t.store_id JOIN users u ON u.id = s.owner_id WHERE u.email = $1`,
+      [THIRD_MERCHANT],
+    );
+    rows[table] = found.map(({ row }) => row);
+  }
+  original = await loadDraft(page);
 });
 
-test.afterAll(async ({ browser }) => {
-  if (!original) return;
-  const page = await browser.newPage();
-  await signIn(page, THIRD_MERCHANT);
-  const { theme, sections, published } = original;
-  await save(page, published?.theme ?? {}, published?.sections ?? sections, { publish: true });
-  await save(page, theme, sections);
-  await page.close();
+test.afterAll(async () => {
+  if (original) {
+    for (const table of TABLES) {
+      await db.query(`DELETE FROM ${table} WHERE store_id = $1`, [original.storeId]);
+      await db.query(`INSERT INTO ${table} SELECT * FROM jsonb_populate_recordset(NULL::${table}, $1::jsonb)`, [
+        JSON.stringify(rows[table]),
+      ]);
+    }
+  }
+  await db.end();
 });
 
 test('a shop that has set nothing shows its own initial, on every page and its blog', async ({ page }) => {
