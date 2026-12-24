@@ -197,6 +197,57 @@ export async function getStoreBySlug(
 }
 
 /**
+ * Look up a store by id, whether or not it is published. For the merchant's own screens, where the id
+ * comes from the session.
+ *
+ * @param id - The store id
+ * @returns The store, or null
+ */
+export async function getStoreById(id: string): Promise<StoreRecord | null> {
+  const result = await runQuery<StoreRow>(
+    `SELECT ${STORE_COLUMNS} FROM stores s WHERE s.id = $1 LIMIT 1`,
+    [id],
+  );
+  return result.rows[0] ? toStore(result.rows[0]) : null;
+}
+
+/** As much of a product as a share card shows. */
+export interface ShareProduct {
+  id: string;
+  name: string;
+  imageUrl: string;
+}
+
+/**
+ * Products a store's share card can picture. Only ones with an image.
+ *
+ * @param storeId - The store being shared
+ * @param productIds - The merchant's picks, in order. Empty means featured, then newest
+ * @param limit - Most to return
+ * @returns The products
+ */
+export async function getShareProducts(
+  storeId: string,
+  productIds: string[],
+  limit = 3,
+): Promise<ShareProduct[]> {
+  const picked = productIds.length > 0;
+  const result = await runQuery<{ id: string; name: string; featured_image_url: string }>(
+    `SELECT p.id, COALESCE(p.override_name, p.name) AS name, p.featured_image_url
+       FROM products p
+      WHERE p.store_id = $1 AND p.is_active = true AND COALESCE(p.featured_image_url, '') <> ''
+        ${picked ? 'AND p.id = ANY($3::uuid[])' : ''}
+      ORDER BY ${picked ? 'array_position($3::uuid[], p.id)' : 'p.is_featured DESC NULLS LAST, p.created_at DESC'}
+      LIMIT $2`,
+    picked ? [storeId, limit, productIds] : [storeId, limit],
+  );
+  return result.rows.flatMap((row) => {
+    const imageUrl = renderableImageUrl(row.featured_image_url);
+    return imageUrl ? [{ id: row.id, name: row.name, imageUrl }] : [];
+  });
+}
+
+/**
  * List every published store. Backs the storefront directory at `/store`.
  * @returns Public, active stores, newest first
  */
@@ -680,6 +731,22 @@ interface BlogRow extends Record<string, unknown> {
 }
 
 /**
+ * Map a blog row onto the renderer's view of a post.
+ * @param row - Raw `blog_posts` row
+ * @returns The post
+ */
+function toBlogPost(row: BlogRow): BlogPostRecord {
+  return {
+    id: row.id,
+    title: row.title,
+    slug: row.slug,
+    excerpt: row.excerpt,
+    featuredImageUrl: renderableImageUrl(row.featured_image_url),
+    publishedAt: row.published_at,
+  };
+}
+
+/**
  * Recent published posts for a store.
  *
  * Scheduled and draft posts are excluded, and a post whose `published_at` is in
@@ -701,14 +768,34 @@ export async function getBlogPosts(storeId: string, limit = 3): Promise<BlogPost
     [storeId, Math.min(Math.max(limit, 1), 9)],
   );
 
-  return result.rows.map((row) => ({
-    id: row.id,
-    title: row.title,
-    slug: row.slug,
-    excerpt: row.excerpt,
-    featuredImageUrl: renderableImageUrl(row.featured_image_url),
-    publishedAt: row.published_at,
-  }));
+  return result.rows.map(toBlogPost);
+}
+
+/** A post, with the words written for search results. */
+export interface BlogPostSummary extends BlogPostRecord {
+  metaTitle: string | null;
+  metaDescription: string | null;
+}
+
+/**
+ * One published post, without its body.
+ *
+ * @param storeId - The store that must own the post
+ * @param slug - The post's slug
+ * @returns The post, or null
+ */
+export async function getBlogPost(storeId: string, slug: string): Promise<BlogPostSummary | null> {
+  const result = await runQuery<BlogRow & { meta_title: string | null; meta_description: string | null }>(
+    `SELECT id, title, slug, excerpt, featured_image_url, published_at, meta_title, meta_description
+       FROM blog_posts
+      WHERE store_id = $1 AND slug = $2 AND status = 'published'
+      LIMIT 1`,
+    [storeId, slug],
+  );
+  const row = result.rows[0];
+  return row
+    ? { ...toBlogPost(row), metaTitle: row.meta_title, metaDescription: row.meta_description }
+    : null;
 }
 
 /**

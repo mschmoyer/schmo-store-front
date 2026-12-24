@@ -15,7 +15,7 @@ export const SOCIAL_PREVIEW_KEY = 'social_preview';
 export const SOCIAL_CARD = { width: 1200, height: 630 } as const;
 
 export const SOCIAL_SOURCES = ['generated', 'uploaded'] as const;
-/** `auto` picks from what the store has: a photograph, then products, then type alone. */
+/** `auto` picks from what the store has: two or more products, then a photograph, then type alone. */
 export const SOCIAL_LAYOUTS = ['auto', 'photo', 'products', 'poster'] as const;
 /** The card's colour: the store's page colour, or its brand colour. */
 export const SOCIAL_GROUNDS = ['surface', 'brand'] as const;

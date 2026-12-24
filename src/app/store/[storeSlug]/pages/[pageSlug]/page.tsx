@@ -4,6 +4,9 @@ import { notFound } from 'next/navigation';
 import { StorefrontShell } from '@/components/store/StorefrontShell';
 import { SectionList } from '@/components/store/sections';
 import { SectionHeading, StoreBand, StoreContainer } from '@/components/store/ui';
+import { storefrontUrl } from '@/lib/seo/siteUrl';
+import { getPublicShare } from '@/lib/social-preview/load';
+import { storeShareTags } from '@/lib/social-preview/metadata';
 import { getDraftPage, getPublishedPage } from '@/lib/storefront-theme/pages.db';
 
 import { loadStorefront, type SearchParams } from '../../../_lib/load';
@@ -47,16 +50,23 @@ async function readPage(storeId: string, pageSlug: string, isPreview: boolean) {
  */
 export async function generateMetadata({ params }: StorePageProps): Promise<Metadata> {
   const { storeSlug, pageSlug } = await params;
-  const result = await loadStorefront(storeSlug);
-  if (!result.ok) return {};
+  const share = await getPublicShare(storeSlug);
+  if (!share) return {};
 
-  const { store } = result.data;
+  const { store } = share;
   const page = await getPublishedPage(store.id, pageSlug);
   if (!page) return {};
 
+  const url = storefrontUrl(storeSlug, `/pages/${page.slug}`);
+  const title = page.seo.metaTitle || `${page.title} — ${store.storeName}`;
+
   return {
-    title: page.seo.metaTitle || `${page.title} — ${store.storeName}`,
+    // Absolute: the layout's template would add the store's name a second time.
+    title: { absolute: title },
     description: page.seo.metaDescription || undefined,
+    // Without its own, the page inherited the store's and called itself a duplicate of the home page.
+    alternates: { canonical: url },
+    ...storeShareTags(share, { title, description: page.seo.metaDescription || undefined, url }),
     ...(page.seo.noindex ? { robots: { index: false, follow: false } } : {}),
   };
 }

@@ -242,7 +242,7 @@ prove the seed is idempotent.
 - **Checkout Flow**: Complete order processing with ShipStation
 - **Blog System**: Per-store blog with markdown support
 - **Responsive Design**: Mobile-optimized interface
-- **Social Sharing**: Share products and blog posts
+- **Social Sharing**: Share products and blog posts. Links show a card in the store's own colours, font and pictures
 - **Theme System**: Six preset designs, each with its own composition, over a token engine with
   auto-contrast; merchant CSS is sanitised on every render
 - **Hero composition**: edge-to-edge, brand color, overlapping panel, cutout and one-sided fade

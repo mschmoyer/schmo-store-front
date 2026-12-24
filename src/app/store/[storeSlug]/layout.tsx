@@ -8,6 +8,10 @@ import { scheduleStoreRefresh } from '@/lib/services/afterResponse';
 import { StorefrontClickTracker } from '@/components/store/StorefrontClickTracker';
 import { isMerchantSelfView } from '@/lib/analytics/storefront-clicks';
 
+import { shareDefaults } from '@/lib/social-preview/content';
+import { getPublicShare } from '@/lib/social-preview/load';
+import { storeShareTags } from '@/lib/social-preview/metadata';
+
 import { getStoreBySlug } from '../_lib/queries';
 
 /**
@@ -103,16 +107,23 @@ export async function generateMetadata({
   params: Promise<{ storeSlug: string }>;
 }): Promise<Metadata> {
   const { storeSlug } = await params;
-  const lookup = await getStoreBySlug(storeSlug);
+  const share = await getPublicShare(storeSlug);
 
-  if (!lookup.ok) {
-    return { title: 'Shop unavailable', robots: { index: false, follow: false } };
+  if (!share) {
+    // Cleared, not left out: what is left out is inherited, and a private shop's link would unfurl as
+    // an advertisement for the platform.
+    return {
+      title: 'Shop unavailable',
+      description: null,
+      openGraph: null,
+      twitter: null,
+      robots: { index: false, follow: false },
+    };
   }
 
-  const { store } = lookup;
+  const { store } = share;
   const title = store.metaTitle || store.storeName;
-  const description =
-    store.metaDescription || store.storeDescription || `Shop ${store.storeName}.`;
+  const description = shareDefaults(share).shareDescription;
 
   const canonical = storefrontUrl(storeSlug);
 
@@ -128,12 +139,6 @@ export async function generateMetadata({
      * platform whose merchants are found through organic search.
      */
     alternates: { canonical },
-    openGraph: {
-      title,
-      description,
-      type: 'website',
-      siteName: store.storeName,
-      url: canonical,
-    },
+    ...storeShareTags(share),
   };
 }
