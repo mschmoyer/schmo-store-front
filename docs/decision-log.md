@@ -2,6 +2,54 @@
 
 ## 2026-12-25
 
+### Run your store from Claude or ChatGPT (3.31.0)
+
+**Problem**: merchants want to check orders and sales, run a sync, and add products or orders from the assistant they
+already use. The admin also had no way to add or cancel an order by hand.
+
+- [x] `/mcp` with 13 tools, over the same services the admin uses. Every call checks the database
+- [x] Sign-in for apps: a consent page that picks stores and permissions, behind a second factor, and
+      **Connected apps** on `/admin/security`
+- [x] **Add order** and **Cancel order** in the admin. An order added by hand is already paid elsewhere, and held
+- [x] `/docs`, **Documentation** in the left navigation, and "Claude and ChatGPT" first on Integrations
+- [x] The plugin and five skills, in `plugins/rebelshops-plugin`, not published
+- [x] SKU problems found by a sync are kept. A queued sync used to find them and drop them
+- [x] A sync started just after a failed page no longer sticks on "running"
+- [x] Two orders placed at the same instant can no longer take the same number
+- [x] A sync no longer puts back stock sold on an open order that ShipStation was never sent
+- [x] A sync and a checkout for the same products could deadlock, and one failed. The sync now locks in checkout's order
+- [x] A crafted `/admin/security?next=` link could put another site behind **Continue**. Found by the sign-in review;
+      it was there before this
+- [ ] Owner: turn on "for operators only" at `/platform/features`, connect Claude and ChatGPT, then turn on "for every
+      merchant"
+- [ ] Owner: approve the new `/privacy` wording and the plugin's license, and create `rebelshops-plugin`
+- [ ] The admin's visitor numbers read a table nothing fills. Read `storefront_click_events` instead, as the
+      assistant's visitor report does
+- [ ] Searches on real storefronts are never recorded, so Top searches is always empty. Recording them is a privacy
+      decision
+- [ ] The dashboard's "Revenue" and "Booked revenue" are different sums, and its margin reads low when costs are missing
+- [ ] `connection.ts` logs whole database errors, and Postgres puts the refused row, customer details included, in
+      `detail`. Log the code, constraint and message only
+- [ ] `processOrderPushJob` holds one database connection while it asks the pool for more. Enough orders sending at once
+      on one instance could block each other until the timeout. `start_sync` had the same fault, fixed here
+- [ ] `/api/admin/analytics/landing` always fails, on a column that does not exist. No screen calls it. Delete it
+
+**Two switches, not one.** Operators-only means the real Claude and ChatGPT can be tried on the live site before any
+merchant sees it, with no second project or database. Both off stops every connection at the next request.
+
+**One use per preview.** An assistant can lose a reply and ask again. The order is written from a stored preview that
+can be spent once, so a retry finds the first order instead of making a second.
+
+**Two independent reviews, one of sign-in and one of the rest**, found no way from one store to another and no
+double order. They did find a request that froze the server, and stock from hand-added orders coming back at the
+next sync. Both are fixed, with tests.
+
+**A pickup still needs the merchant.** ShipStation is never told, so its count stays high after the order is done.
+We say which items to lower and by how much, before they mark it done. Lowering it through the API would be better.
+
+**The assistant's visitor report will not match Analytics** until the admin's is fixed. A right number beside a wrong
+one beats two wrong ones.
+
 ### Four faults found while testing the last 20 commits (3.29.1)
 
 - [x] The intro offer charges $1 in total, as the pricing page says. It charged $1 three times
@@ -263,19 +311,18 @@ that is not installed there, and every spec fails.
 ### Plan: run your store from Claude or ChatGPT
 
 **Problem**: merchants want to check orders and sales, run a sync, and add products or orders from the
-assistant they already use. Nothing is built; the plan is `docs/plans/mcp-server.md`.
+assistant they already use. The plan is `docs/plans/mcp-server.md`, built on 2026-12-25.
 
-- [ ] Owner decisions (§10): second factor for every connection, unpaid manual orders, reviewer sign-in,
-      plugin repository, publishing from an assistant
+- [ ] Owner decisions left (§10): reviewer sign-in and the plugin repository. The rest are built as recommended
 - [x] Phase 0a, spike: prove sign-in locally with the real Claude Code and Codex command-line apps
-- [ ] Phase 0b, spike: the same with hosted Claude and ChatGPT, on a project with its own database
+- [ ] Phase 0b: the same with hosted Claude and ChatGPT, on the live site with operators only
 - [x] Upgrade zod to 4 and `openai` to 6 or later; the MCP library will not install without it
-- [ ] Phase 1: move orders, products and reports logic out of route handlers into shared services
-- [ ] Phase 2: sign-in for apps, consent page, and Connected apps on `/admin/security`
-- [ ] Phase 3: read-only tools, the `/docs` pages, and the ways into them from the admin: a section on
+- [x] Phase 1: move orders, products and reports logic out of route handlers into shared services
+- [x] Phase 2: sign-in for apps, consent page, and Connected apps on `/admin/security`
+- [x] Phase 3: read-only tools, the `/docs` pages, and the ways into them from the admin: a section on
       Integrations, **Documentation** in the left navigation, and links from Security. First release
-- [ ] Phase 4: sync, draft products, and manual orders with **Add order** and **Cancel** in the admin
-- [ ] Phase 5: plugin and skills
+- [x] Phase 4: sync, draft products, and manual orders with **Add order** and **Cancel** in the admin
+- [x] Phase 5: plugin and skills. Publishing waits for its repository
 - [ ] Phase 6: directory listings, blocked on published privacy and terms pages
 
 **RebelShops becomes its own authorization server**, through Better Auth's MCP plugin. The alternatives

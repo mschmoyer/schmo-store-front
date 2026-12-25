@@ -5,12 +5,13 @@
  *
  * It used to build `ORDER BY ${sortBy}` from the query string and echo `error.message` back to the
  * caller, which together formed an error-based SQL injection that read other tenants' rows. Sorting
- * now goes through the frozen map in `./_lib/query`, and failures return a generic message with the
- * detail confined to the server log. Nothing caller-supplied may be concatenated into SQL here.
+ * now goes through the frozen map in `catalog/product-query`, and failures return a generic message with
+ * the detail confined to the server log. Nothing caller-supplied may be concatenated into SQL here.
  *
  * It also used to run two extra queries per product to attach sales figures — forty round trips to
- * render one page of twenty. Those are lateral joins now, so a page is three queries regardless of
- * page size: the rows, the unfiltered totals for the view tabs, and the filtered count.
+ * render one page of twenty. Those are lateral joins now, in `listProducts`, so a page is three
+ * queries regardless of page size: the rows, the unfiltered totals for the view tabs, and the
+ * filtered count.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
@@ -19,19 +20,18 @@ import { requireAuth } from '@/lib/auth/session';
 import {
   ISSUE_SQL,
   PRODUCT_STOCK_STATUS_SQL,
-  buildOrderBy,
-  buildProductWhere,
   resolveIssue,
   resolveSortDirection,
   resolveSortKey,
   resolveStockStatus,
   type ProductListFilters
-} from './_lib/query';
+} from '@/lib/catalog/product-query';
 import { adminErrorResponse } from '@/lib/api/adminError';
 import { shopperPrice, shopperPriceSql } from '@/lib/catalog/shopperPrice';
 import { requireSourcingUrl } from '@/lib/catalog/sourcing';
 import { slugify, uniqueProductSlug } from '@/lib/catalog/slug';
 import { saveWithMedia } from '@/lib/media/references';
+import { listProducts } from '@/lib/services/productList';
 
 const PRICE_SQL = shopperPriceSql('p');
 
@@ -91,70 +91,6 @@ export async function GET(request: NextRequest) {
     const sortKey = resolveSortKey(searchParams.get('sort_by'));
     const sortDirection = resolveSortDirection(searchParams.get('sort_order'));
 
-    const where = buildProductWhere(user.storeId, filters);
-
-    /*
-     * The lateral joins replace what used to be two queries per row.
-     *
-     * `s` is lifetime sales for the product. Cancelled orders are excluded and nothing else is —
-     * a shipped order is a sale. The status predicate matches the dashboard's, because two screens
-     * disagreeing about how many of a SKU sold is a bug this codebase has already shipped once.
-     *
-     * `w` is the last 30 and 90 days, which is what the grid's velocity column shows. Both windows
-     * key off the *order's* date, never the line item's insert timestamp: for a seeded or imported
-     * catalogue every line's `created_at` is the import date, which made every window return the
-     * same number.
-     */
-    const rowsSql = `
-      SELECT
-        p.*,
-        c.name                                                     AS category_name,
-        sup.name                                                   AS supplier_name,
-        COALESCE(s.total_sales, 0)::int                            AS units_sold,
-        COALESCE(s.total_revenue, 0)::numeric                      AS total_revenue,
-        COALESCE(s.total_orders, 0)::int                           AS total_orders,
-        s.last_sale_date,
-        COALESCE(w.units_30d, 0)::int                              AS units_30d,
-        COALESCE(w.units_90d, 0)::int                              AS units_90d,
-        p.stock_quantity * COALESCE(p.cost_price, 0)               AS inventory_value_at_cost,
-        p.stock_quantity * ${PRICE_SQL}                            AS inventory_value_at_retail,
-        ${PRODUCT_STOCK_STATUS_SQL}                                AS stock_status,
-        /* Days of cover: at the last 90 days' rate, how long the shelf lasts. NULL when nothing
-         * has sold, because "infinite cover" and "no demand signal" are different answers. */
-        CASE
-          WHEN COALESCE(w.units_90d, 0) > 0
-          THEN ROUND(p.stock_quantity / (w.units_90d / 90.0), 1)
-          ELSE NULL
-        END                                                        AS days_of_cover
-      FROM products p
-      LEFT JOIN categories c ON c.id = p.category_id AND c.store_id = p.store_id
-      LEFT JOIN suppliers sup ON sup.id = p.supplier_id AND sup.store_id = p.store_id
-      LEFT JOIN LATERAL (
-        SELECT
-          SUM(oi.quantity)               AS total_sales,
-          SUM(oi.total_price)            AS total_revenue,
-          COUNT(DISTINCT oi.order_id)    AS total_orders,
-          MAX(o.created_at)              AS last_sale_date
-        FROM order_items oi
-        JOIN orders o ON o.id = oi.order_id
-        WHERE oi.product_id = p.id AND o.store_id = p.store_id AND o.status <> 'cancelled'
-      ) s ON TRUE
-      LEFT JOIN LATERAL (
-        SELECT
-          SUM(CASE WHEN o.created_at >= NOW() - INTERVAL '30 days' THEN oi.quantity ELSE 0 END) AS units_30d,
-          SUM(CASE WHEN o.created_at >= NOW() - INTERVAL '90 days' THEN oi.quantity ELSE 0 END) AS units_90d
-        FROM order_items oi
-        JOIN orders o ON o.id = oi.order_id
-        WHERE oi.product_id = p.id AND o.store_id = p.store_id AND o.status <> 'cancelled'
-          AND o.created_at >= NOW() - INTERVAL '90 days'
-      ) w ON TRUE
-      ${where.sql}
-      ${buildOrderBy(sortKey, sortDirection)}
-      LIMIT $${where.params.length + 1} OFFSET $${where.params.length + 2}
-    `;
-
-    const countSql = `SELECT COUNT(*)::int AS total FROM products p ${where.sql}`;
-
     /*
      * View counts are deliberately *unfiltered* except by store. They label the tabs above the
      * grid ("Active 128 · Draft 14 · Low stock 9"), and a tab whose count changed depending on
@@ -186,16 +122,14 @@ export async function GET(request: NextRequest) {
       WHERE store_id = $1
     `;
 
-    const [rowsResult, countResult, statsResult] = await Promise.all([
-      db.query(rowsSql, [...where.params, limit, offset]),
-      db.query<{ total: number }>(countSql, where.params),
+    const [{ rows, total }, statsResult] = await Promise.all([
+      listProducts(user.storeId, filters, { sort: sortKey, direction: sortDirection, limit, offset }),
       db.query(statsSql, [user.storeId])
     ]);
 
-    const total = countResult.rows[0]?.total ?? 0;
     const stats = statsResult.rows[0] ?? {};
 
-    const products = rowsResult.rows.map((row) => {
+    const products = rows.map((row) => {
       /* `pg` returns NUMERIC as a string to protect precision it cannot guarantee in a JS float.
        * That is the right default for money at rest, but these values are display figures the grid
        * sorts and formats, so they are coerced once here rather than in every component. */

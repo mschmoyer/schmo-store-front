@@ -75,6 +75,14 @@ import { db, validateUUID } from '@/lib/database/connection';
 import { CUSTOMIZED_THEME_JOIN, customizedPredicate } from '@/lib/platform/customization';
 
 /**
+ * The orders this console is about: those placed through a checkout. Every order query here reads from it.
+ *
+ * An order a merchant adds by hand was paid for somewhere else. No money or fee passed through the platform
+ * and no shopper used it, so counting one would put sales in the volume tile that never happened here.
+ */
+export const CHECKOUT_ORDERS = "(SELECT * FROM orders WHERE source = 'checkout')";
+
+/**
  * What counts as GMV: money that actually moved.
  *
  * `status <> 'cancelled'` alone is not enough, and shipping it that way put ~23% of the platform's
@@ -98,7 +106,7 @@ export const SETTLED_ORDER_PREDICATE =
   "o.status <> 'cancelled' AND o.payment_status IN ('paid', 'completed', 'refunded')";
 
 /**
- * What counts as an order the platform **received**: every row in `orders`, cancellations included.
+ * What counts as an order the platform **received**: every row in {@link CHECKOUT_ORDERS}, cancellations included.
  *
  * This constant exists because the word had three meanings on three adjacent screens. The overview
  * counted `status <> 'cancelled'` (65 orders), the customers list counted `COUNT(*)` (72) and the
@@ -1031,7 +1039,7 @@ function buildBaseCte(filterPredicate: string, includeDemo: boolean): string {
                ROUND(SUM(o.total_amount) FILTER (WHERE ${UNSETTLED_ORDER_PREDICATE}) * 100), 0
              )::bigint AS unsettled_cents,
              MAX(o.created_at) AS last_order_at
-        FROM orders o
+        FROM ${CHECKOUT_ORDERS} o
        GROUP BY o.store_id
     ),
     product_agg AS (
@@ -1648,7 +1656,7 @@ export async function getCustomerDetail(storeId: string): Promise<CustomerDetail
                   WHERE ${UNSETTLED_ORDER_PREDICATE}
                     AND o.created_at >= NOW() - INTERVAL '${RECENT_WINDOW_DAYS} days'
                 ) * 100), 0)::bigint AS unsettled_cents_30d
-           FROM orders o
+           FROM ${CHECKOUT_ORDERS} o
           WHERE o.store_id = $1`,
         [storeId]
       ),
@@ -1677,7 +1685,7 @@ export async function getCustomerDetail(storeId: string): Promise<CustomerDetail
       ),
       db.query<OrderSummaryRow>(
         `SELECT ${ORDER_SUMMARY_SELECT}
-           FROM orders o
+           FROM ${CHECKOUT_ORDERS} o
           WHERE o.store_id = $1
           ORDER BY o.created_at DESC
           LIMIT ${DETAIL_RECENT_ORDERS}`,
@@ -1694,7 +1702,7 @@ export async function getCustomerDetail(storeId: string): Promise<CustomerDetail
                 COALESCE(ROUND(SUM(oi.total_price) * 100), 0)::bigint AS revenue_cents,
                 MAX(COALESCE(p.stock_quantity, 0))::bigint AS stock
            FROM order_items oi
-           JOIN orders o   ON o.id = oi.order_id AND o.store_id = $1
+           JOIN ${CHECKOUT_ORDERS} o   ON o.id = oi.order_id AND o.store_id = $1
            JOIN products p ON p.id = oi.product_id AND p.store_id = $1
           WHERE oi.store_id = $1
             AND ${SETTLED_ORDER_PREDICATE}
@@ -1728,7 +1736,7 @@ export async function getCustomerDetail(storeId: string): Promise<CustomerDetail
          ),
          placed AS (
            SELECT o.created_at::date AS day, COUNT(*)::bigint AS orders
-             FROM orders o
+             FROM ${CHECKOUT_ORDERS} o
             WHERE o.store_id = $1
               AND o.created_at >= CURRENT_DATE - ${RECENT_WINDOW_DAYS - 1}
             GROUP BY 1
@@ -2093,7 +2101,7 @@ export async function listCustomerOrders(
     // Unfiltered, this is the same population as `received` on the detail — the tab's pagination
     // total and the header's order count are the same fact and must not disagree.
     `SELECT COUNT(*) FILTER (WHERE ${RECEIVED_ORDER_PREDICATE})::bigint AS total
-       FROM orders o
+       FROM ${CHECKOUT_ORDERS} o
       WHERE o.store_id = $1
         AND ($2::text IS NULL OR o.status = $2)`,
     [storeId, params.status]
@@ -2105,7 +2113,7 @@ export async function listCustomerOrders(
 
   const pageResult = await db.query<OrderSummaryRow>(
     `SELECT ${ORDER_SUMMARY_SELECT}
-       FROM orders o
+       FROM ${CHECKOUT_ORDERS} o
       WHERE o.store_id = $1
         AND ($2::text IS NULL OR o.status = $2)
       ORDER BY o.created_at DESC, o.id ASC

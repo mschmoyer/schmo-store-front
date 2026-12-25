@@ -1,5 +1,6 @@
 /**
- * Transactional creation of a paid storefront order (flow B).
+ * Transactional creation of a paid storefront order (flow B). An order a merchant adds by hand is written by
+ * `manual-orders/`, which shares {@link nextOrderNumber} and {@link writeOrderLines} with this.
  *
  * Called from the Stripe webhook on `checkout.session.completed`, and directly from
  * `POST /api/checkout/session` when the server-priced total is zero and there is no payment to
@@ -158,6 +159,81 @@ async function settleVariants(
 }
 
 /**
+ * Take the store's next order number.
+ *
+ * The number is a count, so two orders written at once would take the same one and the second would fail. The
+ * lock lasts until the transaction ends. Take it after {@link lockProducts}, as every writer does.
+ *
+ * @param client - The transaction writing the order.
+ * @param storeId - The tenant.
+ * @returns The number.
+ */
+export async function nextOrderNumber(client: PoolClient, storeId: string): Promise<string> {
+  await client.query(`SELECT pg_advisory_xact_lock(hashtextextended('order_number:' || $1::text, 0))`, [storeId]);
+  const { rows } = await client.query<{ order_number: string }>(
+    `SELECT generate_order_number($1::uuid) AS order_number`,
+    [storeId]
+  );
+  return rows[0].order_number;
+}
+
+/**
+ * Write an order's lines and take what they sold out of stock.
+ *
+ * @param client - The transaction writing the order.
+ * @param storeId - The tenant.
+ * @param orderId - The order.
+ * @param items - The lines as priced.
+ * @returns Nothing.
+ */
+export async function writeOrderLines(
+  client: PoolClient,
+  storeId: string,
+  orderId: string,
+  items: readonly PricedLineItem[]
+): Promise<void> {
+  // The images may have been deleted since the cart was priced. That never stops the order.
+  for (const item of await withLiveThumbnails(client, items)) {
+    // This insert fires update_inventory_on_order_item_insert, which posts the sale.
+    await client.query(
+      `INSERT INTO order_items (
+          store_id, order_id, product_id, product_sku, product_name, product_image_url,
+          unit_price, quantity, total_price, variant_id, variant_title, variant_options,
+          weight, weight_unit, requires_shipping, barcode
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
+      [
+        storeId,
+        orderId,
+        item.productId,
+        item.sku,
+        item.name,
+        item.imageUrl,
+        centsToDecimalString(item.unitPriceCents),
+        item.quantity,
+        centsToDecimalString(item.lineTotalCents),
+        item.variantId ?? null,
+        item.variantTitle ?? null,
+        JSON.stringify(item.variantOptions ?? []),
+        item.weight ?? null,
+        item.weightUnit ?? null,
+        item.requiresShipping,
+        item.barcode ?? null,
+      ]
+    );
+
+    // Decrement the ShipStation-synced availability ledger (no trigger on this table).
+    await client.query(
+      `UPDATE inventory
+          SET available = GREATEST(available - $3, 0),
+              allocated = allocated + $3,
+              updated_at = CURRENT_TIMESTAMP
+        WHERE store_id = $1 AND lower(sku) = lower($2)`,
+      [storeId, item.sku, item.quantity]
+    );
+  }
+}
+
+/**
  * Create a paid order, its line items, inventory movements and coupon usage in one transaction.
  *
  * Idempotent on `stripe_checkout_session_id`: a duplicate webhook delivery returns the existing
@@ -205,11 +281,7 @@ export async function createPaidOrder(input: CreatePaidOrderInput): Promise<Crea
     // Same transaction as the sale below, so the units are never counted twice or let go between.
     if (holdId) await releaseHold(client, input.storeId, holdId, 'sold');
 
-    const orderNumberResult = await client.query<{ order_number: string }>(
-      `SELECT generate_order_number($1::uuid) AS order_number`,
-      [input.storeId]
-    );
-    const orderNumber = orderNumberResult.rows[0].order_number;
+    const orderNumber = await nextOrderNumber(client, input.storeId);
 
     const orderResult = await client.query<{ id: string }>(
       `INSERT INTO orders (
@@ -275,47 +347,7 @@ export async function createPaidOrder(input: CreatePaidOrderInput): Promise<Crea
 
     const orderId = orderResult.rows[0].id;
 
-    // The images may have been deleted since the cart was priced. That never stops the order.
-    const items = await withLiveThumbnails(client, sold.items);
-
-    for (const item of items) {
-      // This insert fires update_inventory_on_order_item_insert, which posts the sale.
-      await client.query(
-        `INSERT INTO order_items (
-            store_id, order_id, product_id, product_sku, product_name, product_image_url,
-            unit_price, quantity, total_price, variant_id, variant_title, variant_options,
-            weight, weight_unit, requires_shipping, barcode
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`,
-        [
-          input.storeId,
-          orderId,
-          item.productId,
-          item.sku,
-          item.name,
-          item.imageUrl,
-          centsToDecimalString(item.unitPriceCents),
-          item.quantity,
-          centsToDecimalString(item.lineTotalCents),
-          item.variantId ?? null,
-          item.variantTitle ?? null,
-          JSON.stringify(item.variantOptions ?? []),
-          item.weight ?? null,
-          item.weightUnit ?? null,
-          item.requiresShipping,
-          item.barcode ?? null,
-        ]
-      );
-
-      // Decrement the ShipStation-synced availability ledger (no trigger on this table).
-      await client.query(
-        `UPDATE inventory
-            SET available = GREATEST(available - $3, 0),
-                allocated = allocated + $3,
-                updated_at = CURRENT_TIMESTAMP
-          WHERE store_id = $1 AND lower(sku) = lower($2)`,
-        [input.storeId, item.sku, item.quantity]
-      );
-    }
+    await writeOrderLines(client, input.storeId, orderId, sold.items);
 
     if (input.couponId && input.totals.discountCents > 0) {
       // The update_coupon_usage_count trigger increments coupons.used_count from this row.

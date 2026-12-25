@@ -30,6 +30,11 @@ jest.mock('../syncOrchestrator', () => ({
   writeSyncLog: jest.fn()
 }));
 
+// Reaches the database. What it keeps is tested on a real one, in `queuedSync.db.test.ts`.
+jest.mock('../skuWarnings', () => ({
+  storeSkuWarnings: jest.fn()
+}));
+
 jest.mock('../sync', () => ({
   SYNC_OPERATIONS: [
     'warehouses',

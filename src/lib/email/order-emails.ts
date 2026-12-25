@@ -75,6 +75,7 @@ type OrderEmailRow = {
   store_slug: string;
   is_demo: boolean | null;
   owner_email: string | null;
+  emails_shopper: boolean;
   stale: boolean;
   already_handled: boolean;
 };
@@ -107,6 +108,8 @@ export async function processOrderEmailJob(
   );
   const order = rows[0];
   if (!order || order.already_handled || order.stale || !order.customer_email) return true;
+  // An order added by hand emails nobody unless the merchant asked. Checked here, the one way any of them goes out.
+  if (!order.emails_shopper) return true;
   if (order.status === 'cancelled' || order.payment_status === 'refunded') return true;
   if (type === 'shipped' && (order.status !== 'shipped' || order.tracking_number !== job.tracking_number)) {
     return true;
@@ -151,6 +154,7 @@ export async function processOrderEmailJob(
       line(order.shipping_city && `${order.shipping_city},`, order.shipping_state, order.shipping_postal_code),
       order.shipping_country,
     ].filter((part): part is string => Boolean(part)),
+    delivery: order.shipping_method === 'pickup' || order.shipping_method === 'none' ? order.shipping_method : 'ship',
     trackingNumber: order.tracking_number,
     ...describeTracking(order.carrier, order.tracking_number, order.tracking_url),
     canReply: replyTo !== undefined,

@@ -1,12 +1,14 @@
 /**
- * Better Auth, configured for one job: turning a Google account into a session row.
+ * Better Auth, configured for two jobs: turning a Google account into a session row, and letting that
+ * person connect an app such as Claude (`oauth/`).
  *
  * Google is the only way in. There are no passwords to steal, stuff, reset or enumerate.
  *
- * The library's own router is not exposed. `/api/auth/callback/google` is the only path forwarded to
- * it; starting a sign-in, signing out, listing sessions and MFA are our own routes. Everything else
- * it can do is unreachable rather than merely unused, which is what keeps its advisories about
- * features we do not have from being about us.
+ * The library's own router is not exposed. The only paths forwarded to it are `/api/auth/callback/google`,
+ * the four an app needs (`oauth2/authorize`, `oauth2/token`, `oauth2/revoke`, `jwks`) and the discovery
+ * documents, each from its own file. Starting a sign-in, signing out, listing sessions, MFA and an app's
+ * consent are our own routes. Everything else it can do is unreachable rather than merely unused, which is
+ * what keeps its advisories about features we do not have from being about us.
  *
  * Built on first use, never at module load: the secret is validated then, and nothing that merely
  * imports a type from here should pay for it or throw.
@@ -17,6 +19,7 @@ import { APIError } from 'better-auth/api';
 import { db, getPool } from '@/lib/database/connection';
 import { getAuthOrigin, getAuthSecret, getGoogleCredentials, usesSecureCookies } from './env';
 import { recordAuthEvent, recordSignIn, sourceOf, type EventSource } from './events';
+import { oauthPlugins } from './oauth/plugins';
 import { COOKIE_PREFIX, SESSION_TTL_SECONDS } from './session-cookie';
 
 /**
@@ -58,6 +61,11 @@ function createAuth() {
     telemetry: { enabled: false },
     // Ours, in src/lib/auth/rate-limit.ts, sits in front of the two routes that reach this.
     rateLimit: { enabled: false },
+    // Would turn a session cookie into a signed token. Not routed either; this is the second lock.
+    disabledPaths: ['/token'],
+    plugins: oauthPlugins(),
+    // The library's own page is not routed. Google's state failures land here too, and are passed on.
+    onAPIError: { errorURL: '/oauth/error' },
 
     advanced: {
       cookiePrefix: COOKIE_PREFIX,

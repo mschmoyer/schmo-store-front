@@ -1,4 +1,4 @@
-import { db } from '@/lib/database/connection';
+import { db, type Queryable } from '@/lib/database/connection';
 import { v4 as uuidv4 } from 'uuid';
 import { UUID } from '@/lib/types/database';
 import { parseShipStationWebhookPayload } from '@/lib/shipstation/webhookPayload';
@@ -77,6 +77,8 @@ export interface AddJobOptions {
    * key is a no-op. Enforced by a partial unique index, so it holds across concurrent invocations.
    */
   dedupeKey?: string;
+  /** Where to write it. Defaults to the pool. Inside a transaction, the job cannot run until that commits. */
+  on?: Queryable;
 }
 
 /** What one drain pass accomplished. */
@@ -243,7 +245,7 @@ export class JobQueueService {
     const jobId = uuidv4();
 
     try {
-      const result = await db.query(`
+      const result = await (options.on ?? db).query(`
         INSERT INTO job_queue (
           id, job_type, payload, status, priority, attempts, max_attempts,
           scheduled_at, store_id, dedupe_key, created_at, updated_at

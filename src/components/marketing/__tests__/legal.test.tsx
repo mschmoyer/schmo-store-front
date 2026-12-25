@@ -5,6 +5,9 @@ import PrivacyPage, { metadata as privacyMeta } from '@/app/privacy/page';
 import TermsPage, { metadata as termsMeta } from '@/app/terms/page';
 import { LEGAL_DECISIONS, isLegalDraft, showLegalPages } from '../data/legal';
 
+// It asks the database whether to link to the docs, which this renderer cannot wait for. `SiteFooterContent` has its own tests.
+jest.mock('../chrome/SiteFooter', () => ({ SiteFooter: () => null }));
+
 const source = (file: string): string => fs.readFileSync(path.join(process.cwd(), file), 'utf8');
 
 describe('legal pages', () => {

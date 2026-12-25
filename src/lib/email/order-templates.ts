@@ -30,6 +30,8 @@ export interface OrderEmailContent {
   totalCents: number;
   shippingMethod: string | null;
   address: readonly string[];
+  /** `pickup` is collected in person and `none` has nothing to send, so neither says where it is going. */
+  delivery: 'ship' | 'pickup' | 'none';
   carrier: string | null;
   trackingNumber: string | null;
   trackingUrl: string | null;
@@ -111,10 +113,18 @@ export function renderOrderEmail(type: OrderEmailType, order: OrderEmailContent)
     : [
         ['Subtotal', money(order.subtotalCents)],
         ...(order.discountCents > 0 ? [['Discount', `-${money(order.discountCents)}`] as [string, string]] : []),
-        [order.shippingMethod ?? 'Shipping', order.shippingCents > 0 ? money(order.shippingCents) : 'Free'],
+        ...(order.delivery === 'ship'
+          ? [[order.shippingMethod ?? 'Shipping', order.shippingCents > 0 ? money(order.shippingCents) : 'Free'] as [string, string]]
+          : []),
         ...(order.taxCents > 0 ? [['Tax', money(order.taxCents)] as [string, string]] : []),
         ['Total', money(order.totalCents)],
       ];
+  const destination: readonly [string, readonly string[]] | null =
+    order.delivery === 'ship'
+      ? ['Shipping to', order.address]
+      : order.delivery === 'pickup'
+        ? ['Pickup', [`You are collecting this order from ${order.storeName}.`]]
+        : null;
   const itemAmount = (cents: number) => (shipped ? '' : money(cents));
   const itemName = (item: OrderEmailContent['items'][number]) =>
     item.variant ? `${item.name} (${item.variant})` : item.name;
@@ -130,9 +140,7 @@ export function renderOrderEmail(type: OrderEmailType, order: OrderEmailContent)
       `${item.quantity} x ${itemName(item)}${shipped ? '' : ` - ${itemAmount(item.totalCents)}`}`
     ),
     ...(totals.length > 0 ? ['', ...totals.map(([label, value]) => `${label}: ${value}`)] : []),
-    '',
-    'Shipping to:',
-    ...order.address,
+    ...(destination ? ['', `${destination[0]}:`, ...destination[1]] : []),
     '',
     ...(outro ? [outro] : []),
     order.storeUrl,
@@ -158,7 +166,7 @@ ${order.items.map((item) => row(`${item.quantity} × ${itemName(item)}`, itemAmo
 ${totals.length > 0 ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e4e4e7">
 ${totals.map(([label, value], index) => row(label, value, index === totals.length - 1 ? 'font-weight:bold' : 'color:#52525b')).join('\n')}
 </table>` : ''}
-<p style="margin:20px 0 0"><strong>Shipping to</strong><br>${order.address.map(escape).join('<br>')}</p>
+${destination ? `<p style="margin:20px 0 0"><strong>${destination[0]}</strong><br>${destination[1].map(escape).join('<br>')}</p>` : ''}
 ${outro ? `<p style="margin:20px 0 0;color:#52525b">${escape(outro)}</p>` : ''}
 </td></tr></table></td></tr></table></body></html>`;
 

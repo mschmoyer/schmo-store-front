@@ -32,6 +32,8 @@ export const ROUTES = {
   signUp: '/create-store',
   signIn: '/login',
   storeIndex: '/store',
+  /** Missing, and linked from nowhere, until merchants can connect an assistant. */
+  docs: '/docs/connect',
   privacy: '/privacy',
   terms: '/terms',
 } as const;

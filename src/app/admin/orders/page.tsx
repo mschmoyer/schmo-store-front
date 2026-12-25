@@ -6,6 +6,7 @@ import {
   ActionIcon,
   Alert,
   Anchor,
+  Button,
   CopyButton,
   Group,
   Pagination,
@@ -23,6 +24,7 @@ import {
   IconCheck,
   IconCopy,
   IconHandStop,
+  IconPlus,
   IconSearch,
   IconTruckDelivery,
 } from '@tabler/icons-react';
@@ -33,6 +35,7 @@ import { OrdersRefreshButton } from '@/components/admin/OrdersRefreshButton';
 import { StatCard, StatGrid } from '@/components/admin/StatCard';
 import { StatGridSkeleton, TableSkeleton } from '@/components/admin/AdminSkeletons';
 import { Badge, EmptyState, Price } from '@/components/ui';
+import { noParcel } from '@/lib/billing/manual-orders/labels';
 import type { AdminOrderListItem } from '@/lib/services/orders';
 import table from '@/components/admin/adminTable.module.css';
 import styles from './orders.module.css';
@@ -233,7 +236,12 @@ export default function OrdersPage(): React.ReactElement {
         title="Orders"
         description="Everything customers have bought, oldest unshipped first."
         actions={
-          <OrdersRefreshButton onRefresh={fetchOrders} />
+          <>
+            <OrdersRefreshButton onRefresh={fetchOrders} />
+            <Button component={Link} href="/admin/orders/new" leftSection={<IconPlus size={16} />}>
+              Add order
+            </Button>
+          </>
         }
       />
 
@@ -395,6 +403,11 @@ export default function OrdersPage(): React.ReactElement {
                       <Anchor component={Link} href={`/admin/orders/${order.id}`} fw={600}>
                         {order.orderNumber}
                       </Anchor>
+                      {order.source === 'manual' ? (
+                        <Text size="xs" c="dimmed">
+                          Added by hand
+                        </Text>
+                      ) : null}
                       {order.isAgeing ? (
                         <Text className={styles.ageLine}>
                           <IconAlertTriangle size={13} aria-hidden="true" />
@@ -437,7 +450,7 @@ export default function OrdersPage(): React.ReactElement {
                         {order.customerName}
                       </Text>
                       <Text size="xs" c="dimmed">
-                        {order.destination || order.customerEmail}
+                        {noParcel(order.shippingMethod)?.label ?? (order.destination || order.customerEmail)}
                       </Text>
                     </Table.Td>
 

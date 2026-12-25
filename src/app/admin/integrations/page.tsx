@@ -21,6 +21,8 @@ import { StripeConnectCard } from '@/components/admin/StripeConnectCard';
 import { ShipStationCard } from '@/components/shipstation/ShipStationCard';
 import { readSignInResult, type SignInResult } from '@/components/shipstation/outcomes';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
+import { AssistantsSection } from '@/components/docs/AssistantsSection';
+import { useAdmin } from '@/contexts/AdminContext';
 import { PanelSkeleton } from '@/components/admin/AdminSkeletons';
 
 /**
@@ -93,6 +95,7 @@ async function loadIntegrations(): Promise<LoadedIntegrations> {
  * @returns The page
  */
 export default function IntegrationsPage() {
+  const { user } = useAdmin();
   const [{ integrations, signInOffered }, setLoaded] = useState<LoadedIntegrations>({
     integrations: [],
     signInOffered: false
@@ -184,10 +187,14 @@ export default function IntegrationsPage() {
     }
   };
   
+  // Known before the page draws, so it is there from the start, in the same place, or not at all.
+  const assistants = user?.mcpAddress ? <AssistantsSection address={user.mcpAddress} /> : null;
+
   if (loading) {
     return (
       <Stack gap="lg">
         <AdminPageHeader title="Integrations" description="Connect the services that feed your store." />
+        {assistants}
         <PanelSkeleton height={140} label="Loading integrations" />
         <PanelSkeleton height={140} label="Loading integrations" />
       </Stack>
@@ -200,6 +207,8 @@ export default function IntegrationsPage() {
         title="Integrations"
         description="Connect your store to the services that handle shipping, payments and inventory."
       />
+
+      {assistants}
       
       {error && (
         <Alert

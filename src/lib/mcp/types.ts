@@ -64,10 +64,15 @@ export interface ToolDefinition<I extends z.ZodObject = z.ZodObject, O extends z
   readonly input: I;
   /** Without `store`: the server adds that too. Money uses `moneySchema`. */
   readonly output: O;
-  /** Changes something. Must agree with the scope. */
+  /** Changes something. Always true on a scope that writes, and possible on one that only reads. */
   readonly writes: boolean;
   /** Calling it twice with the same input is the same as once. */
   readonly idempotent: boolean;
+  /**
+   * How often one connection may call it in an hour, counted by itself. Without it, a tool on a scope that
+   * writes shares one small allowance with the others. For one that is called more often than it changes things.
+   */
+  readonly hourlyLimit?: number;
   run(context: ToolContext, input: z.output<I>): Promise<ToolResult<z.input<O>>>;
 }
 

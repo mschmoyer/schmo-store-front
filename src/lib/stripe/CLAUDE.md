@@ -126,6 +126,7 @@ Connect (payouts to merchants) ────────────────�
 | `billing/intro-offer.ts` | The $1 total for 3 months → $19.99 offer, in integer cents. | Re-derive the numbers inline. |
 | `billing/checkout-sessions.ts` | The server-priced snapshot the webhook consumes. | Recompute prices in the webhook. |
 | `billing/orders.ts` | `createPaidOrder` — order + items + inventory, one transaction. A paid order that came up short, or whose variant was deleted or changed SKU, is written and held (`fulfillment_hold_reason`). `recordRefund`. | Split it across transactions. Throw because of stock: the money has moved. |
+| `billing/manual-orders/` | Orders a merchant adds by hand (`orders.source = 'manual'`): priced from the database, written once from a stored preview, always held. **No money passed through us**: `payment_provider` is `external`, and `/platform` figures leave them out. | Take a unit price from a caller. Refund or cancel one through Stripe. |
 | `billing/payment-accounts.ts` | Connect mirror, `computeApplicationFeeCents`. | |
 | `billing/subscriptions.ts` | Subscription mirror, `isEntitled`, invoice outcomes. `readIntroDiscount` also resolves an unexpanded coupon id against `platform_coupons` before giving up — see "The intro offer" gap below. | |
 | `billing/webhook-events.ts` | The idempotency ledger: claim / handled / failed. | Act before claiming. |

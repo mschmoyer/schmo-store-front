@@ -14,6 +14,7 @@ import { POST as start } from '@/app/api/shipstation/oauth/start/route';
 import { PATCH as changeFlag } from '@/app/api/platform/flags/route';
 import { sessionCookieName, setSessionCookie } from '@/lib/auth/session-cookie';
 import { db, getPool } from '@/lib/database/connection';
+import { withConnections } from '@/lib/database/test-support/connections';
 import { isFlagOn } from '@/lib/platform/flags';
 import { mockShipStationMcp } from '../../../../scripts/mock-shipstation-mcp.mjs';
 import { shipStationFetch } from '../client';
@@ -393,6 +394,17 @@ describe('staying signed in', () => {
     expect(await arrive(merchant, mcp.decide((await press(merchant)).body.url))).toContain('connected');
     expect(await getIntegrationSummary(merchant.storeId, APP)).toMatchObject({ needsReconnect: false });
     expect((await ask(merchant.storeId)).ok).toBe(true);
+  });
+
+  it('takes a forgotten registration for being signed out, on the one connection it holds', async () => {
+    const { storeId } = await signedIn();
+    const { oauth_client_id: clientId } = await stored(storeId);
+    mcp.expire();
+    intercept = async (request) =>
+      request.url.endsWith('/token') ? Response.json({ error: 'invalid_client' }, { status: 401 }) : null;
+    expect(await withConnections(1, () => ask(storeId))).toMatchObject({ ok: false, error: RECONNECT_MESSAGE });
+    expect((await stored(storeId)).oauth_rejected_at).not.toBeNull();
+    expect((await db.query('SELECT 1 FROM shipstation_oauth_clients WHERE client_id = $1', [clientId])).rowCount).toBe(0);
   });
 
   it('does not take trouble at ShipStation for being signed out', async () => {

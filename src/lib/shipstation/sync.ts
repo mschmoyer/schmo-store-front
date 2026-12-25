@@ -313,6 +313,25 @@ async function upsertWarehouse(
 }
 
 /**
+ * Units of each variant sold on orders added by hand that ShipStation is not counting: an order that is held,
+ * collected in person, still to be sent, or whose send failed. ShipStation reports these as still on the
+ * shelf, so without this each sync would put them back on sale. Read once the page's products are locked, so
+ * no order for them can be added meanwhile. The status list has to match `idx_orders_open_manual`.
+ *
+ * In doubt it counts them, because too little stock is mended by the next sync and an oversale is not: a
+ * failed send may have arrived, and an order sent since `$2`, when ShipStation was asked, may be missing from
+ * its answer.
+ */
+const UNITS_SHIPSTATION_MISSES = `
+  SELECT oi.variant_id, SUM(oi.quantity)::int AS units
+    FROM orders o
+    JOIN order_items oi ON oi.order_id = o.id AND oi.store_id = o.store_id
+   WHERE o.store_id = $1 AND o.source = 'manual' AND o.status IN ('pending', 'processing')
+     AND (o.shipstation_shipment_id IS NULL OR o.fulfillment_pushed_at >= $2::timestamp)
+     AND oi.variant_id IS NOT NULL
+   GROUP BY oi.variant_id`;
+
+/**
  * Sync one page of `GET /v2/inventory` into `inventory` and `products.stock_quantity`.
  *
  * @param credential - The store's ShipStation credential.
@@ -330,6 +349,10 @@ export async function syncInventoryPage(
   network: SyncNetworkOptions = {},
   cursor?: string
 ): Promise<PageSyncResult> {
+  // By the database's clock, because it is compared with when an order was sent. As text: a Date would lose
+  // its time zone on the way back.
+  const asked = await db.query<{ at: string }>('SELECT LOCALTIMESTAMP::text AS at');
+
   const response = await shipStationFetch<ListLinks & { inventory?: ShipStationInventoryLevel[] }>(
     `/v2/inventory?${cursorQuery(cursor)}`,
     { credential, operation: `list inventory page ${page}`, ...network }
@@ -346,6 +369,21 @@ export async function syncInventoryPage(
   const counts = await db.transaction(async (client) => {
     let added = 0;
     let updated = 0;
+
+    // Every product on the page before anything is written, in the order checkout takes them. Locked one by one
+    // in ShipStation's order, a sync and an order could each hold what the other needs, and one would fail.
+    await client.query(
+      `SELECT 1 FROM products
+        WHERE store_id = $1 AND id IN (
+          SELECT product_id FROM product_variants
+           WHERE store_id = $1 AND lower(sku) IN (SELECT lower(sku) FROM unnest($2::text[]) AS page(sku)))
+        ORDER BY id FOR UPDATE`,
+      [storeId, levels.flatMap((level) => level.sku ?? [])]
+    );
+    const open = await client.query<{ variant_id: string; units: number }>(
+      UNITS_SHIPSTATION_MISSES, [storeId, asked.rows[0].at]
+    );
+    const unitsMissed = new Map(open.rows.map((row) => [row.variant_id, row.units]));
 
     for (const level of levels) {
       if (!level.sku) {
@@ -391,7 +429,7 @@ export async function syncInventoryPage(
        * comes out right without anything computing it twice.
        */
       // By variant: every size and colour has its own SKU, and a product without options has one
-      // variant carrying its SKU. The product is locked first, in the order checkout takes them.
+      // variant carrying its SKU. Locked again in case the SKU has moved here since the page's were.
       const owner = await client.query<{ variant_id: string; product_id: string }>(
         `SELECT v.id AS variant_id, v.product_id
            FROM product_variants v
@@ -446,7 +484,8 @@ export async function syncInventoryPage(
       );
 
       const reportedOnHand = level.on_hand ?? level.available ?? 0;
-      const drift = reportedOnHand - (current.rows[0]?.on_hand ?? 0);
+      const missed = unitsMissed.get(variantId) ?? 0;
+      const drift = reportedOnHand - missed - (current.rows[0]?.on_hand ?? 0);
 
       if (drift !== 0) {
         await client.query(
@@ -459,7 +498,8 @@ export async function syncInventoryPage(
             locationId,
             `ShipStation reported ${reportedOnHand} on hand across the account; our balance across `
               + `all locations was ${current.rows[0]?.on_hand ?? 0}. Difference applied here, `
-              + `because ShipStation does not say which location its units are in.`,
+              + `because ShipStation does not say which location its units are in.`
+              + (missed > 0 ? ` ${missed} on open orders added by hand, which it is not told about, were taken off.` : ''),
             variantId
           ]
         );

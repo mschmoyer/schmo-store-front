@@ -5,7 +5,7 @@
 
 /** Every permission, in the order people read them. `optIn` ones start switched off on the consent page. */
 export const MCP_SCOPES = {
-  'orders:read': { label: 'See orders, items and totals', optIn: false, writes: false },
+  'orders:read': { label: 'See orders, and mark them as reviewed', optIn: false, writes: false },
   'products:read': { label: 'See products and stock', optIn: false, writes: false },
   'reports:read': { label: 'See sales and visitor reports', optIn: false, writes: false },
   'customers:read': { label: 'See shoppers’ names, addresses and emails', optIn: true, writes: false },

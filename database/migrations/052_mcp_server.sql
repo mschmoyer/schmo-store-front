@@ -4,6 +4,8 @@
 -- be compared column for column. Ours are snake_case below them.
 
 BEGIN;
+-- Give up and fail the deploy, which can be run again, rather than queue every order behind a slow query.
+SET LOCAL lock_timeout = '5s';
 
 CREATE TABLE IF NOT EXISTS public.jwks (
   id uuid DEFAULT gen_random_uuid() NOT NULL,

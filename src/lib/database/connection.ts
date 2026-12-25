@@ -500,6 +500,9 @@ class DatabaseManager {
 // Export singleton instance
 export const db = DatabaseManager.getInstance();
 
+/** The pool or an open transaction. */
+export type Queryable = Pick<typeof db, 'query'>;
+
 // Initialize database connection (call this in your app startup)
 export async function initializeDatabase(config?: DatabaseConfig): Promise<void> {
   await db.initialize(config);

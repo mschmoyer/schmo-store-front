@@ -1,0 +1,29 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "rebelshops",
+  "version": "0.1.0",
+  "description": "Check orders, stock and sales in your RebelShops store, draft products, and add orders you were paid for elsewhere.",
+  "author": { "name": "RebelShops", "url": "https://rebelshops.com" },
+  "homepage": "https://rebelshops.com/docs/connect",
+  "license": "MIT",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "RebelShops",
+        "shortDescription": "Orders, stock and sales from your store",
+        "longDescription": "Check orders, stock and sales in your RebelShops store, draft products, and add orders you were paid for elsewhere. You sign in with RebelShops and choose what it may see and do.",
+        "developerName": "RebelShops",
+        "category": "Productivity",
+        "capabilities": ["Read", "Write"],
+        "websiteURL": "https://rebelshops.com",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png",
+        "defaultPrompt": [
+          "What needs my attention this morning?",
+          "How are sales this month, and what changed?",
+          "Why are some products not syncing from ShipStation?"
+        ]
+      }
+    }
+  }
+}

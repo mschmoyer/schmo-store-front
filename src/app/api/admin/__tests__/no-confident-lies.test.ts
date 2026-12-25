@@ -67,7 +67,12 @@ function source(relativePath: string): string {
 }
 
 describe('dashboard', () => {
-  const route = source('src/app/api/admin/dashboard/route.ts');
+  /* Its figures are read by services shared with connected assistants, so the SQL is checked there too. */
+  const route = [
+    'src/app/api/admin/dashboard/route.ts',
+    'src/lib/services/salesReports.ts',
+    'src/lib/services/storeAttention.ts',
+  ].map(source).join('\n');
 
   it('does not filter revenue to completed orders', () => {
     // Showed $2,174.05 of a real $5,588.11, and "$0.00 this month" while a

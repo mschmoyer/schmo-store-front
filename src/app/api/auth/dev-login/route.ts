@@ -10,6 +10,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { isDevLoginEnabled } from '@/lib/auth/env';
 import { recordSignIn, sourceOf } from '@/lib/auth/events';
+import { newAccountPath } from '@/lib/auth/oauth/request';
 import { isSameOriginRequest, safeReturnPath } from '@/lib/auth/request-origin';
 import { readBody } from '@/lib/auth/route';
 import { SESSION_TTL_SECONDS, setSessionCookie } from '@/lib/auth/session-cookie';
@@ -74,6 +75,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   );
   await recordSignIn(user.id, source);
 
-  const url = user.created ? '/api/onboarding/account' : safeReturnPath(body.next, '/admin');
+  const url = user.created ? newAccountPath(body.next) : safeReturnPath(body.next, '/admin');
   return setSessionCookie(NextResponse.json({ success: true, url }), token);
 }

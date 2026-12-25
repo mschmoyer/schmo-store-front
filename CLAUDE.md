@@ -19,7 +19,7 @@ environment variables. A missing `store_id` predicate is a cross-tenant data lea
 |---|---|
 | `src/app/` | App Router pages and `src/app/api/**/route.ts` handlers |
 | `src/components/` | React components, grouped by area with `index.ts` exports |
-| `src/lib/` | Domain logic: `shipstation/`, `stripe/`, `billing/`, `catalog/`, `services/`, `auth/`, `database/` |
+| `src/lib/` | Domain logic: `shipstation/`, `stripe/`, `billing/`, `catalog/`, `services/`, `auth/`, `mcp/`, `database/` |
 | `database/migrations/` | Numbered SQL migrations, applied by `database/migrate.js` |
 | `scripts/` | `dev-local.js`, `seed-demo.js`, `shipstation-probe.mjs`, background sync |
 | `tests/e2e/` | Playwright specs; unit tests live in `__tests__/` beside their source |
@@ -53,6 +53,7 @@ Other reference docs:
 | `docs/brand.md`, `docs/marketing-copy.md` | Voice and approved copy |
 | `docs/privacy-data-map.md` | What `/privacy` claims and the code behind it. Update both when a data flow changes |
 | `docs/demo-data.md` | What `seed-demo.js` creates |
+| `docs/mcp.md` | Claude and ChatGPT connections: the switches, adding a tool, publishing the plugin. Design in `docs/plans/mcp-server.md` |
 | `docs/link-previews.md` | The picture and words shown when a store, product or post link is shared |
 | `docs/product-page-import.md` | Creating a draft from a product page. **Any fetch of an address a user supplied goes through `src/lib/net/public-fetch.ts`** |
 | `docs/audits/` | Point-in-time critiques; the ShipStation audit is referenced by ID throughout that library |
