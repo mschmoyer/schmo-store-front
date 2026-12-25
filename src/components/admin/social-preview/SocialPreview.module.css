@@ -1,0 +1,142 @@
+/* The link preview page's frame. */
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+  align-items: start;
+  gap: var(--space-7);
+}
+
+/* Below the 60px app header. */
+.previewColumn {
+  position: sticky;
+  top: calc(60px + var(--space-6));
+  min-width: 0;
+}
+
+.controlsColumn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+/*
+ * Keeps a control reached by keyboard out from under the app header and the save bar. On the page
+ * rather than on each control, because Chrome ignores a text field's own scroll margin.
+ */
+:global(html):has(.saveBar) {
+  scroll-padding-block: 84px 96px;
+}
+
+.notice,
+.loadError {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.notice svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.notice a,
+.savedNote a {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.loadError p {
+  flex: 1;
+  margin: 0;
+}
+
+/* -- Save ----------------------------------------------------------------- */
+
+.saveBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.saveRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.saveState {
+  flex: 1;
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.saveError {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--danger-text);
+}
+
+.saveError svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.savedNote {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-3-5);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.savedText {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2-5);
+  min-width: 0;
+}
+
+.savedText p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1100px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+  }
+
+  .previewColumn {
+    position: static;
+  }
+}

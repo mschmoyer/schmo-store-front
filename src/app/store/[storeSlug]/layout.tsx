@@ -7,9 +7,10 @@ import { scheduleStoreRefresh } from '@/lib/services/afterResponse';
 import { StorefrontClickTracker } from '@/components/store/StorefrontClickTracker';
 import { isMerchantSelfView } from '@/lib/analytics/storefront-clicks';
 
+import { getPublicShare } from '@/lib/social-preview/load';
+
 import { shopMetadata } from '../_lib/metadata';
 import { getStoreBySlug } from '../_lib/queries';
-import { getStorefrontTheme } from '../_lib/theme';
 
 /**
  * The store route group's layout.
@@ -104,12 +105,19 @@ export async function generateMetadata({
   params: Promise<{ storeSlug: string }>;
 }): Promise<Metadata> {
   const { storeSlug } = await params;
-  const lookup = await getStoreBySlug(storeSlug);
+  const share = await getPublicShare(storeSlug);
 
-  if (!lookup.ok) {
-    return { title: 'Shop unavailable', robots: { index: false, follow: false } };
+  if (!share) {
+    // Cleared, not left out: what is left out is inherited, and a private shop's link would unfurl as
+    // an advertisement for the platform.
+    return {
+      title: 'Shop unavailable',
+      description: null,
+      openGraph: null,
+      twitter: null,
+      robots: { index: false, follow: false },
+    };
   }
 
-  const { theme } = await getStorefrontTheme(lookup.store);
-  return shopMetadata(lookup.store, theme);
+  return shopMetadata(share);
 }

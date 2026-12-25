@@ -6,6 +6,8 @@
 import { generateLandingPageMeta } from '@/components/seo/LandingPageMeta';
 import { resolveTheme } from '@/lib/storefront-theme';
 
+import { DEFAULT_SOCIAL_PREVIEW } from '@/lib/social-preview/settings';
+
 import { shopMetadata } from '../metadata';
 import type { StoreRecord } from '../types';
 
@@ -19,8 +21,17 @@ const STORE = {
   logoUrl: null,
 } as unknown as StoreRecord;
 
+const metadata = (theme: object, store = STORE) =>
+  shopMetadata({
+    store,
+    theme: resolveTheme(theme),
+    sections: [],
+    settings: DEFAULT_SOCIAL_PREVIEW,
+    products: [],
+  });
+
 it('answers everything the platform says about itself', () => {
-  const shop = shopMetadata(STORE, resolveTheme({})) as Record<string, unknown>;
+  const shop = metadata({}) as Record<string, unknown>;
   for (const field of Object.keys(generateLandingPageMeta())) {
     // The same for both: index this page.
     if (field === 'robots') continue;
@@ -31,7 +42,7 @@ it('answers everything the platform says about itself', () => {
 });
 
 it('prefers the title from the editor, then the older search title, then the name', () => {
-  const title = (theme: object, store = STORE) => shopMetadata(store, resolveTheme(theme)).title;
+  const title = (theme: object, store = STORE) => metadata(theme, store).title;
   expect(title({ identity: { title: 'Pots, thrown by hand' } }, { ...STORE, metaTitle: 'Old' })).toEqual({
     default: 'Pots, thrown by hand',
     template: '%s · Fernwood Goods',
