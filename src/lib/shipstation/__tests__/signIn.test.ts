@@ -11,8 +11,10 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { GET as callback } from '@/app/api/shipstation/oauth/callback/route';
 import { POST as start } from '@/app/api/shipstation/oauth/start/route';
+import { PATCH as changeFlag } from '@/app/api/platform/flags/route';
 import { sessionCookieName, setSessionCookie } from '@/lib/auth/session-cookie';
 import { db, getPool } from '@/lib/database/connection';
+import { isFlagOn } from '@/lib/platform/flags';
 import { mockShipStationMcp } from '../../../../scripts/mock-shipstation-mcp.mjs';
 import { shipStationFetch } from '../client';
 import { RECONNECT_MESSAGE } from '../credential';
@@ -133,7 +135,29 @@ async function stored(storeId: string) {
 const ask = async (storeId: string) =>
   shipStationFetch('/v2/warehouses', { credential: await credentialOf(storeId), ...account.network });
 
-beforeAll(() => {
+/** Word for word what ShipStation answered for rebelshops.com on 2026-12-24. */
+async function refuseAddress(request: Request): Promise<Response | null> {
+  if (new URL(request.url).pathname !== '/register') return null;
+  return Response.json(
+    { error: 'invalid_redirect_uri', error_description: `Redirect URI '${APP}/api/shipstation/oauth/callback' is not allowed.` },
+    { status: 400 }
+  );
+}
+
+/** Turn signing in on or off without asking ShipStation. */
+async function setSignIn(enabled: boolean): Promise<void> {
+  await db.query(
+    `INSERT INTO platform_flags (key, enabled) VALUES ('shipstation_sign_in', $1)
+     ON CONFLICT (key) DO UPDATE SET enabled = $1`,
+    [enabled]
+  );
+}
+
+let wasOn: boolean;
+
+beforeAll(async () => {
+  wasOn = await isFlagOn('shipstation_sign_in');
+  await setSignIn(true);
   process.env.JWT_SECRET = randomUUID() + randomUUID();
   process.env.SHIPSTATION_ENCRYPTION_KEY = randomBytes(32).toString('base64');
   process.env.NEXT_PUBLIC_APP_URL = APP;
@@ -167,6 +191,7 @@ afterEach(() => {
 });
 
 afterAll(async () => {
+  await setSignIn(wasOn);
   await db.query('DELETE FROM job_queue WHERE store_id IN (SELECT id FROM stores WHERE owner_id = ANY($1::uuid[]))', [users]);
   await db.query('DELETE FROM stores WHERE owner_id = ANY($1::uuid[])', [users]);
   await db.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [users]);
@@ -266,6 +291,57 @@ describe('signing in', () => {
     const second = await client(one);
     expect(second).not.toBe(first);
     expect(await client(await newMerchant())).toBe(second);
+  });
+
+  it('says so when ShipStation has not approved this address, and does not suggest trying again', async () => {
+    const merchant = await newMerchant();
+    intercept = refuseAddress;
+    const { status, body } = await press(merchant);
+    expect(status).toBe(409);
+    expect(body.error).toMatch(/isn’t available yet.*API key/);
+    expect(body.error).not.toMatch(/again/);
+  });
+
+  it('stays off until an operator turns it on, which ShipStation has to agree to', async () => {
+    const [merchant, operator] = [await newMerchant(), await newMerchant()];
+    await db.query('UPDATE users SET is_admin = true WHERE id = $1', [operator.userId]);
+    const flip = async ({ cookie }: Merchant, enabled: boolean) => {
+      const response = await changeFlag(
+        new NextRequest(`${APP}/api/platform/flags`, {
+          method: 'PATCH',
+          headers: { host: new URL(APP).host, origin: APP, cookie },
+          body: JSON.stringify({ key: 'shipstation_sign_in', enabled }),
+        })
+      );
+      return { status: response.status, body: (await response.json()) as { error?: string } };
+    };
+
+    expect((await flip(merchant, false)).status).toBe(403);
+    expect(await isFlagOn('shipstation_sign_in')).toBe(true);
+
+    expect((await flip(operator, false)).status).toBe(200);
+    requests.length = 0;
+    const pressed = await press(merchant);
+    expect(pressed.status).toBe(409);
+    expect(pressed.body.error).toMatch(/API key/);
+    expect(requests).toEqual([]);
+
+    intercept = refuseAddress;
+    const refused = await flip(operator, true);
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toMatch(/hasn’t approved our address/);
+    expect(await isFlagOn('shipstation_sign_in')).toBe(false);
+
+    intercept = null;
+    expect((await flip(operator, true)).status).toBe(200);
+    expect((await press(merchant)).status).toBe(200);
+
+    const audit = await db.query<{ enabled: boolean }>(
+      `SELECT (metadata->>'enabled')::boolean AS enabled FROM platform_admin_audit
+        WHERE admin_user_id = $1 AND action = 'set_flag' ORDER BY created_at`,
+      [operator.userId]
+    );
+    expect(audit.rows.map((row) => row.enabled)).toEqual([false, true]);
   });
 
   it('registers again when ShipStation says it has forgotten us', async () => {

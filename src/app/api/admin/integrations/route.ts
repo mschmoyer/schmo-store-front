@@ -3,6 +3,7 @@ import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { z } from 'zod';
 import { requireStepUp } from '@/lib/auth/mfa/policy';
+import { isFlagOn } from '@/lib/platform/flags';
 import { getIntegration } from '@/lib/shipstation/credentials';
 import { ShipStationKeyError } from '@/lib/shipstation/crypto';
 import { saveConnection } from '@/lib/shipstation/saveConnection';
@@ -55,7 +56,7 @@ export async function GET(request: NextRequest) {
     
     return NextResponse.json({
       success: true,
-      data: { integrations }
+      data: { integrations, shipStationSignInOffered: await isFlagOn('shipstation_sign_in') }
     });
     
   } catch (error) {
@@ -105,7 +106,7 @@ export async function POST(request: NextRequest) {
     const input = parsed.data;
     if (!input.apiKey && !(await getIntegration(user.storeId))?.credential) {
       return NextResponse.json(
-        { success: false, error: 'Connect with ShipStation, or enter an API key.' },
+        { success: false, error: 'Enter a ShipStation API key.' },
         { status: 400 }
       );
     }
@@ -116,8 +117,8 @@ export async function POST(request: NextRequest) {
         apiKey: input.apiKey || undefined,
         apiSecret: input.apiSecret || undefined,
         isActive: input.isActive ?? true,
-        autoSyncEnabled: input.autoSyncEnabled ?? false,
-        autoSyncInterval: input.autoSyncInterval ?? '1hour',
+        autoSyncEnabled: input.autoSyncEnabled,
+        autoSyncInterval: input.autoSyncInterval,
         configuration: input.configuration,
       },
       { userId: user.userId, headers: request.headers, baseUrl: webhookBaseUrl(request) }

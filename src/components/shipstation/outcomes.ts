@@ -31,6 +31,31 @@ export const SIGN_IN_COPY: Record<SignInOutcome, { title: string; text: string }
   },
 };
 
+/** Over the server's reason when ShipStation's page never opened. */
+export const SIGN_IN_NOT_STARTED = 'We couldn’t start the sign-in';
+
+/** Distinct copy per way a key can fail. Every outcome looking the same was the audit's main complaint. */
+export const KEY_FAILURE_TITLES: Record<string, string> = {
+  invalid_key: 'ShipStation rejected that key',
+  forbidden: 'That key can’t read your catalog',
+  rate_limited: 'ShipStation is rate-limiting us',
+  network_error: 'We couldn’t reach ShipStation',
+  blocked_upstream: 'Something blocked the connection',
+  timeout: 'ShipStation didn’t answer in time',
+  unexpected: 'ShipStation returned something unexpected',
+  malformed: 'That doesn’t look like a ShipStation key',
+};
+
+/**
+ * Whether a key failed because ShipStation was never reached, which says nothing about the key.
+ *
+ * @param status - A key of {@link KEY_FAILURE_TITLES}.
+ * @returns `true` for a problem between us and ShipStation.
+ */
+export function neverReached(status: string): boolean {
+  return ['network_error', 'timeout', 'blocked_upstream'].includes(status);
+}
+
 /**
  * Read how a sign-in ended out of the address it returned to.
  *

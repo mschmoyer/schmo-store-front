@@ -8,12 +8,26 @@ const { ORIGIN, signIn } = require('../fixtures/sign-in');
  * Connecting ShipStation by signing in, through a stand-in for ShipStation's own page. The rules are
  * pinned in `src/lib/shipstation/__tests__/signIn.test.ts`; this proves the round trip works in a browser,
  * session cookie included.
+ *
+ * Signing in is a platform-wide switch, off by default, so this turns it on and puts back what it found.
  */
 
 test.setTimeout(120_000);
 
 const db = new Pool({ connectionString: databaseUrl() });
-test.afterAll(() => db.end());
+const setSignIn = (enabled) =>
+  db.query(`UPDATE platform_flags SET enabled = $1 WHERE key = 'shipstation_sign_in'`, [enabled]);
+let found = false;
+
+test.beforeAll(async () => {
+  const { rows } = await db.query(`SELECT enabled FROM platform_flags WHERE key = 'shipstation_sign_in'`);
+  found = rows[0].enabled;
+  await setSignIn(true);
+});
+test.afterAll(async () => {
+  await setSignIn(found);
+  await db.end();
+});
 
 test('a merchant connects by signing in, imports, and is asked to reconnect when it ends', async ({ page }) => {
   const email = `connect-${randomUUID().slice(0, 8)}@example.com`;
@@ -48,9 +62,8 @@ test('a merchant connects by signing in, imports, and is asked to reconnect when
   expect(rows[0]).toMatchObject({ api_key_encrypted: null, oauth_connected_at: expect.any(Date), priced: 5 });
 
   await page.goto('/admin/integrations');
-  const status = page.getByRole('status', { name: 'ShipStation key' });
-  await expect(status).toContainText('ShipStation sign-in', { timeout: 30_000 });
-  await expect(page.getByLabel(/ShipStation API Key/)).toHaveCount(0);
+  await expect(page.getByText('Your connection is good')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel(/ShipStation API key/)).toHaveCount(0);
 
   await page.goto('/admin/products');
   await page.getByRole('button', { name: 'Sync from ShipStation', exact: true }).click();

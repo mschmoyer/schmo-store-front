@@ -764,7 +764,7 @@ exclamation mark.
 |---|---|---|---|
 | 1 | Create your account | Email and a password. Two minutes, and nothing syncs yet. | `Continue` |
 | 2 | Name your store | Your store name and address. Both can change later. | `Continue` |
-| 3 | Connect ShipStation | We test the connection before saving anything. | `Connect with ShipStation` |
+| 3 | Connect ShipStation | We test the connection before saving anything. | `Test connection` |
 | 4 | Pull in your catalog | We'll read your products, SKUs, prices, images and stock levels. A few hundred SKUs takes a few minutes — you can close this tab. | `Start sync` |
 | 5 | Style it and publish | Pick a theme and write your hero copy. Publish when it looks right. | `Publish my store` |
 
@@ -772,8 +772,8 @@ exclamation mark.
 
 | Where | Copy |
 |---|---|
-| Step 3, above the key field | Generate a key in ShipStation under Settings → Account → API Settings. |
-| Step 3, under the key field | Setup only reads. Products, SKUs, prices, images and stock levels come in, and nothing in ShipStation changes while you set up. Once your store is live, this same key sends each paid order over for fulfilment. `[Gate lifted 2026-08-19: the write-back path is live — paid orders are pushed as `POST /v2/shipments`. Say what we write, not that we never write.]` |
+| Step 3, under the key field | Find this in ShipStation under Settings → Account → API Settings. |
+| Step 3, note | Setup only reads. Products, SKUs, prices, images and stock levels come in, and nothing in ShipStation changes while you set up. Once your store is live, this same key sends each paid order over for fulfilment. `[Gate lifted 2026-08-19: the write-back path is live — paid orders are pushed as `POST /v2/shipments`. Say what we write, not that we never write.]` |
 | Step 3, while testing | Testing your connection… |
 | Step 3, on success | Connected. We can see your ShipStation account. |
 | Step 4, while syncing | Syncing your catalog. {n} products so far. |

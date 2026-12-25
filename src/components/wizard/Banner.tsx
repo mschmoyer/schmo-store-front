@@ -10,6 +10,8 @@ export interface BannerProps {
   /** Optional bold first line. */
   title?: React.ReactNode;
   children: React.ReactNode;
+  /** Things too many for a sentence, e.g. each part that failed. Scrolls when there are a lot. */
+  items?: readonly string[];
   /** Trailing action, e.g. a "Retry" button. */
   action?: React.ReactNode;
 }
@@ -60,7 +62,7 @@ function ToneIcon({ tone }: { tone: BannerTone }): React.ReactElement {
  * @param props - {@link BannerProps}
  * @returns The banner
  */
-export default function Banner({ tone, title, children, action }: BannerProps): React.ReactElement {
+export default function Banner({ tone, title, children, items = [], action }: BannerProps): React.ReactElement {
   return (
     <div
       className={styles.banner}
@@ -72,7 +74,14 @@ export default function Banner({ tone, title, children, action }: BannerProps): 
       <div className={styles.bannerBody}>
         {title ? <p className={styles.bannerTitle}>{title}</p> : null}
         <p className={styles.bannerText}>{children}</p>
-        {action}
+        {items.length > 0 ? (
+          <ul className={styles.bannerList}>
+            {items.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        ) : null}
+        {action ? <div className={styles.bannerAction}>{action}</div> : null}
       </div>
     </div>
   );

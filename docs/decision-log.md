@@ -16,6 +16,28 @@ merchants were promised, and what the billing plan already describes.
 
 ## 2026-12-24
 
+### ShipStation connects with an API key again, on a simpler card (3.30.0)
+
+**Problem**: **Connect with ShipStation** failed for everyone on rebelshops.com. ShipStation lets an app sign people
+in only from addresses it has approved, and answered
+`Redirect URI 'https://rebelshops.com/api/shipstation/oauth/callback' is not allowed.` The card said "try again in
+a moment", which could not help. It also showed a dozen controls at once.
+
+- [x] Signing in is switched off. An API key is the way to connect, in setup and on Integrations
+- [x] `/platform/features`: switches an operator can flip for every store, recorded in the audit log. This one
+      checks with ShipStation first, and stays off if it is refused
+- [x] The Integrations card has two states. New: paste a key, test it, sync. Connected: whether it works, test
+      again, or use a new key
+- [x] An error stays on the card, in ShipStation's words or ours, until it is dealt with
+- [x] The automatic sync setting is gone from the card. Nothing ever read it: a store syncs about hourly when it is
+      visited, whatever was chosen
+- [ ] Retire `auto_sync_enabled` and `auto_sync_interval`, and the platform console's "Auto sync" line, which
+      reports a setting with no effect
+- [ ] Owner, only if signing in is still wanted: ask ShipStation to approve the address, then flip the switch
+
+**Not worked around.** ShipStation accepts any `localhost` address, so registering as a desktop app and forwarding
+merchants from there would get past the list. That dodges a rule about who may receive a merchant's sign-in.
+
 ### The admin leads with active products (3.29.0)
 
 **Problem**: the dashboard warned about old unshipped orders for products no longer on the site, and
@@ -315,8 +337,8 @@ sync failed on every run, and stock past the first page never loaded.
       links existing SKUs, and survives duplicate SKUs
 - [x] Inventory pages by cursor; onboarding asks for stock in the form ShipStation accepts
 - [x] The mock and test fakes copy the observed behaviour, listed in `src/lib/shipstation/CLAUDE.md`
-- [ ] After deploy: confirm a real webhook arrives. Stores connected earlier must press Save Integration
-      once; the key can stay blank
+- [ ] After deploy: confirm a real webhook arrives. Stores connected earlier must save a key
+      once more (**Use a new key**; the same key will do)
 - [x] Email shoppers when an order ships
 - [ ] Cancel in ShipStation when an order is cancelled or refunded here
 

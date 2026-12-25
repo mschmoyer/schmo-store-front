@@ -1,21 +1,15 @@
-/** Whether the card is honest about which ShipStation key is stored, and which is only typed. */
+/** Whether the card is honest about which key is stored, and which is only typed. */
 
 import { MantineProvider } from '@mantine/core';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import {
-  IntegrationSettings,
-  SaveRefused,
-  type Integration,
-  type IntegrationUpdateData,
-  type SaveResult,
-} from '../IntegrationSettings';
-import type { SignInResult } from '@/components/shipstation/outcomes';
+import { IntegrationSettings } from '../IntegrationSettings';
+import { SaveRefused, type Integration, type IntegrationUpdateData, type SaveResult } from '../integration';
 
 jest.mock('@mantine/notifications', () => ({ notifications: { show: jest.fn(), hide: jest.fn() } }));
 
 const NEW_KEY = 'new-key-that-is-long-enough';
 const connected: Integration = {
-  integrationType: 'shipstation',
+  integrationType: 'square',
   isActive: true,
   hasApiKey: true,
   configuration: { apiKeyMasked: '••••••••2f9c' },
@@ -24,22 +18,21 @@ const connected: Integration = {
 };
 
 const unconnected: Integration = { ...connected, hasApiKey: false, configuration: {} };
-const signedIn: Integration = { ...unconnected, signedIn: true };
 
 type Save = (type: string, data: IntegrationUpdateData) => Promise<SaveResult>;
-const saves = (trackingUnconfirmed = false) => jest.fn<Save>(async () => ({ trackingUnconfirmed }));
+const saves = () => jest.fn<Save>(async () => ({ trackingUnconfirmed: false }));
 const failsWith = (error: Error): Save => () => Promise.reject(error);
 
-const show = (onUpdate: Save, integration = connected, signInResult: SignInResult | null = null) =>
+const show = (onUpdate: Save, integration = connected) =>
   render(
     <MantineProvider>
-      <IntegrationSettings integration={integration} onUpdate={onUpdate} signInResult={signInResult} />
+      <IntegrationSettings integration={integration} onUpdate={onUpdate} />
     </MantineProvider>
   );
-const field = (): HTMLInputElement => screen.getByLabelText(/ShipStation API Key/);
+const field = (): HTMLInputElement => screen.getByLabelText(/Square Access Token/);
 const type = (value: string): void => void fireEvent.change(field(), { target: { value } });
 const save = (): void => void fireEvent.click(screen.getByRole('button', { name: 'Save Integration' }));
-const keyStatus = (): HTMLElement => screen.getByRole('status', { name: 'ShipStation key' });
+const keyStatus = (): HTMLElement => screen.getByRole('status', { name: 'Square key' });
 
 beforeEach(() => {
   global.fetch = jest.fn(async (url: string) => ({
@@ -47,7 +40,7 @@ beforeEach(() => {
     json: async () =>
       url === '/api/auth/mfa'
         ? { data: { passkeys: [], totp: true, enrollBlockedBy: null } }
-        : { success: true, data: { message: 'ShipStation connection successful' } },
+        : { success: true, data: { message: 'Square connection successful' } },
   })) as unknown as typeof fetch;
 });
 
@@ -99,25 +92,16 @@ it('clears the key once it is stored', async () => {
   type(NEW_KEY);
   save();
   await waitFor(() => expect(keyStatus()).toHaveTextContent('Saved just now'));
-  expect(onUpdate).toHaveBeenCalledWith('shipstation', expect.objectContaining({ apiKey: NEW_KEY }));
+  expect(onUpdate).toHaveBeenCalledWith('square', expect.objectContaining({ apiKey: NEW_KEY }));
   expect(field()).toHaveValue('');
   expect(keyStatus()).not.toHaveTextContent(/not saved/);
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
-it('says a key is saved even when ShipStation was not subscribed to tracking', async () => {
-  show(saves(true));
-  type(NEW_KEY);
-  save();
-  expect(await screen.findByRole('alert')).toHaveTextContent('Saved, but tracking may be slower');
-  expect(keyStatus()).toHaveTextContent('Saved just now');
-  expect(field()).toHaveValue('');
-});
-
 it('saves other settings without asking for a stored key again', async () => {
   const onUpdate = saves();
   show(onUpdate);
-  fireEvent.click(screen.getByLabelText(/Enable ShipStation integration/));
+  fireEvent.click(screen.getByLabelText(/Enable Square integration/));
   expect(keyStatus()).toHaveTextContent('Changes not saved');
   save();
   await waitFor(() => expect(onUpdate).toHaveBeenCalled());
@@ -127,63 +111,7 @@ it('saves other settings without asking for a stored key again', async () => {
 it('still needs a key when none is stored', async () => {
   const onUpdate = saves();
   show(onUpdate, unconnected);
-  fireEvent.click(screen.getByRole('button', { name: 'Use an API key instead' }));
   fireEvent.submit(field().closest('form') as HTMLFormElement);
   expect(await screen.findByText('API key is required')).toBeInTheDocument();
   expect(onUpdate).not.toHaveBeenCalled();
-});
-
-describe('connecting by signing in', () => {
-  const button = (name: string): HTMLElement => screen.getByRole('button', { name });
-
-  it('comes first, with the API key a click behind it', async () => {
-    show(saves(), unconnected);
-    expect(button('Connect with ShipStation')).toBeInTheDocument();
-    expect(screen.queryByLabelText(/ShipStation API Key/)).not.toBeInTheDocument();
-
-    fireEvent.click(button('Use an API key instead'));
-    expect(field()).toBeInTheDocument();
-  });
-
-  it('says why it could not start', async () => {
-    show(saves(), unconnected);
-    const ask = jest.fn(async (_input: string, _init?: RequestInit) => ({ ok: false, status: 502, json: async () => ({ error: 'Try again in a moment.' }) }));
-    global.fetch = ask as unknown as typeof fetch;
-    fireEvent.click(button('Connect with ShipStation'));
-    expect(await screen.findByText('Try again in a moment.')).toBeInTheDocument();
-    expect(ask).toHaveBeenCalledWith(
-      '/api/shipstation/oauth/start',
-      expect.objectContaining({ method: 'POST', body: JSON.stringify({ returnTo: 'admin' }) })
-    );
-  });
-
-  it('saves settings for a signed-in store without wanting a key', async () => {
-    const onUpdate = saves();
-    show(onUpdate, signedIn);
-    expect(keyStatus()).toHaveTextContent('ShipStation sign-in');
-    fireEvent.click(screen.getByLabelText(/Enable ShipStation integration/));
-    save();
-    await waitFor(() => expect(onUpdate).toHaveBeenCalled());
-    expect(onUpdate.mock.calls[0][1]).toMatchObject({ apiKey: undefined, isActive: false });
-  });
-
-  it('says a key would replace the sign-in', () => {
-    show(saves(), signedIn);
-    fireEvent.click(button('Use an API key instead'));
-    expect(screen.getByText('Saving a key replaces your ShipStation sign-in.')).toBeInTheDocument();
-  });
-
-  it('asks for a reconnect once ShipStation has ended it', () => {
-    show(saves(), { ...signedIn, needsReconnect: true });
-    expect(screen.getByText('ShipStation has signed you out')).toBeInTheDocument();
-    expect(screen.getByText('Reconnect needed')).toBeInTheDocument();
-    expect(button('Reconnect ShipStation')).toBeInTheDocument();
-  });
-
-  it('says how the sign-in they came back from went', () => {
-    show(saves(), unconnected, { outcome: 'declined', trackingUnconfirmed: false });
-    expect(screen.getByText(/You chose not to approve RebelShops/)).toBeInTheDocument();
-    // Nothing was connected, so there is nothing to sync.
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
 });

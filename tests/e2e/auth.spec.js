@@ -109,25 +109,24 @@ test('a tested ShipStation key is saved after setting up two-step verification, 
   await newMerchant(page);
   await connectShipStation(page);
   await page.goto('/admin/integrations');
-  await expect(page.getByText('Set up two-step verification before you change your ShipStation connection')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText('Your connection is good')).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Use a new key' }).click();
 
-  const key = page.getByLabel(/ShipStation API Key/);
-  const status = page.getByRole('status', { name: 'ShipStation key' });
+  const key = page.getByLabel(/ShipStation API key/);
   await key.fill(MOCK_KEY);
-  await page.getByRole('button', { name: 'Test this key' }).click();
-  await expect(page.getByText(/This key works, but it isn’t saved yet/)).toBeVisible({ timeout: 20_000 });
-  await page.getByRole('button', { name: 'Save Integration' }).click();
+  await page.getByRole('button', { name: 'Test connection' }).click();
 
   // Backing out keeps the key on the page, and says plainly that it went nowhere.
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText(/Your new ShipStation key isn’t saved yet/)).toBeVisible({ timeout: 20_000 });
   await dialog.getByRole('button', { name: 'Not now' }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByText(/Your store is still using the key you saved before/)).toBeVisible();
-  await expect(status).toContainText('New key not saved');
+  const refused = page.getByRole('form', { name: 'Use a new key' }).getByRole('alert');
+  await expect(refused).toContainText('Not saved');
+  await expect(refused).toContainText('Your store is still using the key you saved before');
   await expect(key).toHaveValue(MOCK_KEY);
 
-  await page.getByRole('button', { name: 'Save Integration' }).click();
+  await page.getByRole('button', { name: 'Try again' }).click();
   await dialog.getByRole('button', { name: 'Use an authenticator app' }).click();
   const secret = (await dialog.getByLabel('Setup key').innerText()).trim();
   await dialog.getByLabel('Six-digit code').fill(code(secret));
@@ -140,12 +139,15 @@ test('a tested ShipStation key is saved after setting up two-step verification, 
 
   expect((await saved).status()).toBe(200);
   expect((await saved).request().postDataJSON().apiKey).toBe(MOCK_KEY);
-  await expect(status).toContainText('Saved just now');
   // ShipStation delivers only to https, so from here it cannot be subscribed, and the card has to say so.
-  await expect(page.getByText('Saved, but tracking may be slower')).toBeVisible();
-  await expect(key).toHaveValue('');
+  await expect(page.getByText('Connected, but tracking may be slower')).toBeVisible();
+  await expect(key).toHaveCount(0);
   await expect(page).toHaveURL(/\/admin\/integrations$/);
-  await expect(page.getByText('Set up two-step verification before you change your ShipStation connection')).toBeHidden();
+
+  await page.getByRole('button', { name: 'Sync now' }).click();
+  await expect(page.getByText(/We read 5 products/)).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByText('Your connection is good')).toBeVisible({ timeout: 30_000 });
 });
 
 test('an old sign-in is asked for before setup, in a dialog that can be reached', async ({ page }) => {
@@ -154,9 +156,11 @@ test('an old sign-in is asked for before setup, in a dialog that can be reached'
   await ageSignIn(email);
 
   await page.goto('/admin/integrations');
-  await expect(page.getByText(/do it before you type anything here/)).toBeVisible({ timeout: 20_000 });
-  await page.getByLabel(/ShipStation API Key/).fill(MOCK_KEY);
-  await page.getByRole('button', { name: 'Save Integration' }).click();
+  await page.getByRole('button', { name: 'Use a new key' }).click({ timeout: 30_000 });
+  await expect(page.getByText('Set up two-step verification before you change your ShipStation connection')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/do it before you type anything here/)).toBeVisible();
+  await page.getByLabel(/ShipStation API key/).fill(MOCK_KEY);
+  await page.getByRole('button', { name: 'Test connection' }).click();
   await expect(page.getByRole('dialog').getByText(/isn’t saved, and signing in leaves this page/)).toBeVisible();
 
   // Google is not configured here, so what matters is where it is told to come back to.

@@ -1,0 +1,68 @@
+/* What the wizard's step has no equivalent of. Everything else comes from the wizard. */
+
+.note {
+  margin: 16px 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.waiting {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.options {
+  margin-top: 16px;
+  font-size: var(--text-sm);
+}
+
+.options summary {
+  width: fit-content;
+  padding: 4px 0;
+  border-radius: var(--radius-xs);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.options summary:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.optionsBody {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.disconnect {
+  padding: 4px 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  font: inherit;
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.disconnect:hover:not(:disabled) {
+  color: var(--danger-text);
+}
+
+.disconnect:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.disconnect:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}

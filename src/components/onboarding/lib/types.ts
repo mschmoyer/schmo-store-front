@@ -62,6 +62,8 @@ export interface OnboardingStore {
 }
 
 export interface OnboardingShipStation {
+  /** Whether merchants may sign in to ShipStation (`shipstation_sign_in`). An API key always works. */
+  signInOffered: boolean;
   connected: boolean;
   skipped: boolean;
   /** Never the key itself — `••••••••2f9c`. Null when the merchant signed in instead. See audit P0-1/P0-9. */
@@ -144,6 +146,7 @@ export const ANONYMOUS_STATE: OnboardingState = {
   user: null,
   store: null,
   shipstation: {
+    signInOffered: false,
     connected: false,
     skipped: false,
     maskedKey: null,

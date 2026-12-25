@@ -10,6 +10,7 @@
 import { createHash } from 'node:crypto';
 import {
   OAuthError,
+  RegistrationRejectedError,
   discoverOAuthServerInfo,
   exchangeAuthorization,
   refreshAuthorization,
@@ -63,6 +64,14 @@ export interface SignInAttempt {
  */
 export function shipStationRedirectUri(): string {
   return `${getAuthOrigin()}/api/shipstation/oauth/callback`;
+}
+
+/** ShipStation will not let this address sign merchants in. Trying again cannot help. */
+export class SignInNotApprovedError extends Error {
+  constructor(cause: unknown) {
+    super(`ShipStation has not approved ${shipStationRedirectUri()}`, { cause });
+    this.name = 'SignInNotApprovedError';
+  }
 }
 
 /**
@@ -132,6 +141,9 @@ async function clientIdFor(
       response_types: ['code'],
       token_endpoint_auth_method: 'none',
     },
+  }).catch((error: unknown) => {
+    const refused = error instanceof RegistrationRejectedError && error.body.includes('invalid_redirect_uri');
+    throw refused ? new SignInNotApprovedError(error) : error;
   });
   // Two merchants can get here at once. Both registrations work; keep the first, unless it is the one
   // being replaced.
@@ -144,6 +156,19 @@ async function clientIdFor(
     [...key, registered.client_id, known?.client_id ?? null]
   );
   return kept.rows[0].client_id;
+}
+
+/**
+ * Ask ShipStation whether this deployment may sign merchants in, by registering with it.
+ *
+ * @param userId - The operator asking.
+ * @param fetchImpl - Reaches ShipStation. Injected by tests.
+ * @throws {SignInNotApprovedError} When it says no.
+ */
+export async function confirmSignInApproved(userId: string, fetchImpl: typeof fetch = fetch): Promise<void> {
+  const fetchFn = impatient(fetchImpl);
+  const { server, metadata } = await discover(fetchFn);
+  await clientIdFor(userId, server, metadata, fetchFn);
 }
 
 /**

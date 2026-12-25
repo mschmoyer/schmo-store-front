@@ -402,6 +402,24 @@
   margin: 0 0 8px;
 }
 
+/* A card that is one part of a page, rather than the page. */
+.stepTitle[data-level='3'] {
+  font-size: var(--text-lg);
+  line-height: var(--text-lg--line-height);
+  letter-spacing: var(--text-lg--letter-spacing);
+  margin-bottom: 14px;
+}
+
+.stepTitle[data-level='3']:has(+ .stepHelper) {
+  margin-bottom: 2px;
+}
+
+.stepTitle[data-level='3'] + .stepHelper {
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+  margin-bottom: 18px;
+}
+
 .stepHelper {
   font-size: var(--text-base);
   line-height: var(--text-base--line-height);
@@ -550,6 +568,23 @@
 
 .bannerText {
   margin: 0;
+}
+
+.bannerList {
+  max-height: 280px;
+  margin: 8px 0 0;
+  padding-left: 18px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  list-style: disc;
+}
+
+.bannerList li + li {
+  margin-top: 4px;
+}
+
+.bannerAction {
+  margin-top: 10px;
 }
 
 /* -- Loading ------------------------------------------------------------- */

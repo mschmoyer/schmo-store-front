@@ -32,6 +32,7 @@ import {
   isRedeemable,
   requiresPaymentMethod as computeRequiresPaymentMethod,
 } from '@/lib/billing/platform-coupons';
+import { isFlagOn } from '@/lib/platform/flags';
 import { attributeCoupon } from '@/lib/billing/coupon-claims';
 import { PLATFORM_COUPON_COOKIE } from './coupon-cookie';
 
@@ -473,6 +474,7 @@ export async function buildState(
   };
 
   let shipstation: OnboardingShipStation = {
+    signInOffered: await isFlagOn('shipstation_sign_in'),
     connected: false,
     skipped: data.shipstationSkipped === true,
     maskedKey: typeof data.shipstationMaskedKey === 'string' ? data.shipstationMaskedKey : null,
