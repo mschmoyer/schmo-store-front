@@ -30,7 +30,7 @@ import { isPublicAddress, parsePublicUrl } from './public-url';
 const MAX_REDIRECTS = 5;
 
 /** Says what this is without naming a person or pretending to be a browser. */
-const USER_AGENT = 'Mozilla/5.0 (compatible; ProductPageImporter/1.0)';
+export const USER_AGENT = 'Mozilla/5.0 (compatible; ProductPageImporter/1.0)';
 
 /** Why a fetch failed. For logs and tests; merchants read the message. */
 export type PublicFetchFailure =

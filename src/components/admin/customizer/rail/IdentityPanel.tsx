@@ -25,7 +25,7 @@ export interface IdentityPanelProps extends Omit<ThemeFieldsPanelProps, 'fields'
 /**
  * The shop identity panel.
  * @param props - {@link IdentityPanelProps}
- * @returns The logo settings, a sample tab and home screen, and their settings
+ * @returns The logo settings, a sample tab and home screen with their settings, and the way to the link preview
  */
 export function IdentityPanel({
   storeName,
@@ -55,6 +55,12 @@ export function IdentityPanel({
           </span>
         </div>
         <ThemeFieldsPanel {...panel} fields={TAB_FIELDS} />
+      </div>
+      <div className={railStyles.railGroup}>
+        <p className={railStyles.railHint}>
+          Links to your shop show a picture made from your published design.{' '}
+          <a href="/admin/link-preview">See or change your link preview</a>
+        </p>
       </div>
     </>
   );

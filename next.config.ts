@@ -123,6 +123,16 @@ const nextConfig: NextConfig = {
   ],
 
   /**
+   * The share card's fonts are read from disk by a path the tracer cannot follow with certainty, and a
+   * deployment without them draws no card at all.
+   */
+  outputFileTracingIncludes: {
+    "/store/**/social-image": ["src/lib/social-preview/fonts/*.woff"],
+    "/blog/**/social-image": ["src/lib/social-preview/fonts/*.woff"],
+    "/api/admin/social-preview/render": ["src/lib/social-preview/fonts/*.woff"],
+  },
+
+  /**
    * Type errors are still ignored at build time: `npx tsc --noEmit` currently
    * reports ~500 pre-existing errors across the codebase. Flip this to `false`
    * once that backlog is cleared — leaving it on means a type regression can

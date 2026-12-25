@@ -1,0 +1,252 @@
+/* How a shared link lands in other people's apps. */
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* Tall enough for the tallest frame at desktop width, so switching does not move the page. */
+.stage {
+  display: grid;
+  align-items: center;
+  min-height: 500px;
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.stage p {
+  margin: 0;
+}
+
+/* -- The card ------------------------------------------------------------- */
+
+.card {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1200 / 630;
+  overflow: hidden;
+  background: var(--surface-sunken);
+  color: var(--text-tertiary);
+}
+
+.card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* -- Words ---------------------------------------------------------------- */
+
+.title,
+.unfurlTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.description {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.oneLine {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sender {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+/* -- Text message --------------------------------------------------------- */
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: 480px;
+  margin-inline: auto;
+}
+
+.chatIncoming {
+  align-self: flex-start;
+  padding: var(--space-2) var(--space-3-5);
+  border-radius: 20px;
+  background: var(--ink-100);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+.chatCard {
+  align-self: flex-end;
+  width: min(400px, 92%);
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--ink-100);
+}
+
+.chatText {
+  padding: var(--space-2-5) var(--space-3-5) var(--space-3);
+}
+
+/* -- Team chat ------------------------------------------------------------ */
+
+.workspace {
+  display: flex;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: 520px;
+  margin-inline: auto;
+}
+
+.avatarSquare,
+.avatarRound {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-xs);
+  background: var(--ink-100);
+  color: var(--text-secondary);
+}
+
+.avatarRound {
+  border-radius: var(--radius-full);
+}
+
+.workspaceBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.link {
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--info);
+  overflow-wrap: anywhere;
+}
+
+.unfurl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  margin-top: var(--space-2);
+  padding-left: var(--space-3);
+  border-left: 4px solid var(--info);
+  border-radius: 2px;
+}
+
+.siteName {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--text-primary);
+}
+
+.unfurlTitle {
+  color: var(--info);
+}
+
+.unfurl .card {
+  max-width: 400px;
+  margin-top: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+/* -- Social feed ---------------------------------------------------------- */
+
+.feed {
+  width: 100%;
+  max-width: 500px;
+  margin-inline: auto;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.feedHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  padding: var(--space-3) var(--space-4);
+}
+
+.feedText {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+  background: var(--surface-sunken);
+}
+
+.feedDomain {
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+}
+
+/* -- State ---------------------------------------------------------------- */
+
+.state {
+  min-height: 24px;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.state p {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.failure {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  color: var(--danger-text);
+  font-weight: 500;
+}
+
+@media (max-width: 767px) {
+  .stage {
+    min-height: 0;
+    padding: var(--space-4);
+  }
+}

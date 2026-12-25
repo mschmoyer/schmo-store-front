@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import { connection } from 'next/server';
 
 import { shopMetadata } from '@/app/store/_lib/metadata';
-import { getStoreBySlug } from '@/app/store/_lib/queries';
-import { getStorefrontTheme } from '@/app/store/_lib/theme';
 import { absoluteUrl } from '@/lib/seo/siteUrl';
+import { getPublicShare } from '@/lib/social-preview/load';
+import { storeShareTags } from '@/lib/social-preview/metadata';
 
 interface BlogLayoutProps {
   children: React.ReactNode;
@@ -22,20 +22,27 @@ interface BlogLayoutProps {
  */
 export async function generateMetadata({ params }: BlogLayoutProps): Promise<Metadata> {
   const { storeSlug } = await params;
-  const lookup = await getStoreBySlug(storeSlug);
-  if (!lookup.ok) return { title: 'Blog unavailable', robots: { index: false, follow: false } };
+  const share = await getPublicShare(storeSlug);
+  if (!share) {
+    // Cleared, not left out: what is left out is inherited, and that is our own advertisement.
+    return {
+      title: 'Blog unavailable',
+      description: null,
+      openGraph: null,
+      twitter: null,
+      robots: { index: false, follow: false },
+    };
+  }
 
-  const { store } = lookup;
-  const { theme } = await getStorefrontTheme(store);
-  const shop = shopMetadata(store, theme);
-  const url = absoluteUrl(`/blog/${store.storeSlug}`);
-  const title = `Blog · ${store.storeName}`;
+  const { storeName } = share.store;
+  const url = absoluteUrl(`/blog/${share.store.storeSlug}`);
+  const title = `Blog · ${storeName}`;
 
   return {
-    ...shop,
-    title: { default: title, template: `%s · ${store.storeName}` },
+    ...shopMetadata(share),
+    title: { default: title, template: `%s · ${storeName}` },
     alternates: { canonical: url },
-    openGraph: { ...shop.openGraph, title, url },
+    ...storeShareTags(share, { title, url }),
   };
 }
 
