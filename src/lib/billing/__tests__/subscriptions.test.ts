@@ -25,7 +25,8 @@ import { db } from '@/lib/database/connection';
 import { asQueryMock } from '../test-support/query-mock';
 import { upsertSubscriptionFromStripe } from '../subscriptions';
 import {
-  PLATFORM_INTRO_AMOUNT_CENTS,
+  LEGACY_INTRO_COUPON_ID,
+  LEGACY_INTRO_MONTHLY_CENTS,
   PLATFORM_INTRO_MONTHS,
   PLATFORM_LIST_AMOUNT_CENTS,
   computeIntroEndDate,
@@ -214,11 +215,14 @@ describe('upsertSubscriptionFromStripe — discount window (plan §3 bug fix)', 
     expect(insertParams[COL.introAmount]).toBe(0);
   });
 
-  it('still recognizes the intro coupon when unexpanded (regression)', async () => {
+  it.each([
+    ['the intro coupon', () => resolveIntroCouponId(), 0],
+    ['the retired $1-a-month coupon', () => LEGACY_INTRO_COUPON_ID, LEGACY_INTRO_MONTHLY_CENTS],
+  ])('still recognizes %s when unexpanded', async (_name, couponId, renewsAt) => {
     query.mockResolvedValueOnce({ rows: [UPSERT_RESULT_ROW] });
 
     const subscription = buildSubscription([
-      { id: 'di_4', source: { coupon: resolveIntroCouponId() } } as Partial<Stripe.Discount>,
+      { id: 'di_4', source: { coupon: couponId() } } as Partial<Stripe.Discount>,
     ]);
 
     await upsertSubscriptionFromStripe(subscription);
@@ -229,9 +233,8 @@ describe('upsertSubscriptionFromStripe — discount window (plan §3 bug fix)', 
 
     expect(insertParams[COL.introMonths]).toBe(PLATFORM_INTRO_MONTHS);
     expect(insertParams[COL.introEndsAt]).toEqual(computeIntroEndDate(STARTED_AT, PLATFORM_INTRO_MONTHS));
-    // `intro_amount` stores the discounted *price the merchant pays*, not the amount knocked off —
-    // list minus the intro coupon's `amount_off`.
-    expect(insertParams[COL.introAmount]).toBe(PLATFORM_INTRO_AMOUNT_CENTS);
+    // `intro_amount` is what a renewal costs inside the window, not the amount knocked off.
+    expect(insertParams[COL.introAmount]).toBe(renewsAt);
   });
 
   it('falls back to unknown (not NULL-by-accident) for an unexpanded id that matches nothing', async () => {

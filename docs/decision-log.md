@@ -1,5 +1,19 @@
 # Decision Log
 
+## 2026-12-25
+
+### Four faults found while testing the last 20 commits (3.29.1)
+
+- [x] The intro offer charges $1 in total, as the pricing page says. It charged $1 three times
+- [x] The Sync button works for stores that connected ShipStation by signing in
+- [x] A product with a $0 variant can be saved. It can be published if another variant has a price
+- [x] `npm run setup:local` reinstalls packages when the lockfile has changed
+- [ ] Take one subscription through Stripe test mode, and check the second invoice is $0.00
+- [ ] Look in Stripe for anyone charged a second or third dollar, and credit them
+
+**The advertised price won.** Changing the pricing page to $3 would have been simpler, but $1 in total is what
+merchants were promised, and what the billing plan already describes.
+
 ## 2026-12-24
 
 ### ShipStation connects with an API key again, on a simpler card (3.30.0)

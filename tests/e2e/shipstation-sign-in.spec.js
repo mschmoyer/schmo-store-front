@@ -65,6 +65,11 @@ test('a merchant connects by signing in, imports, and is asked to reconnect when
   await expect(page.getByText('Your connection is good')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByLabel(/ShipStation API key/)).toHaveCount(0);
 
+  await page.goto('/admin/products');
+  await page.getByRole('button', { name: 'Sync from ShipStation', exact: true }).click();
+  await expect(page.getByText('Sync finished')).toBeVisible({ timeout: 30_000 });
+  await page.goto('/admin/integrations');
+
   await db.query('UPDATE store_integrations SET oauth_rejected_at = now() WHERE store_id = $1', [rows[0].id]);
   await page.reload();
   await expect(page.getByText('ShipStation has signed you out')).toBeVisible({ timeout: 30_000 });

@@ -33,11 +33,11 @@ warn() { printf '  \033[33m!\033[0m %s\n' "$1"; }
 # 1. Node dependencies
 #-----------------------------------------------------------------------------
 step 'Node dependencies'
-if [ -d node_modules ] && [ -f node_modules/.package-lock.json ]; then
+if node scripts/deps-current.js; then
   ok 'already installed'
 else
-  # `npm ci` on a cold container; the result is baked into the cached image so
-  # later sessions skip straight past this.
+  # On a cold container, or when a pull changed the lockfile since the cached
+  # image was built. Otherwise later sessions skip straight past this.
   npm ci --no-audit --no-fund >/dev/null
   ok 'installed'
 fi

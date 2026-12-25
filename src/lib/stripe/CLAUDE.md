@@ -66,11 +66,11 @@ deliberately kept apart. Do not merge a code path across them.
 ```
 Flow A — platform billing ───────────────────────────────────────────────────
   /admin/billing → POST /api/billing/checkout { couponCode? }
-      → ensurePlatformPlan()            product + price + repeating intro coupon
+      → ensurePlatformPlan()            product + price + one-time intro price + intro coupon
       → resolve one discount, highest first:
             couponCode in this request  → ensureStripeCouponFor() (lazy resolve-or-create)
             coupon already attributed   → resolveActiveClaim()
-            neither                     → the intro coupon
+            neither                     → the intro coupon and its one-time $1 line
       → stripe.checkout.sessions.create (mode: 'subscription', discounts: [{coupon}])
       → merchant pays on Stripe
       → webhook: checkout.session.completed  → subscriptions (mirror)
@@ -112,7 +112,7 @@ Connect (payouts to merchants) ────────────────�
 | `stripe/client.ts` | Lazy SDK singleton, pinned API version, `isStripeConfigured`, typed not-configured error. | Construct `new Stripe(...)` anywhere else. Let the version float. |
 | `stripe/server-only.ts` | The client-bundle guard. | Route around it. |
 | `stripe/products.ts` | `PLATFORM_PLAN` definition, `ensurePlatformProduct`. | Hardcode ids. |
-| `stripe/prices.ts` | Resolve-or-create for price and intro coupon; `ensurePlatformPlan`. | Assume the objects exist. |
+| `stripe/prices.ts` | Resolve-or-create for both prices and the intro coupon; `ensurePlatformPlan`. | Assume the objects exist. |
 | `stripe/discounts.ts` | One-time `duration: 'once'`, `max_redemptions: 1` coupons for storefront discounts. | Reuse a coupon across sessions. |
 | `stripe/platform-coupons.ts` | Resolve-or-create for one platform signup coupon (flow A, `docs/plans/platform-coupons.md`): `ensureStripeCouponFor`, `describeStripeCouponFor`, `deriveSubscriptionParams`. | Set `max_redemptions` on the Stripe object — the redemption ledger enforces the cap. Reuse a coupon whose economics disagree with its row — throw instead. |
 | `stripe/connect.ts` | Express account create, account/dashboard links, capability summary. | Treat "returned from onboarding" as "onboarded" — read capabilities. |
@@ -123,7 +123,7 @@ Connect (payouts to merchants) ────────────────�
 | `billing/reservations.ts` | Holding units while a shopper pays: `holdStock`, `releaseHold`, `abandonHold`, `lockProducts`. A hold lasts the session (60 minutes) plus 10, and lapses by the clock with no job. | Take a stock lock before the product lock. |
 | `billing/cart-pricing.ts` | Subtotal/shipping/tax, Stripe line items, `assertStripeAmountMatches`. | Let a total reach Stripe unasserted. |
 | `billing/coupons.ts` | Storefront coupon validation and discount arithmetic. | |
-| `billing/intro-offer.ts` | The $1 × 3 months → $19.99 offer, in integer cents. | Re-derive the numbers inline. |
+| `billing/intro-offer.ts` | The $1 total for 3 months → $19.99 offer, in integer cents. | Re-derive the numbers inline. |
 | `billing/checkout-sessions.ts` | The server-priced snapshot the webhook consumes. | Recompute prices in the webhook. |
 | `billing/orders.ts` | `createPaidOrder` — order + items + inventory, one transaction. A paid order that came up short, or whose variant was deleted or changed SKU, is written and held (`fulfillment_hold_reason`). `recordRefund`. | Split it across transactions. Throw because of stock: the money has moved. |
 | `billing/payment-accounts.ts` | Connect mirror, `computeApplicationFeeCents`. | |
@@ -208,13 +208,16 @@ Handled (`HANDLED_EVENT_TYPES` in `stripe/webhooks.ts`). Everything else → 200
 
 ## The intro offer
 
-$1/month for 3 months, then $19.99/month. Represented as a **repeating Coupon**
-(`amount_off: 1899`, `duration: 'repeating'`, `duration_in_months: 3`) on a `unit_amount: 1999`
-monthly price — not a subscription schedule. `docs/payments.md` §1 explains why; do not "simplify"
-it into a schedule without reading that.
+**$1 in total** for 3 months, then $19.99/month. A **repeating Coupon** (`percent_off: 100`,
+`duration_in_months: 3`, `applies_to` the plan's product only) on a `unit_amount: 1999` monthly price,
+plus a **one-time $1 price on a product of its own**. `introCheckoutItems()` returns both, because
+either alone charges the wrong amount. Not a subscription schedule: `docs/payments.md` §1 says why.
+
+**Until 3.29.1 the coupon was $18.99 off and charged $1 three times**, while the site promised $1 in
+total. Merchants on that coupon (`LEGACY_INTRO_COUPON_ID`) keep it, and are shown what it charges.
 
 Constants live in `billing/intro-offer.ts` (`PLATFORM_LIST_AMOUNT_CENTS`,
-`PLATFORM_INTRO_AMOUNT_CENTS`, `PLATFORM_INTRO_MONTHS`). Derive from those in code; never inline a
+`PLATFORM_INTRO_TOTAL_CENTS`, `PLATFORM_INTRO_MONTHS`). Derive from those in code; never inline a
 literal. The figures above are documentation, and will go stale before the constants do.
 
 **A platform signup coupon replaces this offer outright** rather than stacking with it — see
@@ -317,7 +320,7 @@ A non-zero total below Stripe's $0.50 minimum is a different case and still retu
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Not functionally required today | The flow is redirect-based Checkout, so nothing publishable-key-dependent runs in the browser. Only `isStripePubliclyConfigured()` reads it, and that helper is exported but currently uncalled. Reserved for an embedded-Elements path that is not built. |
 | `STRIPE_PLATFORM_PRODUCT_ID` | Optional | Pins the product instead of resolving it. |
 | `STRIPE_PLATFORM_PRICE_ID` | Optional | Pins the price. |
-| `STRIPE_INTRO_COUPON_ID` | Optional | Pins the intro coupon; defaults to `rebelshops-intro-3mo`. |
+| `STRIPE_INTRO_COUPON_ID` | Optional | Pins the intro coupon; defaults to `rebelshops-intro-1usd-total`. The retired `rebelshops-intro-3mo` is ignored. |
 | `STRIPE_APPLICATION_FEE_BPS` | Optional | Default platform take rate in basis points. |
 | `NEXT_PUBLIC_APP_URL` | Yes | Success/cancel/return URLs. |
 

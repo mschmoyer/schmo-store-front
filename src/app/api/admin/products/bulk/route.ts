@@ -454,11 +454,16 @@ function updateForAction(
          * The "Needs attention" view is largely missing-price rows, which makes selecting all of
          * them and publishing an entirely natural thing to do.
          *
+         * A free variant makes the product's own price 0, so any priced variant counts as a price.
+         *
          * Rows without a price are simply not updated, and the per-row reporting below says why.
          */
         sql: `UPDATE products SET status = 'active', published_at = COALESCE(published_at, NOW()), updated_at = NOW()
               ${scope} AND status <> 'active'
-              AND COALESCE(sale_price, base_price, 0) > 0 RETURNING id`,
+              AND (COALESCE(sale_price, base_price, 0) > 0
+                   OR EXISTS (SELECT 1 FROM product_variants v
+                               WHERE v.store_id = $1 AND v.product_id = products.id
+                                 AND v.is_active AND v.base_price > 0)) RETURNING id`,
         params: base,
         skipReason: 'Set a price before publishing this product'
       };

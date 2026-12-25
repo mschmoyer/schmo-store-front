@@ -20,8 +20,7 @@ import {
   requiresPaymentMethod,
 } from '@/lib/billing/platform-coupons';
 import {
-  PLATFORM_INTRO_AMOUNT_CENTS,
-  PLATFORM_INTRO_MONTHS,
+  PLATFORM_INTRO_TOTAL_CENTS,
   PLATFORM_LIST_AMOUNT_CENTS,
   describeIntroOffer,
   formatCents,
@@ -150,13 +149,9 @@ export async function describePendingOffer(
   return {
     kind: 'intro',
     label: 'Intro pricing',
-    description: describeIntroOffer({
-      listAmountCents: PLATFORM_LIST_AMOUNT_CENTS,
-      introAmountCents: PLATFORM_INTRO_AMOUNT_CENTS,
-      introMonths: PLATFORM_INTRO_MONTHS,
-    }).headline,
-    amountDueTodayCents: PLATFORM_INTRO_AMOUNT_CENTS,
-    amountDueTodayFormatted: formatCents(PLATFORM_INTRO_AMOUNT_CENTS),
+    description: describeIntroOffer().headline,
+    amountDueTodayCents: PLATFORM_INTRO_TOTAL_CENTS,
+    amountDueTodayFormatted: formatCents(PLATFORM_INTRO_TOTAL_CENTS),
     listAmountFormatted: formatCents(PLATFORM_LIST_AMOUNT_CENTS),
     requiresPaymentMethod: true,
     code: null,

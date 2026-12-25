@@ -113,7 +113,7 @@ test.describe('the launch screen', () => {
     await walk(page, 'launch');
     const main = page.locator('main');
     await expect(main).toContainText('We haven’t charged you anything');
-    await expect(main).toContainText('$1/month for your first three months');
+    await expect(main).toContainText('$1 in total for your first three months');
     await expect(main).toContainText('$19.99/month');
     await expect(main).toContainText('Nothing on the storefront can be bought until you do');
   });
