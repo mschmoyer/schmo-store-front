@@ -284,6 +284,13 @@ describe('phone layout and saving', () => {
     expect(screen.getByRole('link', { name: 'Change stock' })).toHaveAttribute('href', '/admin/inventory?search=TEE');
   });
 
+  it('asks the inventory page for a draft, which it would otherwise leave out', async () => {
+    show({ is_active: false });
+    await openTab('Stock & shipping');
+    expect(screen.getByRole('link', { name: 'Change stock' }))
+      .toHaveAttribute('href', '/admin/inventory?search=TEE&is_active=all');
+  });
+
   it('lists every section in the picker with what it has to say', async () => {
     show({}, { statuses: { images: { text: 'No image', warn: true } }, variantsUnsaved: true });
     await userEvent.click(screen.getByRole('button', { name: /^Section:/ }));

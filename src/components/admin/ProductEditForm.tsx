@@ -749,6 +749,7 @@ export default function ProductEditForm({
                   onHand={product.on_hand ?? 0}
                   tracked={product.track_inventory ?? true}
                   sku={product.sku}
+                  draft={!product.is_active}
                   onOpenVariants={hasOptions ? openVariants : undefined}
                 />
 

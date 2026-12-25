@@ -2,6 +2,26 @@
 
 ## 2026-12-24
 
+### The admin leads with active products (3.29.0)
+
+**Problem**: the dashboard warned about old unshipped orders for products no longer on the site, and
+Inventory opened on everything a store had ever listed.
+
+- [x] The dashboard's unshipped warning and tile cover orders with at least one active product. The tile
+      says how many it left out, and both links open the same orders
+- [x] Orders has an **Active products only** switch, off unless the dashboard's link turned it on
+- [x] Products already opened on **Active** (3.26.0). Now every tab and card but Drafts and All counts
+      active products only, so Needs attention is no longer a list of drafts
+- [x] Inventory's active filter (3.26.0) starts on **Active products**, and its tabs and cards follow it
+- [x] An empty list offers to include inactive products, and a CSV import that creates drafts opens Drafts
+
+**Revenue and profit still cover every order.** Taking a product off sale does not undo what it earned.
+
+**One active product is enough to keep an order in the warning.** Leaving out a mixed order would hide
+something the merchant still sells.
+
+**The API still returns every variant by default.** Purchase orders pick from the same list.
+
 ### Sharing a store shows the store (3.28.0)
 
 **Problem**: a link to a store had no picture. On X it had ours, with our title and our offer under the

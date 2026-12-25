@@ -138,12 +138,21 @@ describe('Products', () => {
 it('Inventory remembers its view, filters and page size', () => {
   const { result } = open(useInventoryParams);
   expect(result.current.params.view).toBe('all');
-  change(() => result.current.update({ view: 'low', supplier_id: 'sup', is_active: 'true', limit: 100 }));
+  expect(new URLSearchParams(result.current.apiQuery).get('is_active')).toBe('true');
+  change(() => result.current.update({ view: 'low', supplier_id: 'sup', is_active: 'all', limit: 100 }));
   const again = open(useInventoryParams).result;
-  expect(again.current.params).toMatchObject({ supplierId: 'sup', isActive: 'true', limit: 100 });
-  expect(new URLSearchParams(again.current.apiQuery).get('is_active')).toBe('true');
+  expect(again.current.params).toMatchObject({ supplierId: 'sup', isActive: 'all', limit: 100 });
+  expect(new URLSearchParams(again.current.apiQuery).has('is_active')).toBe(false);
   change(() => again.current.clearFilters());
-  expect(again.current.params.isActive).toBe('');
+  expect(again.current.params).toMatchObject({ supplierId: '', isActive: 'all' });
+});
+
+it('Inventory cards open their view through the lenses they were counted with', () => {
+  const { result } = open(useInventoryParams, 'location_id=loc&is_active=all');
+  const { searchParams } = new URL(result.current.viewHref('oversold'), 'http://test');
+  expect(Object.fromEntries(searchParams)).toEqual({
+    view: 'oversold', state: 'oversold', is_active: 'all', location_id: 'loc'
+  });
 });
 
 it('the merchant list remembers its filter and sort, not whom was searched for', () => {

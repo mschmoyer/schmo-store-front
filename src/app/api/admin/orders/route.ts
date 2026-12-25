@@ -4,6 +4,7 @@ import { requireAuth } from '@/lib/auth/session';
 import {
   AGEING_THRESHOLD_DAYS,
   NOT_IN_SHIPSTATION_SQL,
+  ORDER_HAS_ACTIVE_PRODUCT_SQL,
   ORDER_HELD_SQL,
   ORDER_LIST_SELECT,
   ORDER_STATUSES,
@@ -28,11 +29,13 @@ import {
  *                waiting to be released, or `not_in_shipstation` (held orders are not in it).
  * - `ageing`     `true` to restrict to unshipped orders older than
  *                {@link AGEING_THRESHOLD_DAYS}.
+ * - `products`   `active` to leave out orders whose products are all inactive.
  * - `search`     order number, customer name, email, or tracking number.
  * - `page`       1-based. `limit` defaults to 25.
  *
  * The response also carries a `summary` block computed over the whole store,
- * not the current page, so the tiles do not change when you paginate.
+ * not the current page, so the tiles do not change when you paginate. Only
+ * `products` narrows it, so the tiles agree with the list under them.
  *
  * @param request - Next.js request; requires an authenticated admin session.
  * @returns `{ success, data: { orders, pagination, summary } }`.
@@ -51,8 +54,10 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get('status') || '';
     const search = (searchParams.get('search') || '').trim();
     const ageingOnly = searchParams.get('ageing') === 'true';
+    const scope = ['o.store_id = $1'];
+    if (searchParams.get('products') === 'active') scope.push(ORDER_HAS_ACTIVE_PRODUCT_SQL);
 
-    const conditions: string[] = ['o.store_id = $1'];
+    const conditions: string[] = [...scope];
     const params: (string | number)[] = [user.storeId];
     let i = 2;
 
@@ -154,7 +159,7 @@ export async function GET(request: NextRequest) {
            COUNT(*) FILTER (WHERE ${NOT_IN_SHIPSTATION_SQL})               AS not_in_shipstation,
            COUNT(*) FILTER (WHERE ${ORDER_HELD_SQL})                       AS held
          FROM orders o
-         WHERE store_id = $1`,
+         WHERE ${scope.join(' AND ')}`,
         [user.storeId, `{${ORDER_UNSHIPPED_STATUSES.join(',')}}`, AGEING_THRESHOLD_DAYS]
       ),
     ]);

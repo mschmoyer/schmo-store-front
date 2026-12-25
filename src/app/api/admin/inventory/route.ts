@@ -81,9 +81,9 @@ export async function GET(request: NextRequest) {
     const countSql = `SELECT COUNT(*)::int AS total ${from} ${where.sql}`;
 
     /*
-     * View counts are scoped to the store and the selected location, but not to the other filters —
-     * they label the tabs above the grid, and a tab whose count depended on which tab you were
-     * already on would be useless for navigating between them.
+     * View counts are scoped to the store, the selected location and active or not, but not to the
+     * other filters — they label the tabs above the grid, and a tab whose count depended on which
+     * tab you were already on would be useless for navigating between them.
      *
      * `uncosted_value` is deliberately absent: there is no honest way to value stock whose cost is
      * unknown. The count is reported instead, so the merchant can see how much of their valuation
@@ -102,6 +102,11 @@ export async function GET(request: NextRequest) {
       .map(([state, predicate]) => `COUNT(*) FILTER (WHERE ${predicate})::int AS ${state}`)
       .join(',\n        ');
 
+    const scope = buildInventoryWhere(user.storeId, {
+      locationId: filters.locationId,
+      isActive: filters.isActive
+    });
+
     const statsSql = `
       SELECT
         COUNT(*)::int AS total,
@@ -112,13 +117,20 @@ export async function GET(request: NextRequest) {
         COALESCE(SUM(CASE WHEN lv.on_hand > 0 AND (v.cost_price IS NULL OR v.cost_price <= 0)
                           THEN lv.on_hand ELSE 0 END), 0)::int                    AS uncosted_units
       ${from}
-      WHERE v.store_id = $1
+      ${scope.sql}
     `;
 
-    const [rowsResult, countResult, statsResult, locationsResult] = await Promise.all([
+    const [rowsResult, countResult, statsResult, inactiveResult, locationsResult] = await Promise.all([
       db.query(rowsSql, [...where.params, limit, offset]),
       db.query<{ total: number }>(countSql, where.params),
-      db.query(statsSql, where.params.slice(0, 2)),
+      db.query(statsSql, scope.params),
+      db.query<{ total: number }>(
+        `SELECT COUNT(*)::int AS total
+           FROM product_variants v
+           JOIN products p ON p.id = v.product_id AND p.store_id = v.store_id
+          WHERE v.store_id = $1 AND p.is_active IS NOT TRUE`,
+        [user.storeId]
+      ),
       db.query(
         `SELECT id, code, name, location_type, is_default, is_fulfillable
            FROM inventory_locations
@@ -175,6 +187,8 @@ export async function GET(request: NextRequest) {
             Object.keys(INVENTORY_STATE_SQL).map((state) => [state, Number(stats[state]) || 0])
           ),
           total: Number(stats.total) || 0,
+          /* Counted whatever the scope, so a grid showing active products can say what it left out. */
+          inactive: inactiveResult.rows[0]?.total ?? 0,
           oversold: Number(stats.oversold) || 0,
           outOfStock: Number(stats.out_of_stock) || 0,
           lowStock: Number(stats.low_stock) || 0,

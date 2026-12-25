@@ -172,6 +172,17 @@ adminAuthFixture.describe('Admin orders — filtering and lookup', () => {
     await expect(adminPage.getByText('cancelled').first()).toBeVisible();
   });
 
+  adminAuthFixture('the dashboard warning opens the orders it counted', async ({ adminPage }) => {
+    await adminPage.goto('/admin');
+    const tile = adminPage.getByRole('link', { name: /^Needs shipping/ });
+    const counted = Number(/Needs shipping\s*(\d+)/.exec(await tile.innerText())[1]);
+    await adminPage.getByRole('button', { name: 'Open orders' }).click();
+
+    await expect(adminPage).toHaveURL(/status=unshipped&products=active/);
+    await expect(adminPage.getByRole('switch', { name: 'Active products only' })).toBeChecked();
+    await expect(adminPage.locator('tbody tr')).toHaveCount(counted);
+  });
+
   adminAuthFixture('finds an order by number, for a "where is my package" email', async ({ adminPage }) => {
     const [oldest] = await ageingOrders();
     await adminPage.getByLabel('Search orders').fill(oldest.number);

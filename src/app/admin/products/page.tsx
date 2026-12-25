@@ -147,8 +147,9 @@ const STOCK_LABEL: Record<CatalogRow['stock_status'], string> = {
 export default function ProductsAdminPage(): React.ReactElement {
   const router = useRouter();
   const { user } = useAdmin();
-  const { params, update, setView, toggleSort, apiQuery, hasFilters, clearFilters } =
-    useCatalogParams();
+  const {
+    params, update, setView, includeInactive, toggleSort, apiQuery, hasFilters, clearFilters
+  } = useCatalogParams();
 
   const [rows, setRows] = useState<CatalogRow[]>([]);
   const [statistics, setStatistics] = useState<Statistics | null>(null);
@@ -428,6 +429,8 @@ export default function ProductsAdminPage(): React.ReactElement {
    * products are all drafts has to be told so, and shown the way to them. */
   const catalogEmpty = !hasFilters && (params.view === 'all' || statistics?.total === 0);
 
+  const viewIsActiveOnly = params.view !== 'all' && params.view !== 'draft';
+
   const showingFrom = total === 0 ? 0 : (params.page - 1) * params.limit + 1;
   const showingTo = Math.min(params.page * params.limit, total);
 
@@ -520,14 +523,14 @@ export default function ProductsAdminPage(): React.ReactElement {
               label="Stock value at cost"
               value={statistics.inventoryValueAtCost}
               format="currency"
-              meta="What the shelf is worth"
+              meta="Active products on the shelf"
               href="/admin/inventory"
             />
             <StatCard
               label="Needs attention"
               value={statistics.incomplete}
               tone={statistics.incomplete > 0 ? 'warning' : 'neutral'}
-              meta="Listings missing images, copy or a price"
+              meta="Active listings missing images, copy or a price"
               href="/admin/products?view=incomplete"
             />
           </StatGrid>
@@ -677,7 +680,9 @@ export default function ProductsAdminPage(): React.ReactElement {
               catalogEmpty
                 ? 'Sync your ShipStation catalogue, or add a product by hand.'
                 : hasFilters
-                  ? 'Try a different view, or clear the filters.'
+                  ? viewIsActiveOnly
+                    ? 'This view shows active products only.'
+                    : 'Try a different view, or clear the filters.'
                   : `There may be products outside the ${CATALOG_VIEWS[params.view].label} view.`
             }
             action={
@@ -686,9 +691,16 @@ export default function ProductsAdminPage(): React.ReactElement {
                   Add product
                 </Button>
               ) : hasFilters ? (
-                <Button variant="default" onClick={clearFilters}>
-                  Clear filters
-                </Button>
+                <Group gap="xs" justify="center">
+                  {viewIsActiveOnly && (
+                    <Button variant="default" onClick={includeInactive}>
+                      Include inactive products
+                    </Button>
+                  )}
+                  <Button variant="default" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                </Group>
               ) : (
                 <Button variant="default" onClick={() => setView('all')}>
                   Show all products
@@ -973,7 +985,11 @@ export default function ProductsAdminPage(): React.ReactElement {
       <ImportModal
         opened={importOpen}
         onClose={() => setImportOpen(false)}
-        onImported={load}
+        onImported={async (created) => {
+          /* New rows arrive as drafts, which every other view but All leaves out. */
+          if (created > 0 && viewIsActiveOnly) setView('draft');
+          else await load();
+        }}
       />
     </Stack>
   );

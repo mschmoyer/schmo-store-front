@@ -4,6 +4,7 @@ import { requireAuth } from '@/lib/auth/session';
 import {
   AGEING_THRESHOLD_DAYS,
   GROSS_PROFIT_QUERY,
+  ORDER_HAS_ACTIVE_PRODUCT_SQL,
   ORDER_UNSHIPPED_STATUSES,
   mapGrossProfitRow,
   periodDelta,
@@ -230,6 +231,10 @@ export async function GET(request: NextRequest) {
        *   CURRENT_DATE - created_at::date FROM orders
        *   WHERE store_id = '650e8400-…0001' AND status IN ('pending','processing');
        *   -> BCA-1014 73d, BCA-1011 69d, BCA-1004 66d, BCA-1001 63d, BCA-1020 61d
+       *
+       * Only orders with an active product count. The rest are counted apart, so a paid order is
+       * never dropped without a trace. Money and profit above still cover every order: hiding a
+       * product must not rewrite what the store has earned.
        */
       db.query<{
         unshipped_count: string;
@@ -237,17 +242,25 @@ export async function GET(request: NextRequest) {
         ageing_count: string;
         ageing_value: string;
         oldest_unshipped_days: string | null;
+        inactive_unshipped_count: string;
       }>(`
         SELECT
-          COUNT(*)                                           as unshipped_count,
-          COALESCE(SUM(total_amount), 0)                     as unshipped_value,
-          COUNT(*) FILTER (WHERE created_at < CURRENT_DATE - $3::int)
+          COUNT(*) FILTER (WHERE has_active)                 as unshipped_count,
+          COALESCE(SUM(total_amount) FILTER (WHERE has_active), 0)
+                                                             as unshipped_value,
+          COUNT(*) FILTER (WHERE has_active AND created_at < CURRENT_DATE - $3::int)
                                                              as ageing_count,
-          COALESCE(SUM(total_amount) FILTER (WHERE created_at < CURRENT_DATE - $3::int), 0)
-                                                             as ageing_value,
-          MAX(CURRENT_DATE - created_at::date)               as oldest_unshipped_days
-        FROM orders
-        WHERE store_id = $1 AND status = ANY($2::text[])
+          COALESCE(SUM(total_amount) FILTER (
+            WHERE has_active AND created_at < CURRENT_DATE - $3::int
+          ), 0)                                              as ageing_value,
+          MAX(CURRENT_DATE - created_at::date) FILTER (WHERE has_active)
+                                                             as oldest_unshipped_days,
+          COUNT(*) FILTER (WHERE NOT has_active)             as inactive_unshipped_count
+        FROM (
+          SELECT o.total_amount, o.created_at, ${ORDER_HAS_ACTIVE_PRODUCT_SQL} AS has_active
+            FROM orders o
+           WHERE o.store_id = $1 AND o.status = ANY($2::text[])
+        ) unshipped
       `, [user.storeId, `{${ORDER_UNSHIPPED_STATUSES.join(',')}}`, AGEING_THRESHOLD_DAYS])
     ]);
     
@@ -346,6 +359,7 @@ export async function GET(request: NextRequest) {
         ageingCount: parseInt(String(orderOps.rows[0]?.ageing_count || '0')),
         ageingValue: parseFloat(String(orderOps.rows[0]?.ageing_value || '0')),
         oldestUnshippedDays: parseInt(String(orderOps.rows[0]?.oldest_unshipped_days || '0')),
+        inactiveUnshippedCount: parseInt(String(orderOps.rows[0]?.inactive_unshipped_count || '0')),
         ageingThresholdDays: AGEING_THRESHOLD_DAYS,
       }
     };
