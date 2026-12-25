@@ -14,6 +14,16 @@ export const PLATFORM_FLAGS = {
     description:
       'Merchants can sign in to ShipStation instead of pasting an API key. ShipStation has to approve our address first, and this checks that before it turns on.',
   },
+  mcp_operators: {
+    name: 'Claude and ChatGPT, for operators only',
+    description:
+      'Operators can connect their own stores to Claude and ChatGPT, to try it on the live site. Merchants see nothing.',
+  },
+  mcp_everyone: {
+    name: 'Claude and ChatGPT, for every merchant',
+    description:
+      'Merchants can connect Claude and ChatGPT, and see the docs and the links to them. With this and the switch above both off, every connection stops working at once.',
+  },
 } as const;
 
 /** The name of a switch. */
