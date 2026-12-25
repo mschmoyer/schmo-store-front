@@ -26,10 +26,10 @@ import {
 import { canStartNewSubscription, describeLapse, isLapsedStatus } from '@/lib/billing/grace';
 import { resolveActiveClaim } from '@/lib/billing/coupon-claims';
 import {
-  PLATFORM_INTRO_AMOUNT_CENTS,
-  PLATFORM_INTRO_MONTHS,
+  LEGACY_INTRO_COUPON_ID,
   PLATFORM_LIST_AMOUNT_CENTS,
   describeIntroOffer,
+  describeLegacyIntroOffer,
   formatCents,
   resolveIntroCouponId,
 } from '@/lib/billing/intro-offer';
@@ -75,15 +75,12 @@ async function describeActiveDiscount(
   const endsAt = subscription.introEndsAt;
   const stillOpen = endsAt !== null && endsAt.getTime() > Date.now();
 
-  if (couponId === resolveIntroCouponId()) {
+  const isLegacyIntro = couponId === LEGACY_INTRO_COUPON_ID;
+  if (isLegacyIntro || couponId === resolveIntroCouponId()) {
     return {
       kind: 'intro',
       label: 'Intro pricing',
-      description: describeIntroOffer({
-        listAmountCents: PLATFORM_LIST_AMOUNT_CENTS,
-        introAmountCents: PLATFORM_INTRO_AMOUNT_CENTS,
-        introMonths: PLATFORM_INTRO_MONTHS,
-      }).headline,
+      description: isLegacyIntro ? describeLegacyIntroOffer() : describeIntroOffer().headline,
       active: stillOpen,
       endsAt: endsAt?.toISOString() ?? null,
     };

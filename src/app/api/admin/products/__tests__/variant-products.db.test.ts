@@ -46,14 +46,14 @@ const draft = (size: string, over: Record<string, unknown> = {}) => ({
   allowBackorder: false, imageMediaId: null, isActive: true, ...over,
 });
 
-async function sized(): Promise<string> {
+async function sized(small: Record<string, unknown> = {}, medium: Record<string, unknown> = {}): Promise<string> {
   const id = await product();
   const before = (await readProductVariants(storeId, id))!;
   const response = await variantsPut(
     request('PUT', {
       version: before.version,
       options: [{ name: 'Size', values: ['S', 'M'].map((value) => ({ value, swatch: null })) }],
-      variants: [draft('S', { id: before.variants[0].id }), draft('M')],
+      variants: [draft('S', { id: before.variants[0].id, ...small }), draft('M', medium)],
     }),
     context(id)
   );
@@ -138,6 +138,32 @@ async function hold(productId: string, expires: string, released = false): Promi
     const id = await product();
     expect((await PUT(request('PUT', { base_price: 31 }), context(id))).status).toBe(200);
     expect(Number((await row(id)).base_price)).toBe(31);
+  });
+
+  it('saves and publishes a product with a free variant, but not one with nothing priced', async () => {
+    const save = async (id: string, status: string) =>
+      (await PUT(request('PUT', { name: 'Renamed', status }), context(id))).status;
+    const publish = async (id: string) => {
+      await bulk(request('POST', { action: 'publish', product_ids: [id] }));
+      return (await row(id)).status;
+    };
+
+    const partlyFree = await sized({ priceCents: 0 });
+    expect(Number((await row(partlyFree)).base_price)).toBe(0);
+    expect(await save(partlyFree, 'active')).toBe(200);
+    expect(await save(partlyFree, 'draft')).toBe(200);
+    expect(await save(partlyFree, 'active')).toBe(200);
+    expect(await save(partlyFree, 'draft')).toBe(200);
+    expect(await publish(partlyFree)).toBe('active');
+
+    const allFree = await sized({ priceCents: 0 }, { priceCents: 0 });
+    expect(await save(allFree, 'active')).toBe(200);
+    expect(await save(allFree, 'draft')).toBe(200);
+    expect(await save(allFree, 'active')).toBe(400);
+    expect(await publish(allFree)).toBe('draft');
+
+    // A later test counts this store's active products.
+    await db.query('DELETE FROM products WHERE id = ANY($1::uuid[])', [[partlyFree, allFree]]);
   });
 
   it('goes back to one editable variant when options are removed', async () => {

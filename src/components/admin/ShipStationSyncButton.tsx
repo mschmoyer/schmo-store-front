@@ -22,6 +22,14 @@ import { notifications } from '@mantine/notifications';
 import { showSyncWarnings } from '@/components/admin/sync-warnings';
 import { IconRefresh } from '@tabler/icons-react';
 
+/** What the button reads from `/api/admin/integrations`. A store has a key or a sign-in, never both. */
+interface IntegrationSummary {
+  integrationType: string;
+  isActive: boolean;
+  hasApiKey: boolean;
+  signedIn?: boolean;
+}
+
 /** Which sync this button triggers, and where it posts. */
 export interface ShipStationSyncButtonProps {
   /** Endpoint to POST. Defaults to the products sync. */
@@ -65,12 +73,12 @@ export function ShipStationSyncButton({
         return;
       }
       const payload = (await response.json()) as {
-        data?: { integrations?: { integrationType: string; isActive: boolean; hasApiKey: boolean }[] };
-        integrations?: { integrationType: string; isActive: boolean; hasApiKey: boolean }[];
+        data?: { integrations?: IntegrationSummary[] };
+        integrations?: IntegrationSummary[];
       };
       const list = payload.data?.integrations ?? payload.integrations ?? [];
       const shipstation = list.find(entry => entry.integrationType === 'shipstation');
-      setConnected(Boolean(shipstation?.isActive && shipstation?.hasApiKey));
+      setConnected(Boolean(shipstation?.isActive && (shipstation.hasApiKey || shipstation.signedIn)));
     } catch {
       setConnected(false);
     }

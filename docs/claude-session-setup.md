@@ -42,13 +42,13 @@ Measured on a warm container:
 | 24 migrations + demo seed (`dev-local --setup`) | ~1.5s |
 | `next dev` ready | <1s (first page compile ~7s) |
 | Full Chromium e2e suite, 134 tests | ~6min |
-| `npm ci` on a cold container | 1–2min, and only once per container |
+| `npm ci` on a cold container, or after the lockfile changes | 1–2min |
 
 ## What the setup script does
 
 `scripts/setup-local-stack.sh`, in order, skipping whatever is already true:
 
-1. `npm ci` when `node_modules` is absent.
+1. `npm ci` when `node_modules` is absent or does not match `package-lock.json`.
 2. Starts the Postgres cluster, creating one with `pg_createcluster` if the
    image has none.
 3. Gives the `postgres` role a password and creates the `rebelshops` database —

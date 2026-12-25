@@ -1,62 +1,32 @@
 import {
-  PLATFORM_INTRO_AMOUNT_CENTS,
+  DEFAULT_INTRO_COUPON_ID,
+  LEGACY_INTRO_COUPON_ID,
   PLATFORM_INTRO_MONTHS,
+  PLATFORM_INTRO_TOTAL_CENTS,
   PLATFORM_LIST_AMOUNT_CENTS,
   buildIntroInvoiceSchedule,
-  computeFirstChargeAmount,
-  computeIntroCouponAmountOff,
   computeIntroEndDate,
-  computeIntroWindowTotal,
   describeIntroOffer,
+  describeLegacyIntroOffer,
   formatCents,
+  resolveIntroCouponId,
 } from '../intro-offer';
+import { INTRO_MONTHS, INTRO_TOTAL, MONTHLY_PRICE, TWELVE_MONTH } from '@/components/marketing/data/pricing';
 
-describe('platform intro offer: $1 for 3 months, then $19.99/month', () => {
-  it('defines the offer in whole cents', () => {
-    expect(PLATFORM_LIST_AMOUNT_CENTS).toBe(1999);
-    expect(PLATFORM_INTRO_AMOUNT_CENTS).toBe(100);
-    expect(PLATFORM_INTRO_MONTHS).toBe(3);
+describe('platform intro offer: $1 in total for 3 months, then $19.99/month', () => {
+  it('charges $1.00 once, nothing for two months, then the list price', () => {
+    expect(buildIntroInvoiceSchedule(6).map((invoice) => invoice.amountDue)).toEqual([
+      100, 0, 0, 1999, 1999, 1999,
+    ]);
   });
 
-  it('derives a coupon amount_off of $18.99', () => {
-    expect(computeIntroCouponAmountOff()).toBe(1899);
-    expect(PLATFORM_LIST_AMOUNT_CENTS - computeIntroCouponAmountOff()).toBe(100);
-  });
+  it('charges what the pricing page advertises', () => {
+    expect(PLATFORM_INTRO_TOTAL_CENTS).toBe(INTRO_TOTAL * 100);
+    expect(PLATFORM_INTRO_MONTHS).toBe(INTRO_MONTHS);
+    expect(formatCents(PLATFORM_LIST_AMOUNT_CENTS)).toBe(`$${MONTHLY_PRICE}`);
 
-  it('charges exactly $1.00 on each of the first three invoices', () => {
-    const schedule = buildIntroInvoiceSchedule(3);
-
-    expect(schedule).toHaveLength(3);
-    schedule.forEach((invoice) => {
-      expect(invoice.isIntro).toBe(true);
-      expect(invoice.discountAmount).toBe(1899);
-      expect(invoice.amountDue).toBe(100);
-      expect(formatCents(invoice.amountDue)).toBe('$1.00');
-    });
-  });
-
-  it('charges the full $19.99 from the fourth invoice onwards', () => {
-    const schedule = buildIntroInvoiceSchedule(6);
-
-    expect(schedule.slice(3).map((invoice) => invoice.amountDue)).toEqual([1999, 1999, 1999]);
-    expect(schedule.slice(3).every((invoice) => invoice.discountAmount === 0)).toBe(true);
-    expect(formatCents(schedule[3].amountDue)).toBe('$19.99');
-  });
-
-  it('charges $1.00 at checkout and $3.00 across the intro window', () => {
-    expect(computeFirstChargeAmount()).toBe(100);
-    expect(computeIntroWindowTotal()).toBe(300);
-    expect(formatCents(computeIntroWindowTotal())).toBe('$3.00');
-  });
-
-  it('never loses a cent to floating point across a year of billing', () => {
-    const twelveMonths = buildIntroInvoiceSchedule(12);
-    const total = twelveMonths.reduce((sum, invoice) => sum + invoice.amountDue, 0);
-
-    // 3 x $1.00 + 9 x $19.99 = $3.00 + $179.91 = $182.91
-    expect(total).toBe(300 + 9 * 1999);
-    expect(formatCents(total)).toBe('$182.91');
-    expect(Number.isInteger(total)).toBe(true);
+    const year = buildIntroInvoiceSchedule(12).reduce((sum, invoice) => sum + invoice.amountDue, 0);
+    expect(formatCents(year)).toBe(`$${TWELVE_MONTH.rebelTotal}`);
   });
 
   it('ends the intro window three months after the start date', () => {
@@ -64,45 +34,35 @@ describe('platform intro offer: $1 for 3 months, then $19.99/month', () => {
     expect(computeIntroEndDate(start).toISOString()).toBe('2026-04-15T12:00:00.000Z');
   });
 
-  it('rejects an offer whose intro price exceeds the list price', () => {
-    expect(() =>
-      computeIntroCouponAmountOff({
-        listAmountCents: 100,
-        introAmountCents: 1999,
-        introMonths: 3,
-      })
-    ).toThrow(/cannot exceed/i);
-  });
-
-  it('rejects non-integer money', () => {
-    expect(() =>
-      computeIntroCouponAmountOff({
-        listAmountCents: 19.99,
-        introAmountCents: 1,
-        introMonths: 3,
-      })
-    ).toThrow(/integer cents/i);
+  it.each([
+    [{ listAmountCents: 100, introTotalCents: 1999, introMonths: 3 }, /cannot exceed/i],
+    [{ listAmountCents: 19.99, introTotalCents: 1, introMonths: 3 }, /integer cents/i],
+  ])('rejects an offer that cannot be charged: %j', (spec, message) => {
+    expect(() => buildIntroInvoiceSchedule(3, spec)).toThrow(message);
   });
 
   it('describes the offer without the UI doing arithmetic', () => {
     const summary = describeIntroOffer();
+    expect(summary.headline).toBe('$1.00 in total for 3 months, then $19.99 a month');
+    expect(summary.finePrint).toContain('$1.00 today and nothing more until month 4');
+    expect(describeLegacyIntroOffer()).toBe('$1.00 a month for 3 months, then $19.99 a month');
+  });
+});
 
-    expect(summary.introPrice).toBe('$1.00');
-    expect(summary.listPrice).toBe('$19.99');
-    expect(summary.introMonths).toBe(3);
-    expect(summary.firstCharge).toBe('$1.00');
-    expect(summary.introWindowTotal).toBe('$3.00');
-    expect(summary.headline).toBe('$1.00 a month for 3 months, then $19.99 a month');
-    expect(summary.finePrint).toContain('$1.00 today');
-    expect(summary.finePrint).toContain('month 4');
+describe('resolveIntroCouponId', () => {
+  const before = process.env.STRIPE_INTRO_COUPON_ID;
+  afterEach(() => {
+    if (before === undefined) delete process.env.STRIPE_INTRO_COUPON_ID;
+    else process.env.STRIPE_INTRO_COUPON_ID = before;
   });
 
-  it('supports a different offer shape without changing the maths', () => {
-    const spec = { listAmountCents: 4900, introAmountCents: 900, introMonths: 2 };
-
-    expect(computeIntroCouponAmountOff(spec)).toBe(4000);
-    expect(buildIntroInvoiceSchedule(3, spec).map((invoice) => invoice.amountDue)).toEqual([
-      900, 900, 4900,
-    ]);
+  it.each([
+    ['', DEFAULT_INTRO_COUPON_ID],
+    ['my-coupon', 'my-coupon'],
+    // Honouring this pin would refuse every new subscription.
+    [LEGACY_INTRO_COUPON_ID, DEFAULT_INTRO_COUPON_ID],
+  ])('reads %p as %p', (configured, expected) => {
+    process.env.STRIPE_INTRO_COUPON_ID = configured;
+    expect(resolveIntroCouponId()).toBe(expected);
   });
 });

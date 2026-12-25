@@ -563,7 +563,7 @@ STRIPE_WEBHOOK_SECRET=whsec_...           # per endpoint, per environment
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_...
 STRIPE_PLATFORM_PRODUCT_ID=               # optional; otherwise resolved or created
 STRIPE_PLATFORM_PRICE_ID=                 # optional
-STRIPE_INTRO_COUPON_ID=                   # optional; defaults to rebelshops-intro-3mo
+STRIPE_INTRO_COUPON_ID=                   # optional; defaults to rebelshops-intro-1usd-total
 STRIPE_APPLICATION_FEE_BPS=               # optional platform take rate
 
 # Scheduled work

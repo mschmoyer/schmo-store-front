@@ -8,9 +8,9 @@
  *
  * "$1 for the first 3 months, then $19.99/month."
  *
- * It is modelled in Stripe as **one recurring monthly price of $19.99** plus **one Coupon with
- * `amount_off = 1899`, `duration = 'repeating'`, `duration_in_months = 3`**. See
- * `docs/payments.md` for why this representation was chosen over a subscription schedule.
+ * It is $1 in total, not $1 a month. In Stripe: **one recurring price of $19.99**, **a Coupon taking
+ * 100% off that plan for 3 months**, and **a one-time $1 line** on the first invoice. See
+ * `docs/payments.md` for why.
  *
  * All amounts are integers in the smallest currency unit (cents). Floating point never touches a
  * money value in this file.
@@ -22,22 +22,35 @@ export const PLATFORM_CURRENCY = 'usd';
 /** Recurring list price after the intro window: $19.99/month. */
 export const PLATFORM_LIST_AMOUNT_CENTS = 1999;
 
-/** Effective price during the intro window: $1.00/month. */
-export const PLATFORM_INTRO_AMOUNT_CENTS = 100;
+/** What the whole intro window costs, charged once at checkout: $1.00. */
+export const PLATFORM_INTRO_TOTAL_CENTS = 100;
 
-/** Number of monthly invoices the intro discount applies to. */
+/** Number of monthly invoices the intro coupon applies to. */
 export const PLATFORM_INTRO_MONTHS = 3;
 
 /** Default id of the Stripe Coupon implementing the intro offer. Override with `STRIPE_INTRO_COUPON_ID`. */
-export const DEFAULT_INTRO_COUPON_ID = 'rebelshops-intro-3mo';
+export const DEFAULT_INTRO_COUPON_ID = 'rebelshops-intro-1usd-total';
+
+/**
+ * The coupon sold until 3.29.0, which charged $1 on each of three invoices. Stripe coupons cannot be
+ * edited, so it is retired rather than changed, and merchants still on it must be described truthfully.
+ */
+export const LEGACY_INTRO_COUPON_ID = 'rebelshops-intro-3mo';
+
+/** What {@link LEGACY_INTRO_COUPON_ID} charges on each of its invoices, in cents. */
+export const LEGACY_INTRO_MONTHLY_CENTS = 100;
 
 /**
  * The intro coupon id this deployment uses.
  *
+ * An environment still pinned to the retired coupon gets the default: honouring the pin would refuse
+ * every new subscription.
+ *
  * @returns The configured coupon id, or the default.
  */
 export function resolveIntroCouponId(): string {
-  return process.env.STRIPE_INTRO_COUPON_ID?.trim() || DEFAULT_INTRO_COUPON_ID;
+  const configured = process.env.STRIPE_INTRO_COUPON_ID?.trim();
+  return configured && configured !== LEGACY_INTRO_COUPON_ID ? configured : DEFAULT_INTRO_COUPON_ID;
 }
 
 /** A single invoice in the modelled billing timeline. */
@@ -46,6 +59,8 @@ export interface IntroInvoice {
   readonly month: number;
   /** Undiscounted amount for the period, in cents. */
   readonly listAmount: number;
+  /** One-time intro charge on this invoice, in cents. Only ever on the first. */
+  readonly introChargeAmount: number;
   /** Discount applied to this invoice, in cents. */
   readonly discountAmount: number;
   /** What the customer is actually charged, in cents. */
@@ -58,44 +73,38 @@ export interface IntroInvoice {
 export interface IntroOfferSpec {
   /** Undiscounted recurring amount in cents. */
   readonly listAmountCents: number;
-  /** Amount the customer pays per invoice during the intro window, in cents. */
-  readonly introAmountCents: number;
-  /** How many invoices the intro discount covers. */
+  /** What the whole intro window costs, in cents. */
+  readonly introTotalCents: number;
+  /** How many invoices the intro coupon covers. */
   readonly introMonths: number;
 }
 
 /** The default RebelShops plan spec. */
 export const PLATFORM_INTRO_OFFER: IntroOfferSpec = {
   listAmountCents: PLATFORM_LIST_AMOUNT_CENTS,
-  introAmountCents: PLATFORM_INTRO_AMOUNT_CENTS,
+  introTotalCents: PLATFORM_INTRO_TOTAL_CENTS,
   introMonths: PLATFORM_INTRO_MONTHS,
 };
 
 /**
- * Compute the `amount_off` a Stripe Coupon needs so that each intro invoice settles at exactly the
- * intro amount.
+ * Refuse an offer that is not whole cents or costs more than a month at list price.
  *
  * @param spec - The offer definition.
- * @returns The coupon `amount_off` in cents.
- * @throws Error when the amounts are not usable integers or the intro price exceeds list price.
+ * @throws Error when the amounts cannot be charged as described.
  */
-export function computeIntroCouponAmountOff(spec: IntroOfferSpec = PLATFORM_INTRO_OFFER): number {
-  const { listAmountCents, introAmountCents } = spec;
-
-  if (!Number.isInteger(listAmountCents) || !Number.isInteger(introAmountCents)) {
+function assertValidOffer({ listAmountCents, introTotalCents }: IntroOfferSpec): void {
+  if (!Number.isInteger(listAmountCents) || !Number.isInteger(introTotalCents)) {
     throw new Error('Intro offer amounts must be integer cents');
   }
   if (listAmountCents <= 0) {
     throw new Error('List amount must be greater than zero');
   }
-  if (introAmountCents < 0) {
-    throw new Error('Intro amount cannot be negative');
+  if (introTotalCents < 0) {
+    throw new Error('Intro total cannot be negative');
   }
-  if (introAmountCents > listAmountCents) {
-    throw new Error('Intro amount cannot exceed the list amount');
+  if (introTotalCents > listAmountCents) {
+    throw new Error('Intro total cannot exceed the list amount');
   }
-
-  return listAmountCents - introAmountCents;
 }
 
 /**
@@ -109,43 +118,25 @@ export function buildIntroInvoiceSchedule(
   months = PLATFORM_INTRO_MONTHS + 2,
   spec: IntroOfferSpec = PLATFORM_INTRO_OFFER
 ): IntroInvoice[] {
-  const discount = computeIntroCouponAmountOff(spec);
+  assertValidOffer(spec);
   const schedule: IntroInvoice[] = [];
 
   for (let month = 1; month <= months; month += 1) {
     const isIntro = month <= spec.introMonths;
-    const discountAmount = isIntro ? discount : 0;
+    const discountAmount = isIntro ? spec.listAmountCents : 0;
+    const introChargeAmount = month === 1 ? spec.introTotalCents : 0;
 
     schedule.push({
       month,
       listAmount: spec.listAmountCents,
+      introChargeAmount,
       discountAmount,
-      amountDue: spec.listAmountCents - discountAmount,
+      amountDue: spec.listAmountCents + introChargeAmount - discountAmount,
       isIntro,
     });
   }
 
   return schedule;
-}
-
-/**
- * Total the customer pays across the whole intro window.
- *
- * @param spec - The offer definition.
- * @returns Total in cents ($3.00 for the default plan).
- */
-export function computeIntroWindowTotal(spec: IntroOfferSpec = PLATFORM_INTRO_OFFER): number {
-  return spec.introAmountCents * spec.introMonths;
-}
-
-/**
- * Amount charged the moment the merchant completes Checkout.
- *
- * @param spec - The offer definition.
- * @returns The first invoice amount in cents.
- */
-export function computeFirstChargeAmount(spec: IntroOfferSpec = PLATFORM_INTRO_OFFER): number {
-  return buildIntroInvoiceSchedule(1, spec)[0].amountDue;
 }
 
 /**
@@ -180,11 +171,9 @@ export function formatCents(cents: number, currency: string = PLATFORM_CURRENCY)
 
 /** Human-readable summary of the offer, safe to render anywhere. */
 export interface IntroOfferSummary {
-  readonly introPrice: string;
+  readonly introTotal: string;
   readonly listPrice: string;
   readonly introMonths: number;
-  readonly introWindowTotal: string;
-  readonly firstCharge: string;
   readonly headline: string;
   readonly finePrint: string;
 }
@@ -200,19 +189,28 @@ export function describeIntroOffer(
   spec: IntroOfferSpec = PLATFORM_INTRO_OFFER,
   currency: string = PLATFORM_CURRENCY
 ): IntroOfferSummary {
-  const introPrice = formatCents(spec.introAmountCents, currency);
+  const introTotal = formatCents(spec.introTotalCents, currency);
   const listPrice = formatCents(spec.listAmountCents, currency);
 
   return {
-    introPrice,
+    introTotal,
     listPrice,
     introMonths: spec.introMonths,
-    introWindowTotal: formatCents(computeIntroWindowTotal(spec), currency),
-    firstCharge: formatCents(computeFirstChargeAmount(spec), currency),
-    headline: `${introPrice} a month for ${spec.introMonths} months, then ${listPrice} a month`,
+    headline: `${introTotal} in total for ${spec.introMonths} months, then ${listPrice} a month`,
     finePrint:
-      `You are charged ${introPrice} today and ${introPrice} on each of the next ` +
-      `${spec.introMonths - 1} monthly renewals. From month ${spec.introMonths + 1} the price is ` +
-      `${listPrice} a month. Cancel any time.`,
+      `You are charged ${introTotal} today and nothing more until month ${spec.introMonths + 1}, ` +
+      `when the price becomes ${listPrice} a month. Cancel any time.`,
   };
+}
+
+/**
+ * Describe the retired offer to a merchant who is still on it.
+ *
+ * @returns The offer sentence.
+ */
+export function describeLegacyIntroOffer(): string {
+  return (
+    `${formatCents(LEGACY_INTRO_MONTHLY_CENTS)} a month for ${PLATFORM_INTRO_MONTHS} months, ` +
+    `then ${formatCents(PLATFORM_LIST_AMOUNT_CENTS)} a month`
+  );
 }
