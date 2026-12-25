@@ -5,6 +5,8 @@ import { StorefrontShell } from '@/components/store/StorefrontShell';
 import { SectionList } from '@/components/store/sections';
 import { SectionHeading, StoreBand, StoreContainer } from '@/components/store/ui';
 import { storefrontUrl } from '@/lib/seo/siteUrl';
+import { getPublicShare } from '@/lib/social-preview/load';
+import { storeShareTags } from '@/lib/social-preview/metadata';
 import { withoutRetiredSamples } from '@/lib/storefront-theme';
 import { getDraftPage, getPublishedPage } from '@/lib/storefront-theme/pages.db';
 
@@ -49,23 +51,23 @@ async function readPage(storeId: string, pageSlug: string, isPreview: boolean) {
  */
 export async function generateMetadata({ params }: StorePageProps): Promise<Metadata> {
   const { storeSlug, pageSlug } = await params;
-  const result = await loadStorefront(storeSlug);
-  if (!result.ok) return {};
+  const share = await getPublicShare(storeSlug);
+  if (!share) return {};
 
-  const { store } = result.data;
+  const { store } = share;
   const page = await getPublishedPage(store.id, pageSlug);
   if (!page) return {};
 
   const title = page.seo.metaTitle || page.title;
   const description = page.seo.metaDescription || undefined;
   // Its own, or it inherits the layout's and tells Google it is a copy of the shop's home page.
-  const canonical = storefrontUrl(store.storeSlug, `/pages/${pageSlug}`);
+  const canonical = storefrontUrl(store.storeSlug, `/pages/${page.slug}`);
 
   return {
     title,
     description,
     alternates: { canonical },
-    openGraph: { title, description, type: 'website', siteName: store.storeName, url: canonical },
+    ...storeShareTags(share, { title, description, url: canonical }),
     ...(page.seo.noindex ? { robots: { index: false, follow: false } } : {}),
   };
 }

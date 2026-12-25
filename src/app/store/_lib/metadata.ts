@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 
 import { storefrontUrl } from '@/lib/seo/siteUrl';
-import { ICON_SIZES, shopIcons, shopTitle, type ResolvedTheme } from '@/lib/storefront-theme';
-
-import type { StoreRecord } from './types';
+import { shareDefaults, type ShareContext } from '@/lib/social-preview/content';
+import { storeShareTags } from '@/lib/social-preview/metadata';
+import { ICON_SIZES, shopIcons, shopTitle } from '@/lib/storefront-theme';
 
 /**
  * What a shop's pages say about themselves to a browser, a phone and a search engine.
@@ -13,20 +13,21 @@ import type { StoreRecord } from './types';
  * picture on a shared link, our keywords and our name as publisher. A field added to
  * `LandingPageMeta` has to be answered here too.
  *
- * @param store - The shop
- * @param theme - Its published theme
- * @returns Metadata for the shop's layout. Pages replace the title and the canonical address
+ * @param share - The shop, its published theme and its link preview settings
+ * @returns Metadata for the shop's layout. Pages replace the title, the canonical address and, where
+ *   they have their own words or picture, the share tags
  */
-export function shopMetadata(store: StoreRecord, theme: ResolvedTheme): Metadata {
-  const title = shopTitle(theme, store.metaTitle || store.storeName);
-  const description = store.metaDescription || store.storeDescription || `Shop ${store.storeName}.`;
+export function shopMetadata(share: ShareContext): Metadata {
+  const { store, theme } = share;
   const icons = shopIcons(theme, store.storeName);
-  const canonical = storefrontUrl(store.storeSlug);
   const square = (size: number): string => `${size}x${size}`;
 
   return {
-    title: { default: title, template: `%s · ${store.storeName}` },
-    description,
+    title: {
+      default: shopTitle(theme, store.metaTitle || store.storeName),
+      template: `%s · ${store.storeName}`,
+    },
+    description: shareDefaults(share).shareDescription,
     keywords: null,
     authors: null,
     creator: null,
@@ -35,16 +36,8 @@ export function shopMetadata(store: StoreRecord, theme: ResolvedTheme): Metadata
      * Also set by every page beneath. Without it each one inherited the root layout's canonical, the
      * platform's homepage, and told Google it was a duplicate of rebelshops.com.
      */
-    alternates: { canonical },
-    openGraph: {
-      title,
-      description,
-      type: 'website',
-      siteName: store.storeName,
-      url: canonical,
-    },
-    // Null rather than absent: Next then fills the card in from each page's own `openGraph`.
-    twitter: null,
+    alternates: { canonical: storefrontUrl(store.storeSlug) },
+    ...storeShareTags(share),
     icons: {
       icon: [
         { url: icons.tab, sizes: square(ICON_SIZES.tab) },

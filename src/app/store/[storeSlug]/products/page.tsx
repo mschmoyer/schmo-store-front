@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { storefrontUrl } from '@/lib/seo/siteUrl';
+import { getPublicShare } from '@/lib/social-preview/load';
+import { storeShareTags } from '@/lib/social-preview/metadata';
 
 import { StorefrontShell } from '@/components/store/StorefrontShell';
 import {
@@ -13,7 +15,6 @@ import { cardLook } from '@/components/store/ui/cards';
 
 import { loadStorefront, type SearchParams } from '../../_lib/load';
 import { countActiveProducts, parseCatalogueQuery, queryProducts } from '../../_lib/queries';
-import { getStoreBySlug } from '../../_lib/queries';
 
 interface ProductsPageProps {
   params: Promise<{ storeSlug: string }>;
@@ -30,8 +31,8 @@ export async function generateMetadata({
   searchParams,
 }: ProductsPageProps): Promise<Metadata> {
   const [{ storeSlug }, search] = await Promise.all([params, searchParams]);
-  const lookup = await getStoreBySlug(storeSlug);
-  if (!lookup.ok) return { title: 'Shop unavailable' };
+  const share = await getPublicShare(storeSlug);
+  if (!share) return { title: 'Shop unavailable' };
 
   const query = parseCatalogueQuery(search);
   const title = query.search
@@ -65,7 +66,7 @@ export async function generateMetadata({
       query.search || query.page > 1 || query.sort !== 'featured'
         ? { index: false, follow: true }
         : undefined,
-    openGraph: { title, url: canonical, type: 'website' },
+    ...storeShareTags(share, { title: `${title} · ${share.store.storeName}`, url: canonical }),
   };
 }
 

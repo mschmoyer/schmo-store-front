@@ -24,11 +24,14 @@ import {
 import { cardLook } from '@/components/store/ui/cards';
 
 import { loadStorefront, type SearchParams } from '../../../_lib/load';
-import { getProduct, getRelatedProducts, getStoreBySlug } from '../../../_lib/queries';
+import { getProduct, getRelatedProducts } from '../../../_lib/queries';
 import { isMerchantSelfView } from '@/lib/analytics/storefront-clicks';
 import { resolveRetiredSlug } from '@/lib/catalog/slug';
 import { readStorefrontVariants } from '@/lib/catalog/variants.db';
-import { absoluteUrl, storefrontUrl } from '@/lib/seo/siteUrl';
+import { storefrontUrl } from '@/lib/seo/siteUrl';
+import { getPublicShare } from '@/lib/social-preview/load';
+import { sharedProduct } from '@/lib/social-preview/content';
+import { itemShareTags } from '@/lib/social-preview/metadata';
 import { sanitizeRichText, toParagraphs } from '../../../_lib/html';
 import {
   formatDimensions,
@@ -52,10 +55,10 @@ interface ProductPageProps {
  */
 export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {
   const { storeSlug, productId } = await params;
-  const lookup = await getStoreBySlug(storeSlug);
-  if (!lookup.ok) return { title: 'Shop unavailable' };
+  const share = await getPublicShare(storeSlug);
+  if (!share) return { title: 'Shop unavailable' };
 
-  const product = await getProduct(lookup.store.id, productId);
+  const product = await getProduct(share.store.id, productId);
   if (!product) return { title: 'Product not found' };
 
   const description =
@@ -77,13 +80,10 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
      * a retired slug both point at the one canonical address.
      */
     alternates: { canonical },
-    openGraph: {
-      title: product.name,
-      description: description.slice(0, 300),
-      type: 'website',
-      url: canonical,
-      ...(product.featuredImageUrl ? { images: [absoluteUrl(product.featuredImageUrl)] } : {}),
-    },
+    ...itemShareTags(share, sharedProduct(product), {
+      path: `/store/${storeSlug}/product/${product.slug}`,
+      description,
+    }),
   };
 }
 

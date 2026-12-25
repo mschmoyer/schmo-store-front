@@ -2,6 +2,33 @@
 
 ## 2026-12-24
 
+### Sharing a store shows the store (3.28.0)
+
+**Problem**: a link to a store had no picture. On X it had ours, with our title and our offer under the
+merchant's address. Custom pages called the home page their original, and blog posts called ours theirs.
+
+- [x] Every store, product and post has a 1200 × 630 card in its own colours, heading font, logo and pictures
+- [x] Title, description, address and picture are right on every storefront and blog page, for X too
+- [x] A private store shows nothing, where it used to show an advertisement for us
+- [x] `docs/link-previews.md` says how it works
+- [x] **`/admin/link-preview`**: merchants pick a layout, colour, photo, products, logo and words, or upload finished
+      artwork. The preview is the real card, shown as a message, a team chat and a feed show it
+- [ ] Owner: after deploy, put a store's link through Facebook's Sharing Debugger once. Apps keep what they saw
+- [ ] `BlogSEO` is used by nothing and never worked here (`next/head`). Delete it
+
+**Cards are served from `/store`, not `/api`.** `robots.txt` closes `/api`, and X will not fetch a picture from an
+address it has been told to stay out of. Product links pointed at `/api/media`, so they never had a picture there.
+
+**No price on a card.** Apps keep it for weeks, and an old price is a claim the merchant never made.
+
+**Products before the hero photograph**, once a store has two: what a shop sells tells a friend more than its mood.
+
+**The editor draws with the live renderer**, not a browser copy of it, so what a merchant approves is what is sent.
+Settings are one JSON value in `store_config`. That table is already checked before an upload is deleted.
+
+**Not in the sidebar.** It is set once, so it is reached from the Dashboard's visibility block and from Page Design's
+"Logo and icons", the way coupons are reached from Products.
+
 ### Shops that can look like anything (site builder phases 1 to 6)
 
 **Problem**: one text colour served the page and every card, so light cards on a dark page could not be

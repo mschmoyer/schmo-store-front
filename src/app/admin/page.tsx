@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
+  Anchor,
   Badge,
   Button,
   Card,
@@ -32,6 +33,7 @@ import {
   IconWorld,
   IconX,
 } from '@tabler/icons-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AdminDashboardStats } from '@/lib/types/admin';
 import { notifications } from '@mantine/notifications';
@@ -290,6 +292,11 @@ export default function AdminDashboard() {
               <Text size="xs" c="dimmed">
                 {stats.store.isPublic ? 'Visible to everyone' : 'Only you can view it'}
               </Text>
+              {stats.store.isPublic ? (
+                <Anchor component={Link} href="/admin/link-preview" size="xs" underline="always">
+                  See how your link looks when shared
+                </Anchor>
+              ) : null}
             </div>
             <Switch
               checked={stats.store.isPublic}

@@ -460,6 +460,11 @@
   color: var(--text-secondary);
 }
 
+.railHint a {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
 .railWarning {
   color: var(--warning-text);
 }

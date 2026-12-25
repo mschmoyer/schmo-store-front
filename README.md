@@ -153,6 +153,7 @@ docker inspect <name> --format '{{range .Config.Env}}{{println .}}{{end}}' | gre
 | `/store/fitness-pro` | **Ironline Fitness** — bright, roomy preset |
 | `/admin` | Merchant dashboard |
 | `/admin/design` | Storefront theme customizer with live preview |
+| `/admin/link-preview` | The picture and words shown when the store's link is shared |
 | `/platform` | **Platform operator console** — every tenant in one screen (needs `is_admin`) |
 | `/platform/customers` | Every merchant, paginated, with drill-through to one store |
 | `/platform/coupons` | Issue and track platform signup coupons — the console's first write surface (needs `is_admin`) |
@@ -242,7 +243,8 @@ prove the seed is idempotent.
 - **Checkout Flow**: Complete order processing with ShipStation
 - **Blog System**: Per-store blog with markdown support
 - **Responsive Design**: Mobile-optimized interface
-- **Social Sharing**: Share products and blog posts
+- **Social Sharing**: Share products and blog posts. Links show a card in the store's own colors, font and
+  pictures, which merchants can restyle, reword or replace with their own artwork
 - **Theme System**: Nine preset designs, each with its own composition, over a token engine with
   auto-contrast; merchant CSS is sanitised on every render
 - **Surfaces**: cards, sections, header and footer can each have a color of their own, with text that
