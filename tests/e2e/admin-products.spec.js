@@ -175,8 +175,19 @@ test.describe('Admin catalogue', () => {
 
     /* And it is in the catalogue: as a draft, so not in the Active view the page opens on. */
     await products.goto();
-    await products.selectView('All');
     await products.search(sku);
+    await expect(page.getByText('Nothing matches that')).toBeVisible();
+    await page.getByRole('button', { name: 'Include inactive products' }).click();
+    await expect.poll(() => products.rowCountValue()).toBe(1);
+    await expect(page.locator(products.searchInput)).toHaveValue(sku);
+
+    /* The stock list leaves it out the same way, until asked. */
+    await page.goto(`/admin/inventory?search=${sku}`);
+    await expect(page.getByText('Nothing matches that')).toBeVisible({ timeout: 20000 });
+    await page.getByRole('button', { name: 'Include inactive products' }).click();
+    await expect(page.locator('table tbody tr').filter({ hasText: sku })).toHaveCount(1);
+
+    await page.goto(`/admin/products?view=all&search=${sku}`);
     await expect.poll(() => products.rowCountValue()).toBe(1);
 
     /* Clean up through the UI, which also exercises the delete path. */

@@ -159,6 +159,9 @@ export async function GET(request: NextRequest) {
      * View counts are deliberately *unfiltered* except by store. They label the tabs above the
      * grid ("Active 128 · Draft 14 · Low stock 9"), and a tab whose count changed depending on
      * which tab you were already looking at would be useless for navigation.
+     *
+     * The stock, issue and value figures cover active products only, as the views they open do
+     * (`CATALOG_VIEWS`).
      */
     const statsSql = `
       SELECT
@@ -166,19 +169,18 @@ export async function GET(request: NextRequest) {
         COUNT(*) FILTER (WHERE status = 'active')::int                             AS active,
         COUNT(*) FILTER (WHERE status = 'draft')::int                              AS draft,
         COUNT(*) FILTER (WHERE status = 'archived')::int                           AS archived,
-        COUNT(*) FILTER (WHERE st.stock_status = 'in_stock')::int                  AS in_stock,
-        COUNT(*) FILTER (WHERE st.stock_status = 'low_stock')::int                 AS low_stock,
-        COUNT(*) FILTER (WHERE st.stock_status = 'out_of_stock')::int              AS out_of_stock,
-        /* Counts exactly what the "Needs attention" view filters on — see ISSUE_SQL.incomplete.
-         * A tab whose badge disagrees with the list it opens is worse than no badge. */
-        COUNT(*) FILTER (WHERE featured_image_url IS NULL OR featured_image_url = ''
-                           OR COALESCE(NULLIF(TRIM(long_description), ''),
-                                       NULLIF(TRIM(short_description), '')) IS NULL
-                           OR base_price IS NULL OR base_price <= 0)::int             AS incomplete,
-        COUNT(*) FILTER (WHERE cost_price IS NULL OR cost_price <= 0)::int            AS uncosted,
-        COUNT(*) FILTER (WHERE ${ISSUE_SQL.negative_margin})::int                      AS negative_margin,
-        COALESCE(SUM(CASE WHEN track_inventory THEN stock_quantity * COALESCE(cost_price, 0) END), 0)::numeric AS inventory_value_at_cost,
-        COALESCE(SUM(CASE WHEN track_inventory THEN stock_quantity * ${PRICE_SQL} END), 0)::numeric AS inventory_value_at_retail
+        COUNT(*) FILTER (WHERE is_active AND st.stock_status = 'in_stock')::int     AS in_stock,
+        COUNT(*) FILTER (WHERE is_active AND st.stock_status = 'low_stock')::int    AS low_stock,
+        COUNT(*) FILTER (WHERE is_active AND st.stock_status = 'out_of_stock')::int AS out_of_stock,
+        /* The same predicates the views filter on. A tab whose badge disagrees with the list it
+         * opens is worse than no badge. */
+        COUNT(*) FILTER (WHERE is_active AND (${ISSUE_SQL.incomplete}))::int        AS incomplete,
+        COUNT(*) FILTER (WHERE is_active AND (${ISSUE_SQL.missing_cost}))::int      AS uncosted,
+        COUNT(*) FILTER (WHERE is_active AND (${ISSUE_SQL.negative_margin}))::int   AS negative_margin,
+        COALESCE(SUM(stock_quantity * COALESCE(cost_price, 0))
+                   FILTER (WHERE is_active AND track_inventory), 0)::numeric       AS inventory_value_at_cost,
+        COALESCE(SUM(stock_quantity * ${PRICE_SQL})
+                   FILTER (WHERE is_active AND track_inventory), 0)::numeric       AS inventory_value_at_retail
       FROM products p
       CROSS JOIN LATERAL (SELECT ${PRODUCT_STOCK_STATUS_SQL} AS stock_status) st
       WHERE store_id = $1

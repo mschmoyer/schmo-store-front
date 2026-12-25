@@ -58,8 +58,8 @@ interface ImportReport {
 export interface ImportModalProps {
   opened: boolean;
   onClose: () => void;
-  /** Called after a successful import so the grid can refresh. */
-  onImported: () => void | Promise<void>;
+  /** Called after a successful import, with how many products it created, so the grid can refresh. */
+  onImported: (created: number) => void | Promise<void>;
 }
 
 /**
@@ -103,7 +103,7 @@ export function ImportModal({ opened, onClose, onImported }: ImportModalProps): 
             color: payload.data.summary.failed > 0 ? 'yellow' : 'green',
             autoClose: 10000
           });
-          await onImported();
+          await onImported(payload.data.summary.created);
         }
       } catch (caught) {
         setError(caught instanceof Error ? caught.message : 'Import failed');

@@ -127,6 +127,8 @@ interface InventoryRow {
 
 interface InventoryStats {
   total: number;
+  /** Variants of products that are not active, whatever the grid is showing. */
+  inactive: number;
   oversold: number;
   outOfStock: number;
   lowStock: number;
@@ -163,7 +165,7 @@ const STATE_LABEL: Record<InventoryRow['state'], string> = {
  * @returns The stock grid with its views, adjustments and movement history.
  */
 export default function InventoryPage(): React.ReactElement {
-  const { params, update, setView, toggleSort, apiQuery, hasFilters, clearFilters } =
+  const { params, update, setView, viewHref, toggleSort, apiQuery, hasFilters, clearFilters } =
     useInventoryParams();
 
   const [rows, setRows] = useState<InventoryRow[]>([]);
@@ -348,6 +350,10 @@ export default function InventoryPage(): React.ReactElement {
     [locations]
   );
 
+  const leavesOutInactive = params.isActive === 'true' && (stats?.inactive ?? 0) > 0;
+  const nothingTracked =
+    params.view === 'all' && !hasFilters && !leavesOutInactive && params.isActive !== 'false';
+
   const showingFrom = total === 0 ? 0 : (params.page - 1) * params.limit + 1;
   const showingTo = Math.min(params.page * params.limit, total);
 
@@ -420,7 +426,7 @@ export default function InventoryPage(): React.ReactElement {
               value={stats.needsReorder}
               tone={stats.needsReorder > 0 ? 'warning' : 'neutral'}
               meta="Below the reorder point with nothing on order"
-              href="/admin/inventory?view=needs_reorder&state=needs_reorder"
+              href={viewHref('needs_reorder')}
             />
             <StatCard
               label={stats.oversold > 0 ? 'Oversold' : 'Out of stock'}
@@ -431,14 +437,10 @@ export default function InventoryPage(): React.ReactElement {
                   ? 'Sold more than you hold'
                   : 'Nothing available to sell'
               }
-              href={
-                stats.oversold > 0
-                  ? '/admin/inventory?view=oversold&state=oversold'
-                  : '/admin/inventory?view=out_of_stock&state=out_of_stock'
-              }
+              href={viewHref(stats.oversold > 0 ? 'oversold' : 'out_of_stock')}
             />
             <StatCard
-              label="Stock value at cost"
+              label={leavesOutInactive ? 'Active stock value at cost' : 'Stock value at cost'}
               value={stats.valueAtCost}
               format="currency"
               meta={
@@ -449,18 +451,14 @@ export default function InventoryPage(): React.ReactElement {
                   ? `Excludes ${stats.uncostedProducts} SKU${stats.uncostedProducts === 1 ? '' : 's'} with no cost on file`
                   : `${stats.totalUnits.toLocaleString()} units`
               }
-              href={
-                stats.uncostedProducts > 0
-                  ? '/admin/inventory?view=uncosted&state=uncosted'
-                  : undefined
-              }
+              href={stats.uncostedProducts > 0 ? viewHref('uncosted') : undefined}
             />
             <StatCard
               label="Not selling"
               value={stats.deadStock}
               tone={stats.deadStock > 0 ? 'warning' : 'neutral'}
               meta="Held stock with no sale in 90 days"
-              href="/admin/inventory?view=dead_stock&state=dead_stock"
+              href={viewHref('dead_stock')}
             />
           </StatGrid>
         )
@@ -524,15 +522,15 @@ export default function InventoryPage(): React.ReactElement {
           )}
 
           <Select
-            placeholder="Any product"
             aria-label="Filter by active"
             data={[
               { value: 'true', label: 'Active products' },
-              { value: 'false', label: 'Drafts and archived' }
+              { value: 'false', label: 'Drafts and archived' },
+              { value: 'all', label: 'All products' }
             ]}
-            value={params.isActive || null}
+            value={params.isActive}
             onChange={(value) => update({ is_active: value })}
-            clearable
+            allowDeselect={false}
             w={180}
           />
 
@@ -608,21 +606,32 @@ export default function InventoryPage(): React.ReactElement {
              */
           !error && rows.length === 0 ? (
           <EmptyState
-            title={params.view === 'all' && !hasFilters ? 'No stock tracked yet' : 'Nothing matches that'}
+            title={nothingTracked ? 'No stock tracked yet' : 'Nothing matches that'}
             description={
-              params.view === 'all' && !hasFilters
+              nothingTracked
                 ? 'Sync your ShipStation stock levels, or add products and record their opening balances.'
-                : 'Try a different view, or clear the filters.'
+                : leavesOutInactive
+                  ? 'Only active products are shown.'
+                  : 'Try a different view, or clear the filters.'
             }
             action={
-              params.view === 'all' && !hasFilters ? (
+              nothingTracked ? (
                 <Button component={Link} href="/admin/products">
                   Go to products
                 </Button>
               ) : (
-                <Button variant="default" onClick={clearFilters}>
-                  Clear filters
-                </Button>
+                <Group gap="xs" justify="center">
+                  {(leavesOutInactive || params.isActive === 'false') && (
+                    <Button variant="default" onClick={() => update({ is_active: 'all' })}>
+                      Include {leavesOutInactive ? 'inactive' : 'active'} products
+                    </Button>
+                  )}
+                  {hasFilters && (
+                    <Button variant="default" onClick={clearFilters}>
+                      Clear filters
+                    </Button>
+                  )}
+                </Group>
               )
             }
           />

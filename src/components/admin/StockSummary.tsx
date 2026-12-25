@@ -21,6 +21,8 @@ export interface StockSummaryProps {
   tracked: boolean;
   /** Searched for on the inventory page. */
   sku: string;
+  /** The inventory page leaves a draft out unless the link asks for it. */
+  draft?: boolean;
   /** Set when the product has options: stock is then changed per variant. */
   onOpenVariants?: () => void;
 }
@@ -37,6 +39,7 @@ export function StockSummary({
   onHand,
   tracked,
   sku,
+  draft = false,
   onOpenVariants
 }: StockSummaryProps): React.ReactElement {
   return (
@@ -60,7 +63,7 @@ export function StockSummary({
       ) : (
         <Anchor
           component={Link}
-          href={`/admin/inventory?search=${encodeURIComponent(sku)}`}
+          href={`/admin/inventory?search=${encodeURIComponent(sku)}${draft ? '&is_active=all' : ''}`}
           size="sm"
           underline="always"
           className={styles.link}

@@ -93,6 +93,21 @@ export const NOT_IN_SHIPSTATION_SQL = `(
 )`;
 
 /**
+ * SQL: the order holds at least one product shoppers can still buy. Expects `orders o`.
+ *
+ * One active line is enough. Leaving out a mixed order would hide something the merchant still sells.
+ */
+export const ORDER_HAS_ACTIVE_PRODUCT_SQL = `EXISTS (
+  SELECT 1
+    FROM order_items active_line
+    JOIN products active_product
+      ON active_product.id = active_line.product_id AND active_product.store_id = o.store_id
+   WHERE active_line.order_id = o.id
+     AND active_line.store_id = o.store_id
+     AND active_product.is_active
+)`;
+
+/**
  * The list projection. Age is computed in SQL rather than in the browser so
  * that "73 days" is the database's answer and not a timezone-dependent
  * subtraction done on a serialised date.

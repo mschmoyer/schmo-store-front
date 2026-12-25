@@ -98,6 +98,8 @@ interface DashboardData {
       ageingCount: number;
       ageingValue: number;
       oldestUnshippedDays: number;
+      /** Unshipped orders left out of the figures above, because nothing in them is on sale now. */
+      inactiveUnshippedCount: number;
       ageingThresholdDays: number;
     };
   };
@@ -107,6 +109,9 @@ interface DashboardData {
 }
 
 const ICON = { size: 18, stroke: 1.6 } as const;
+
+/** The orders list, narrowed to the orders this page counts. */
+const UNSHIPPED_ORDERS_HREF = '/admin/orders?status=unshipped&products=active';
 
 /** Pluralises a count into "1 order" / "3 orders". */
 const orders = (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? 'order' : 'orders'}`;
@@ -382,6 +387,9 @@ export default function AdminDashboard() {
        * an Inventory tile reading "Pending orders / 5 / Awaiting delivery",
        * which a merchant reads as five restocks arriving, not as five people
        * who have been waiting two months for something they paid for.
+       *
+       * Orders whose products are all inactive are left out of this and of the "Needs shipping"
+       * tile, which says how many there are. Both links open the same narrowed list.
        */}
       {stats.orders.ageingCount > 0 ? (
         <Alert
@@ -395,7 +403,7 @@ export default function AdminDashboard() {
               {money(stats.orders.ageingValue)} is paid for and has not left the building. The
               oldest has been waiting <strong>{stats.orders.oldestUnshippedDays} days</strong>.
             </Text>
-            <Button size="xs" onClick={() => router.push('/admin/orders?status=unshipped')}>
+            <Button size="xs" onClick={() => router.push(UNSHIPPED_ORDERS_HREF)}>
               Open orders
             </Button>
           </Group>
@@ -445,10 +453,15 @@ export default function AdminDashboard() {
         <StatCard
           label="Needs shipping"
           value={stats.orders.unshippedCount}
-          meta={`${money(stats.orders.unshippedValue)} paid, nothing dispatched`}
+          meta={
+            `${money(stats.orders.unshippedValue)} paid, nothing dispatched` +
+            (stats.orders.inactiveUnshippedCount > 0
+              ? ` · ${stats.orders.inactiveUnshippedCount} more with only inactive products`
+              : '')
+          }
           tone={stats.orders.ageingCount > 0 ? 'danger' : stats.orders.unshippedCount > 0 ? 'warning' : 'neutral'}
           icon={<IconTruckDelivery {...ICON} />}
-          href="/admin/orders?status=unshipped"
+          href={UNSHIPPED_ORDERS_HREF}
         />
       </StatGrid>
 
@@ -472,9 +485,9 @@ export default function AdminDashboard() {
           icon={<IconUsers {...ICON} />}
         />
         <StatCard
-          label="Products"
-          value={stats.totalProducts}
-          meta={`${stats.visibleProducts} visible in the store`}
+          label="Active products"
+          value={stats.visibleProducts}
+          meta={`Of ${stats.totalProducts.toLocaleString('en-US')} in your catalogue`}
           progress={productVisibilityProgress}
           icon={<IconShoppingCart {...ICON} />}
           href="/admin/products"

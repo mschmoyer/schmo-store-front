@@ -23,17 +23,21 @@ import { useCallback, useMemo } from 'react';
 
 import { useStoredQuery, type StoredQueryConfig } from '@/hooks/useStoredQuery';
 
-/** The saved views offered above the grid. Each is a filter with a name a merchant recognises. */
+/**
+ * The saved views offered above the grid. Each is a filter with a name a merchant recognises.
+ *
+ * Every view but Drafts and All shows active products only: old products nobody can buy were filling
+ * the problem lists. The counts in the API route use the same rule, so a badge matches its list.
+ */
 export const CATALOG_VIEWS = {
   all: { label: 'All', params: {} },
   active: { label: 'Active', params: { is_active: 'true' } },
   draft: { label: 'Drafts', params: { is_active: 'false' } },
-  /* The single most valuable view on a freshly imported catalogue: what still needs work. */
-  incomplete: { label: 'Needs attention', params: { issue: 'incomplete' } },
-  low_stock: { label: 'Low stock', params: { stock_status: 'low_stock' } },
-  out_of_stock: { label: 'Out of stock', params: { stock_status: 'out_of_stock' } },
-  no_cost: { label: 'No cost', params: { issue: 'missing_cost' } },
-  negative_margin: { label: 'Losing money', params: { issue: 'negative_margin' } }
+  incomplete: { label: 'Needs attention', params: { is_active: 'true', issue: 'incomplete' } },
+  low_stock: { label: 'Low stock', params: { is_active: 'true', stock_status: 'low_stock' } },
+  out_of_stock: { label: 'Out of stock', params: { is_active: 'true', stock_status: 'out_of_stock' } },
+  no_cost: { label: 'No cost', params: { is_active: 'true', issue: 'missing_cost' } },
+  negative_margin: { label: 'Losing money', params: { is_active: 'true', issue: 'negative_margin' } }
 } as const;
 
 export type CatalogViewKey = keyof typeof CATALOG_VIEWS;
@@ -132,10 +136,19 @@ export function useCatalogParams() {
   const setView = useCallback(
     (view: CatalogViewKey) => {
       const cleared = Object.fromEntries(FILTER_KEYS.map((key) => [key, null]));
-      update({ ...cleared, view, ...CATALOG_VIEWS[view].params });
+      /* The view carries `is_active`. Written out, it would outlive the view that set it. */
+      update({ ...cleared, view, ...CATALOG_VIEWS[view].params, is_active: null });
     },
     [update]
   );
+
+  /** Run the current search and filters, the view's own included, over every product. */
+  const includeInactive = useCallback(() => {
+    const viewFilters = Object.entries(CATALOG_VIEWS[params.view].params).filter(
+      ([key]) => key !== 'is_active' && !searchParams.get(key)
+    );
+    update({ ...Object.fromEntries(viewFilters), view: 'all' });
+  }, [params.view, searchParams, update]);
 
   /**
    * Sort by a column, toggling direction when it is already the sort column.
@@ -191,5 +204,5 @@ export function useCatalogParams() {
     update(Object.fromEntries(FILTER_KEYS.map((key) => [key, null])));
   }, [update]);
 
-  return { params, update, setView, toggleSort, apiQuery, hasFilters, clearFilters };
+  return { params, update, setView, includeInactive, toggleSort, apiQuery, hasFilters, clearFilters };
 }
