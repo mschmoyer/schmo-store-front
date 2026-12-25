@@ -82,6 +82,15 @@ const HOLDS_NO_IMAGES = new Set([
   'integration_alerts',
   'integration_logs',
   'inventory_snapshots',
+  // Names a product's image, but lapses in 15 minutes. The sweep waits days after an image falls out of use.
+  'manual_order_quotes',
+  // Better Auth's, for signed-in apps: addresses, permissions and tokens. We never load an app's icon.
+  'oauthAccessToken',
+  'oauthClient',
+  'oauthClientResource',
+  'oauthConsent',
+  'oauthRefreshToken',
+  'oauthResource',
   'orders',
   'platform_admin_audit',
   'product_media',
@@ -91,6 +100,7 @@ const HOLDS_NO_IMAGES = new Set([
   'store_refresh_state',
   'subscriptions',
   'sync_logs',
+  'sync_runs', // ShipStation ids and SKUs
   'webhook_events',
 ]);
 
