@@ -1,6 +1,6 @@
 {
   "name": "rebel-shops",
-  "version": "3.30.0",
+  "version": "3.31.0",
   "private": true,
   "scripts": {
     "build": "next build",
@@ -30,6 +30,10 @@
     "db:verify": "node database/verify-schema-invariants.js"
   },
   "dependencies": {
+    "@better-auth/cimd": "^1.7.32",
+    "@better-auth/core": "^1.7.32",
+    "@better-auth/mcp": "^1.7.32",
+    "@better-auth/oauth-provider": "^1.7.32",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
@@ -43,6 +47,7 @@
     "@mantine/hooks": "^8.1.2",
     "@mantine/notifications": "^8.1.2",
     "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@neondatabase/serverless": "^1.1.0",
     "@react-pdf/renderer": "^4.3.0",
     "@simplewebauthn/browser": "^14.2.0",
@@ -55,7 +60,8 @@
     "@uiw/react-md-editor": "^4.0.7",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.0.0",
-    "better-auth": "^1.7.31",
+    "better-auth": "^1.7.32",
+    "better-call": "^1.4.9",
     "canvas-confetti": "^1.9.3",
     "chart.js": "^4.5.0",
     "date-fns": "^4.1.0",

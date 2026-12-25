@@ -6,8 +6,10 @@ import { PanelSkeleton } from '@/components/admin/AdminSkeletons';
 import { BackupCodes } from '@/components/auth';
 import authStyles from '@/components/auth/Auth.module.css';
 import { Button, Card, CardBody, CardHeader } from '@/components/ui';
+import { ConnectedAppsCard } from './ConnectedAppsCard';
 import { FactorsCard, type FactorState } from './FactorsCard';
 import { SessionsCard } from './SessionsCard';
+import { useConnectedApps } from './useConnectedApps';
 
 interface SecuritySettingsProps {
   /** Where the merchant was headed when they were asked to set up a factor. */
@@ -26,6 +28,7 @@ export function SecuritySettings({ next }: SecuritySettingsProps): React.ReactEl
   const [codes, setCodes] = React.useState<string[] | null>(null);
   /** Bumped whenever something happens that the activity list should now show. */
   const [revision, setRevision] = React.useState(0);
+  const connected = useConnectedApps();
 
   const load = React.useCallback(async (): Promise<void> => {
     try {
@@ -47,6 +50,11 @@ export function SecuritySettings({ next }: SecuritySettingsProps): React.ReactEl
   const onChanged = (newCodes?: string[] | null): void => {
     if (newCodes) setCodes(newCodes);
     void load();
+  };
+
+  const onDisconnected = (): void => {
+    void connected.reload();
+    setRevision((current) => current + 1);
   };
 
   const protectedNow = factors !== null && (factors.totp || factors.passkeys.length > 0);
@@ -85,7 +93,8 @@ export function SecuritySettings({ next }: SecuritySettingsProps): React.ReactEl
       ) : failed ? null : (
         <PanelSkeleton height={220} label="Loading security settings" />
       )}
-      <SessionsCard revision={revision} />
+      <ConnectedAppsCard connected={connected} onDisconnected={onDisconnected} />
+      <SessionsCard revision={revision} apps={connected.apps.length} onAppsEnded={onDisconnected} />
     </div>
   );
 }

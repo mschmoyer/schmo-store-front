@@ -68,6 +68,9 @@ export const ORDER_HELD_SQL = `(
   AND o.payment_status IS DISTINCT FROM 'refunded'
 )`;
 
+/** SQL: a parcel goes out for this order. Collected orders and ones with nothing to send have none. Expects `orders o`. */
+export const ORDER_IS_SENT_SQL = `(o.shipping_method IS NULL OR o.shipping_method NOT IN ('pickup', 'none'))`;
+
 /**
  * SQL: a paid order that should be in the merchant's ShipStation and is not. Expects `orders o`.
  *
@@ -83,6 +86,7 @@ export const NOT_IN_SHIPSTATION_SQL = `(
        OR GREATEST(o.created_at, o.fulfillment_hold_released_at::timestamp)
           < LOCALTIMESTAMP - INTERVAL '15 minutes')
   AND NOT (o.fulfillment_hold_reason IS NOT NULL AND o.fulfillment_hold_released_at IS NULL)
+  AND ${ORDER_IS_SENT_SQL}
   AND EXISTS (
     SELECT 1 FROM store_integrations si
      WHERE si.store_id = o.store_id
@@ -132,6 +136,9 @@ export const ORDER_LIST_SELECT = `
     o.carrier,
     o.created_at,
     o.shipped_at,
+    o.source,
+    o.shipping_method,
+    o.currency,
     ${NOT_IN_SHIPSTATION_SQL} AS not_in_shipstation,
     ${ORDER_HELD_SQL} AS is_held,
     o.fulfillment_hold_reason,
@@ -162,6 +169,9 @@ export interface OrderListRow {
   carrier: string | null;
   created_at: Date | string;
   shipped_at: Date | string | null;
+  source: 'checkout' | 'manual';
+  shipping_method: string | null;
+  currency: string | null;
   not_in_shipstation: boolean;
   is_held: boolean;
   fulfillment_hold_reason: string | null;
@@ -187,6 +197,10 @@ export interface AdminOrderListItem {
   carrier: string | null;
   createdAt: string;
   shippedAt: string | null;
+  /** `manual` was entered by hand and paid outside RebelShops. */
+  source: 'checkout' | 'manual';
+  /** `pickup` and `none` never ship. Anything else is the rate that was chosen. */
+  shippingMethod: string | null;
   ageDays: number;
   itemCount: number;
   /** Unshipped and past {@link AGEING_THRESHOLD_DAYS}. Drives the row warning. */
@@ -224,6 +238,8 @@ export function mapOrderListRow(row: OrderListRow): AdminOrderListItem {
     carrier: row.carrier,
     createdAt: new Date(row.created_at).toISOString(),
     shippedAt: row.shipped_at ? new Date(row.shipped_at).toISOString() : null,
+    source: row.source,
+    shippingMethod: row.shipping_method,
     ageDays,
     itemCount: Number(row.item_count) || 0,
     isAgeing: unshipped && ageDays > AGEING_THRESHOLD_DAYS,

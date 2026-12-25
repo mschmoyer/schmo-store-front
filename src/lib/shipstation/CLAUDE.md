@@ -203,6 +203,7 @@ one.
 | `webhookRegistration.ts` | `POST`/`DELETE /v2/environment/webhooks`. Idempotent by URL and event. Runs on every save that leaves the integration on, with or without a new key. | Register without the secret header. |
 | `webhookPayload.ts` | V1 `ITEM_*_NOTIFY` parsing, for old queued jobs only. V2 never sends these. | Use it for V2 deliveries. |
 | `skuConflicts.ts` | Wording for catalogue mismatches, judged once the list has been read. | Word a warning where a single record is handled; it cannot tell a duplicate from an old link. |
+| `skuWarnings.ts` | Keeping that judgement on the store, and collecting the list a queued run reads page by page. | Store a judgement of a list that was not read to its end. |
 | `weight.ts` | Weight units, ours and theirs. | Convert weights anywhere else. |
 | `utils.ts` | Date, status-map, money and validation helpers. | Put network or DB code here. |
 
@@ -327,6 +328,10 @@ warehouses → inventory-warehouses → inventory-locations → products → inv
 `warehouses` is the only unpaged operation. Progress lives in `sync_runs.last_page_completed`, so a
 run that dies at page 37 resumes at 38.
 
+A page that fails closes its run, but its job stays queued to retry, holding the page's `dedupe_key`.
+`enqueueStoreSync` first retires such jobs. Without that, a sync started within seconds of a failure opened a
+run that no job served.
+
 Two callers, one set of writers:
 
 - **Queued** — `refreshStoreIfStale` (or an operator's `/api/cron/sync`) enqueues; the store's
@@ -365,7 +370,19 @@ only links it and fills in a missing weight; the merchant's price and name stay.
 Letter case never tells two SKUs apart: compare with `lower()` in SQL and `sameSku()` in code. Stock and
 orders go by SKU, not by ShipStation's id, so a record that disagrees with us (a SKU changed on one side,
 a second record with the same SKU, an id and SKU naming different variants) is left alone and returned in
-`warnings`, one per item, which the Sync buttons show. A background sync only logs them.
+`warnings`, one per item, which the Sync buttons show.
+
+**The inventory sync takes off units ShipStation cannot know about**: those on open manual orders it was never
+sent (`UNITS_SHIPSTATION_MISSES` in `sync.ts`). Without that, each sync put them back on sale. In doubt it counts
+them, since the next sync mends too little stock and nothing mends an oversale. Its status list must match the
+index in migration 055. Once a pickup is marked done, only the merchant can lower ShipStation's count, and the
+dialog says so. A page locks all its products first, in checkout's order; one by one, a sync and an order could
+deadlock.
+
+**What a sync found wrong is kept in `store_integrations.sku_warnings`**, and only a product list read to its
+end replaces it: half a list makes sound links look broken. A queued run collects `[id, sku]` pairs in
+`sync_runs.catalogue` until its last page, up to `CATALOGUE_CAP`; past that it judges nothing. `finishRun`
+empties the column, so close a run through it and nowhere else.
 
 **An old link is normal.** Giving a synced product options keeps its ShipStation id on one variant, which
 then usually has a new SKU. Do not clear or move that link in a sync or a save: the record it frees would be
@@ -378,7 +395,7 @@ imported as a new product. `docs/shipstation-links.md` is the repair, `npm run s
 | `store_integrations` | Per-store credentials, webhook token/secret/id, sync status, `configuration` JSONB. |
 | `shipstation_oauth_clients` | Our registration with ShipStation, one per redirect address. Replaced when it says it does not know us, or when a merchant tries again after a sign-in that never came back. |
 | `shipstation_oauth_attempts` | Sign-ins under way: hashed `state`, PKCE verifier, who and which store. Used once. |
-| `sync_runs` | Per-run cursor (migration 022): `last_page_completed`, counts, status. |
+| `sync_runs` | Per-run cursor (migration 022): `last_page_completed`, counts, status, and the product list so far (`catalogue`, 054). |
 | `sync_logs` | Per-run outcome, store-scoped. Backs `/api/admin/sync/status`. |
 | `job_queue` | Work. `shipstation_sync_page`, `shipstation_order_push`, plus notification types. Has `store_id` and a `dedupe_key` with a partial unique index. |
 | `shipstation_warehouses`, `shipstation_inventory_warehouses`, `shipstation_inventory_locations` | Mirrors of the upstream collections. |
@@ -407,6 +424,8 @@ Per-store ShipStation keys are **never** environment variables — the platform 
   store, through the real MCP client. `tests/e2e/shipstation-sign-in.spec.js` is the round trip in a browser.
 - `src/lib/shipstation/__tests__/skuLinks.db.test.ts` — repeated catalogue syncs, old links and their repair,
   with integer ids. `skuConflicts.test.ts` covers the wording alone.
+- `src/lib/shipstation/__tests__/queuedSync.db.test.ts` — restarting after a failure, and SKU warnings kept
+  across pages.
 - `tests/e2e/shipstation-fulfilment.spec.js` — the same trip through the screens.
 - `src/lib/shipstation/__tests__/manualSync.test.ts` — the bounded manual path.
 - `src/app/api/onboarding/_lib/__tests__/shipstation.test.ts` — live-validation behaviour.

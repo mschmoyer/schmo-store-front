@@ -24,10 +24,14 @@ import { db } from '@/lib/database/connection';
 import { jobQueueService } from '@/lib/services/jobQueueService';
 import { shipStationFetch, type ShipStationFetchOptions } from './client';
 import { SHIPPING_OPTIONS } from '@/lib/billing/cart-pricing';
+import { ORDER_IS_SENT_SQL } from '@/lib/services/orders';
 import type { ShipStationCredential } from './credential';
 import { getIntegration } from './credentials';
 import { syncWarehousesPage } from './sync';
 import { toOunces } from './weight';
+
+/** Recorded on an order that is collected in person or has nothing to send. */
+const NEVER_SENT = 'Nothing ships for this order, so it does not go to ShipStation.';
 
 /** Look-then-create rounds in one push. The queue adds its own, slower, retries on top. */
 const PUSH_ATTEMPTS = 3;
@@ -74,6 +78,7 @@ type OrderRowForPush = {
   fulfillment_sync_status: string;
   fulfillment_hold_reason: string | null;
   shipstation_shipment_id: string | null;
+  is_sent: boolean;
 };
 
 /** A line item on the order. */
@@ -115,6 +120,8 @@ export interface OrderPushResult {
   warning?: string;
   /** True when the merchant has to release the order first. */
   held?: boolean;
+  /** True when no parcel goes out for this order: it is collected, or there is nothing to send. */
+  neverSent?: boolean;
   /** True when another attempt could plausibly succeed. */
   retryable?: boolean;
 }
@@ -182,9 +189,14 @@ export async function enqueueOrderPush(input: {
   const { orderId, storeId } = input;
 
   try {
-    if (await readHold(orderId, storeId)) {
+    const state = await readGate(orderId, storeId);
+    if (state?.held) {
       await setFulfillmentSyncStatus(orderId, storeId, 'on_hold', { error: null });
       return { enqueued: false, reason: 'on_hold' };
+    }
+    if (state && !state.is_sent) {
+      await setFulfillmentSyncStatus(orderId, storeId, 'not_applicable', { error: NEVER_SENT });
+      return { enqueued: false, reason: 'never_sent' };
     }
 
     const integration = await getIntegration(storeId, { activeOnly: true });
@@ -218,19 +230,20 @@ export async function enqueueOrderPush(input: {
 }
 
 /**
- * Why an order must not be shipped yet.
+ * What stops an order going to ShipStation, whatever queued it.
  *
  * @param orderId - Order UUID.
  * @param storeId - Owning store.
- * @returns The reason, or null when the order is free to go.
+ * @returns Whether it is held, and whether a parcel goes out for it at all. Undefined when there is no such order.
  */
-async function readHold(orderId: string, storeId: string): Promise<string | null> {
-  const result = await db.query<{ fulfillment_hold_reason: string | null }>(
-    `SELECT fulfillment_hold_reason FROM orders
-      WHERE id = $1 AND store_id = $2 AND fulfillment_hold_released_at IS NULL`,
+async function readGate(orderId: string, storeId: string): Promise<{ held: boolean; is_sent: boolean } | undefined> {
+  const result = await db.query<{ held: boolean; is_sent: boolean }>(
+    `SELECT (o.fulfillment_hold_reason IS NOT NULL AND o.fulfillment_hold_released_at IS NULL) AS held,
+            ${ORDER_IS_SENT_SQL} AS is_sent
+       FROM orders o WHERE o.id = $1 AND o.store_id = $2`,
     [orderId, storeId]
   );
-  return result.rows[0]?.fulfillment_hold_reason ?? null;
+  return result.rows[0];
 }
 
 /**
@@ -343,8 +356,9 @@ export async function pushOrderToShipStation(
             shipping_country, shipping_amount, shipping_method, tax_amount, total_amount,
             status, payment_status, fulfillment_sync_status, shipstation_shipment_id,
             CASE WHEN fulfillment_hold_released_at IS NULL THEN fulfillment_hold_reason END
-              AS fulfillment_hold_reason
-       FROM orders
+              AS fulfillment_hold_reason,
+            ${ORDER_IS_SENT_SQL} AS is_sent
+       FROM orders o
       WHERE id = $1 AND store_id = $2`,
     [orderId, storeId]
   );
@@ -367,6 +381,8 @@ export async function pushOrderToShipStation(
   if (order.fulfillment_hold_reason) {
     return { ok: false, held: true, error: order.fulfillment_hold_reason, retryable: false };
   }
+
+  if (!order.is_sent) return { ok: false, neverSent: true, error: NEVER_SENT, retryable: false };
 
   const integration = await getIntegration(storeId, { activeOnly: true });
   if (!integration?.credential) {
@@ -601,6 +617,26 @@ async function createShipment(
   return { ok: true, shipmentId: shipment.shipment_id };
 }
 
+/** Write how a push ended onto its order. */
+async function recordOutcome(orderId: string, storeId: string, outcome: OrderPushResult): Promise<void> {
+  if (outcome.ok) {
+    await setFulfillmentSyncStatus(orderId, storeId, 'pushed', {
+      shipmentId: outcome.shipmentId ?? null,
+      error: outcome.warning ?? null,
+      incrementAttempts: true
+    });
+  } else if (outcome.held) {
+    await setFulfillmentSyncStatus(orderId, storeId, 'on_hold', { error: null });
+  } else if (outcome.neverSent) {
+    await setFulfillmentSyncStatus(orderId, storeId, 'not_applicable', { error: NEVER_SENT });
+  } else {
+    await setFulfillmentSyncStatus(orderId, storeId, 'failed', {
+      error: outcome.error ?? 'Unknown push failure',
+      incrementAttempts: true
+    });
+  }
+}
+
 /**
  * Execute a `shipstation_order_push` job.
  *
@@ -627,29 +663,15 @@ export async function processOrderPushJob(
       `SELECT pg_try_advisory_xact_lock(hashtextextended('order_push:' || $1::text, 0)) AS locked`,
       [orderId]
     );
-    return lock.rows[0]?.locked ? pushOrderToShipStation(orderId, storeId, network) : null;
+    if (!lock.rows[0]?.locked) return null;
+    const outcome = await pushOrderToShipStation(orderId, storeId, network);
+    // Recorded before the lock is let go. Otherwise a cancellation could slip in between and tell the
+    // merchant that ShipStation never had the order. A failure counts too: it may have arrived.
+    await recordOutcome(orderId, storeId, outcome);
+    return outcome;
   });
 
-  if (result === null) return true;
-
-  if (result.ok) {
-    await setFulfillmentSyncStatus(orderId, storeId, 'pushed', {
-      shipmentId: result.shipmentId ?? null,
-      error: result.warning ?? null,
-      incrementAttempts: true
-    });
-    return true;
-  }
-
-  if (result.held) {
-    await setFulfillmentSyncStatus(orderId, storeId, 'on_hold', { error: null });
-    return true;
-  }
-
-  await setFulfillmentSyncStatus(orderId, storeId, 'failed', {
-    error: result.error ?? 'Unknown push failure',
-    incrementAttempts: true
-  });
+  if (result === null || result.ok || result.held || result.neverSent) return true;
 
   // A permanent failure is already recorded on the order and visible to the merchant; telling the
   // queue it succeeded stops it burning retries on something that cannot improve.

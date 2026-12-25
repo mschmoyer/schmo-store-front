@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
+import { readTopSearches } from '@/lib/services/visitorReports';
 
 interface SearchAnalytics {
   totalSearches: number;
@@ -110,25 +111,10 @@ export async function GET(request: NextRequest) {
       searchAnalytics.averageResultsPerSearch = parseFloat(String(searchStats?.avg_results || '0'));
 
       // Most popular searches
-      const popularSearchesResult = await db.query<{
-        search_query: string;
-        search_count: string;
-        avg_results: string | null;
-        last_searched: Date;
-      }>(`
-        SELECT 
-          search_query,
-          COUNT(*) as search_count,
-          AVG(results_count) as avg_results,
-          MAX(created_at) as last_searched
-        FROM search_tracking 
-        WHERE store_id = $1 AND created_at >= $2
-        GROUP BY search_query
-        ORDER BY search_count DESC, last_searched DESC
-        LIMIT 10
-      `, [user.storeId, startDate]);
+      const period = { from: startDate, to: null };
+      const popularSearches = await readTopSearches(user.storeId, period, false);
 
-      searchAnalytics.mostPopularSearches = popularSearchesResult.rows.map(row => ({
+      searchAnalytics.mostPopularSearches = popularSearches.map(row => ({
         search_query: row.search_query,
         search_count: parseInt(String(row.search_count)),
         avg_results: parseFloat(String(row.avg_results || '0')),
@@ -153,23 +139,9 @@ export async function GET(request: NextRequest) {
       }));
 
       // Zero result searches
-      const zeroResultSearchesResult = await db.query<{
-        search_query: string;
-        search_count: string;
-        last_searched: Date;
-      }>(`
-        SELECT 
-          search_query,
-          COUNT(*) as search_count,
-          MAX(created_at) as last_searched
-        FROM search_tracking 
-        WHERE store_id = $1 AND created_at >= $2 AND results_count = 0
-        GROUP BY search_query
-        ORDER BY search_count DESC, last_searched DESC
-        LIMIT 10
-      `, [user.storeId, startDate]);
+      const zeroResultSearches = await readTopSearches(user.storeId, period, true);
 
-      searchAnalytics.zeroResultSearches = zeroResultSearchesResult.rows.map(row => ({
+      searchAnalytics.zeroResultSearches = zeroResultSearches.map(row => ({
         search_query: row.search_query,
         search_count: parseInt(String(row.search_count)),
         last_searched: row.last_searched.toISOString()

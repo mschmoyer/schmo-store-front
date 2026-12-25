@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import styles from '@/components/auth/Auth.module.css';
-import { Badge, Button, Card, CardBody, CardHeader } from '@/components/ui';
+import { Badge, Button, Card, CardBody, CardHeader, Checkbox } from '@/components/ui';
 import type { AuthEvent } from '@/lib/auth/events';
 
 interface SessionRow {
@@ -23,6 +23,10 @@ interface EventRow {
 interface SessionsCardProps {
   /** Changes when the lists should be read again. */
   revision: number;
+  /** How many apps are connected. */
+  apps: number;
+  /** Called after apps were disconnected here. */
+  onAppsEnded: () => void;
 }
 
 const EVENT_LABELS: Record<AuthEvent, string> = {
@@ -45,6 +49,10 @@ const EVENT_LABELS: Record<AuthEvent, string> = {
   stripe_disconnected: 'Stripe disconnected',
   shipstation_credentials_changed: 'ShipStation connection changed',
   shipstation_disconnected: 'ShipStation disconnected',
+  app_connected: 'App connected',
+  app_permissions_changed: 'A connected app’s permissions changed',
+  app_disconnected: 'App disconnected',
+  app_token_replayed: 'App disconnected: an old sign-in was reused',
 };
 
 /**
@@ -72,9 +80,11 @@ function describeBrowser(userAgent: string | null): string {
  * @param props - {@link SessionsCardProps}
  * @returns Two cards.
  */
-export function SessionsCard({ revision }: SessionsCardProps): React.ReactElement {
+export function SessionsCard({ revision, apps, onAppsEnded }: SessionsCardProps): React.ReactElement {
   const [data, setData] = React.useState<{ sessions: SessionRow[]; events: EventRow[] } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  /** On unless they say otherwise: whoever got in may have let an app in too, and it would outlast them. */
+  const [appsToo, setAppsToo] = React.useState(true);
 
   const load = React.useCallback(async (): Promise<void> => {
     try {
@@ -92,7 +102,7 @@ export function SessionsCard({ revision }: SessionsCardProps): React.ReactElemen
     void (async () => load())();
   }, [load, revision]);
 
-  const end = async (body: { id: string } | { others: true }): Promise<void> => {
+  const end = async (body: { id: string } | { others: true; apps: boolean }): Promise<void> => {
     const response = await fetch('/api/auth/sessions', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
@@ -101,6 +111,7 @@ export function SessionsCard({ revision }: SessionsCardProps): React.ReactElemen
     await load();
     // After the reload, which clears the message on its own success.
     if (!response?.ok) setError('That session could not be ended. Try again.');
+    else if ('apps' in body && body.apps) onAppsEnded();
   };
 
   const others = data?.sessions.filter((session) => !session.current).length ?? 0;
@@ -114,9 +125,22 @@ export function SessionsCard({ revision }: SessionsCardProps): React.ReactElemen
           subtitle="Sessions end on their own after seven days."
           action={
             others > 0 ? (
-              <Button variant="secondary" size="sm" onClick={() => void end({ others: true })}>
-                Sign out all others
-              </Button>
+              <div className={styles.actions}>
+                {apps > 0 ? (
+                  <Checkbox
+                    label="Disconnect apps too"
+                    checked={appsToo}
+                    onChange={(event) => setAppsToo(event.target.checked)}
+                  />
+                ) : null}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void end({ others: true, apps: apps > 0 && appsToo })}
+                >
+                  Sign out all others
+                </Button>
+              </div>
             ) : undefined
           }
         />

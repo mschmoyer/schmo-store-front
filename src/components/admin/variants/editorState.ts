@@ -10,6 +10,7 @@
  * Money is integer cents.
  */
 
+import { skuPart, suggestSku } from '@/lib/catalog/suggest-sku';
 import type { SaveVariantsBody } from '@/lib/catalog/variant-schema';
 import { MAX_OPTIONS, MAX_VARIANTS, variantTitle } from '@/lib/catalog/variants';
 import type { ProductVariants } from '@/lib/catalog/variants.db';
@@ -128,39 +129,6 @@ export function parseValues(text: string): string[] {
       seen.add(key);
       return true;
     });
-}
-
-/**
- * Make a SKU part out of a value.
- *
- * @param value - An option value.
- * @returns Upper case letters and digits joined by hyphens.
- */
-function skuPart(value: string): string {
-  return (
-    value
-      .normalize('NFKD')
-      .replace(/\p{M}/gu, '')
-      .replace(/[^\p{L}\p{N}]+/gu, '-')
-      .replace(/^-+|-+$/g, '')
-      .toUpperCase() || 'X'
-  );
-}
-
-/**
- * Suggest a SKU no other row has.
- *
- * @param base - The SKU the product's variants grow from.
- * @param values - The combination's values.
- * @param taken - Lower-cased SKUs already used. The suggestion is added to it.
- * @returns For example `TEE-BLACK-XL`, numbered when that is taken.
- */
-export function suggestSku(base: string, values: readonly string[], taken: Set<string>): string {
-  const stem = [base.trim(), ...values.map(skuPart)].filter(Boolean).join('-').slice(0, 240);
-  let sku = stem || 'SKU';
-  for (let n = 2; taken.has(sku.toLowerCase()); n += 1) sku = `${stem}-${n}`;
-  taken.add(sku.toLowerCase());
-  return sku;
 }
 
 /**

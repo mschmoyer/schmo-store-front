@@ -3,7 +3,7 @@ import path from 'path';
 import React from 'react';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { SiteHeader } from '../chrome/SiteHeader';
-import { SiteFooter } from '../chrome/SiteFooter';
+import { SiteFooterContent } from '../chrome/SiteFooterContent';
 import { ROUTES } from '../data/routes';
 
 /**
@@ -117,14 +117,14 @@ describe('SiteHeader', () => {
 
 describe('SiteFooter', () => {
   it('only links to routes that exist', () => {
-    const { container } = render(<SiteFooter />);
+    const { container } = render(<SiteFooterContent docs />);
     const hrefs = Array.from(container.querySelectorAll('a')).map((a) => a.getAttribute('href')!);
     expect(hrefs.length).toBeGreaterThan(0);
     hrefs.forEach((href) => expect(isRealTarget(href)).toBe(true));
   });
 
   it('never links to a page that has not been built', () => {
-    const { container } = render(<SiteFooter />);
+    const { container } = render(<SiteFooterContent docs />);
     const hrefs = Array.from(container.querySelectorAll('a')).map((a) => a.getAttribute('href')!);
     for (const dead of ['/about', '/contact', '/changelog', '/status']) {
       expect(hrefs).not.toContain(dead);
@@ -132,14 +132,21 @@ describe('SiteFooter', () => {
   });
 
   it('links to the privacy policy and terms from every marketing page', () => {
-    render(<SiteFooter />);
+    render(<SiteFooterContent docs />);
     const legal = screen.getByRole('navigation', { name: 'Legal' });
     expect(within(legal).getByText('Privacy')).toHaveAttribute('href', '/privacy');
     expect(within(legal).getByText('Terms')).toHaveAttribute('href', '/terms');
   });
 
+  it('mentions the docs only when they can be read', () => {
+    const { rerender } = render(<SiteFooterContent docs />);
+    expect(screen.getByRole('link', { name: 'Documentation' })).toHaveAttribute('href', '/docs/connect');
+    rerender(<SiteFooterContent docs={false} />);
+    expect(screen.queryByText('Documentation')).toBeNull();
+  });
+
   it('carries the copyright line in the approved form', () => {
-    render(<SiteFooter />);
+    render(<SiteFooterContent docs />);
     expect(screen.getByText('© 2026 RebelShops')).toBeInTheDocument();
   });
 });

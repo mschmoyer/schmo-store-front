@@ -11,7 +11,7 @@
  * a separate backfill job.
  */
 
-import { db } from '@/lib/database/connection';
+import { db, type Queryable } from '@/lib/database/connection';
 import {
   decryptSecret,
   encryptSecret,
@@ -296,7 +296,7 @@ async function renewStoredTokens(
 
     const tokens =
       row.oauth_refresh_token_encrypted && row.oauth_client_id
-        ? await renewTokens(decryptSecret(row.oauth_refresh_token_encrypted), row.oauth_client_id, fetchImpl)
+        ? await renewTokens(decryptSecret(row.oauth_refresh_token_encrypted), row.oauth_client_id, fetchImpl, client)
         : null;
     if (!tokens) {
       await client.query(
@@ -629,12 +629,14 @@ export async function deleteIntegration(storeId: string): Promise<void> {
  * @param storeId - Store UUID.
  * @param status - `running`, `completed` or `failed`.
  * @param errorMessage - Failure detail, when relevant.
+ * @param on - The pool or an open transaction.
  * @returns Nothing.
  */
 export async function recordSyncStatus(
   storeId: string,
   status: 'running' | 'completed' | 'failed',
-  errorMessage?: string | null
+  errorMessage?: string | null,
+  on: Queryable = db
 ): Promise<void> {
   // `$1::text` in BOTH positions, and that is not decoration. Bound bare, Postgres deduces the
   // parameter as `character varying` from the assignment to `sync_status` and as `text` from the
@@ -643,7 +645,7 @@ export async function recordSyncStatus(
   // `recordSyncStatus(storeId, 'running')` is the first thing every manual and background sync
   // does, so this failed the run before a single page was fetched. One explicit type, used
   // consistently, is what makes the deduction unambiguous.
-  await db.query(
+  await on.query(
     `UPDATE store_integrations
         SET sync_status = $1::text,
             sync_error_message = $2,

@@ -115,8 +115,9 @@ class AdminProductsPage {
    * @param label - The heading's text, such as "Price".
    */
   async sortBy(label) {
+    const before = this.page.url();
     await this.page.getByRole('button', { name: new RegExp(`^${label}`) }).first().click();
-    await this.page.waitForTimeout(800);
+    await this.page.waitForURL((url) => url.href !== before);
   }
 
   /**

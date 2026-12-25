@@ -1,7 +1,7 @@
 # Plan: run your store from Claude or ChatGPT
 
-**Status:** proposed 2026-12-24. Nothing is built. Phase 0 is half done: sign-in is proven locally with the
-real Claude Code and Codex, and still to be tried with hosted Claude and ChatGPT (§7).
+**Status:** built 2026-12-25, behind two switches that start off (`docs/mcp.md`). Proven with the real Claude
+Code and Codex. Still to be tried with hosted Claude and ChatGPT, on the live site with operators only.
 
 **Goal:** a merchant connects RebelShops to Claude or ChatGPT in about a minute, then asks for new
 orders, sales, a sync, a new product or a manual order. The connection uses real sign-in, shows the
@@ -131,7 +131,7 @@ Any website can publish such a document, so the consent page does the protecting
 
 | Scope | Merchant sees | |
 |---|---|---|
-| `orders:read` | See orders, items and totals | first name and last initial only |
+| `orders:read` | See orders, and mark them as reviewed | first name and last initial only |
 | `customers:read` | See shoppers' names, addresses and emails | separate because it is other people's data |
 | `products:read` | See products and stock | |
 | `reports:read` | See sales and visitor reports | |
@@ -223,8 +223,12 @@ because it let anyone create a "paid" order. So this comes first, as `createManu
 - The shopper gets no email unless the merchant ticks it.
 
 `preview_order` stores the priced order for 15 minutes; `create_order` writes exactly that and can
-only spend it once. A retry returns the first order. Where the client supports it, the server also
-asks the merchant to confirm directly.
+only spend it once. A retry returns the first order.
+
+**We cannot see whether a person said yes.** The assistant asks before a change, and a merchant can switch that
+off. A tricked assistant could therefore preview and add an order by itself, up to 20 changes an hour. Each one is
+held and can be cancelled, but takes stock and counts as a sale until it is. Asking the merchant ourselves would
+need every client to support it; revisit when Claude and ChatGPT both do.
 
 ### Text written by strangers
 
@@ -248,8 +252,8 @@ We cannot fix the assistant, so we limit the damage:
 - **Never rate-limit `/mcp` or the token endpoint by IP.** Every Claude user arrives from Anthropic's
   addresses. Limit per connection through `consumeRateLimit`: 60 calls a minute, 20 writes an hour.
   Check that Vercel's bot protection lets both vendors through.
-- `MCP_ENABLED` is off by default. Off means `/mcp` is a 404 and the docs say so. It is also the kill
-  switch.
+- Two switches at `/platform/features`, both off by default: operators only, then every merchant. Off means
+  `/mcp`, the docs and the sign-in addresses are 404. It is also the kill switch, and needs no deploy.
 - **zod 4 is required**, and the install fails without it. Done in 3.22.2, along with `openai` 7.
 
 ```
@@ -338,13 +342,13 @@ A merchant should never need to know `/docs` exists.
 | `/admin/security` | **Connected apps** links to `/docs/security`. With nothing connected, it links to the Integrations section |
 
 The picker is one component used in both places, so the admin and the docs cannot disagree. All three are
-hidden while `MCP_ENABLED` is off.
+hidden while the switches are off.
 
 ---
 
 ## 7. Build order
 
-Each phase ships on its own, behind `MCP_ENABLED` until phase 3.
+Phases 1 to 5 were built together. Phase 6 waits for §9.
 
 | # | Phase | Done when |
 |---|---|---|
@@ -378,10 +382,8 @@ Run on localhost against a copy of the demo database, with a real browser for si
 - [ ] Which ChatGPT plans allow custom servers with write tools. OpenAI's build docs do not say, and
       third-party guides disagree. **Do not promise it to merchants until tested**
 
-**Where to run that.** Preview deployments are off because they would share the production database, so it
-needs a separate Vercel project with its own demo-only database. The development sign-in is refused there,
-so the test site needs a passcode sign-in to one demo account, and serves only `/mcp`, the discovery and
-sign-in endpoints, and the consent page.
+**Where to run that.** On the live site, with the operators switch on: merchants see nothing, and no second
+project or database is needed.
 
 ---
 
@@ -415,6 +417,8 @@ Adding by URL needs none of this, so it does not block the first release.
 ---
 
 ## 10. Decisions for the owner
+
+Built as recommended on 2026-12-25, except 3 and the repository in 4, which nobody has made yet.
 
 | # | Question | Recommendation |
 |---|---|---|

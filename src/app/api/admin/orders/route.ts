@@ -6,12 +6,11 @@ import {
   NOT_IN_SHIPSTATION_SQL,
   ORDER_HAS_ACTIVE_PRODUCT_SQL,
   ORDER_HELD_SQL,
-  ORDER_LIST_SELECT,
-  ORDER_STATUSES,
+  ORDER_IS_SENT_SQL,
   ORDER_UNSHIPPED_STATUSES,
   mapOrderListRow,
-  type OrderListRow,
 } from '@/lib/services/orders';
+import { listOrders } from '@/lib/services/orderList';
 
 /**
  * GET /api/admin/orders
@@ -24,7 +23,7 @@ import {
  *
  * Query parameters
  * ----------------
- * - `status`     one of {@link ORDER_STATUSES}, or `unshipped` for the
+ * - `status`     one of `ORDER_STATUSES`, or `unshipped` for the
  *                pending+processing bucket that actually needs action, `held` for paid orders
  *                waiting to be released, or `not_in_shipstation` (held orders are not in it).
  * - `ageing`     `true` to restrict to unshipped orders older than
@@ -54,67 +53,15 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get('status') || '';
     const search = (searchParams.get('search') || '').trim();
     const ageingOnly = searchParams.get('ageing') === 'true';
+    const activeProductsOnly = searchParams.get('products') === 'active';
     const scope = ['o.store_id = $1'];
-    if (searchParams.get('products') === 'active') scope.push(ORDER_HAS_ACTIVE_PRODUCT_SQL);
+    if (activeProductsOnly) scope.push(ORDER_HAS_ACTIVE_PRODUCT_SQL);
 
-    const conditions: string[] = [...scope];
-    const params: (string | number)[] = [user.storeId];
-    let i = 2;
-
-    if (status === 'unshipped') {
-      conditions.push(`o.status = ANY($${i}::text[])`);
-      params.push(`{${ORDER_UNSHIPPED_STATUSES.join(',')}}`);
-      i++;
-    } else if (status === 'not_in_shipstation') {
-      conditions.push(NOT_IN_SHIPSTATION_SQL);
-    } else if (status === 'held') {
-      conditions.push(ORDER_HELD_SQL);
-    } else if (status && ORDER_STATUSES.includes(status)) {
-      conditions.push(`o.status = $${i}`);
-      params.push(status);
-      i++;
-    }
-
-    if (ageingOnly) {
-      conditions.push(
-        `o.status = ANY($${i}::text[]) AND o.created_at < CURRENT_DATE - $${i + 1}::int`
-      );
-      params.push(`{${ORDER_UNSHIPPED_STATUSES.join(',')}}`, AGEING_THRESHOLD_DAYS);
-      i += 2;
-    }
-
-    if (search) {
-      conditions.push(`(
-        o.order_number ILIKE $${i}
-        OR o.customer_email ILIKE $${i}
-        OR (o.customer_first_name || ' ' || o.customer_last_name) ILIKE $${i}
-        OR o.tracking_number ILIKE $${i}
-      )`);
-      params.push(`%${search}%`);
-      i++;
-    }
-
-    const where = `WHERE ${conditions.join(' AND ')}`;
-
-    const [countResult, ordersResult, summaryResult] = await Promise.all([
-      db.query<{ total: string }>(
-        `SELECT COUNT(*) AS total FROM orders o ${where}`,
-        params
-      ),
-
-      // Oldest-unshipped-first is the ordering that matches the job: the thing
-      // that has been waiting longest is the thing to deal with. Everything
-      // else falls back to newest-first.
-      db.query<OrderListRow>(
-        `${ORDER_LIST_SELECT}
-         ${where}
-         GROUP BY o.id
-         ORDER BY
-           CASE WHEN o.status IN ('pending', 'processing') THEN 0 ELSE 1 END,
-           CASE WHEN o.status IN ('pending', 'processing') THEN o.created_at END ASC,
-           o.created_at DESC
-         LIMIT $${i} OFFSET $${i + 1}`,
-        [...params, limit, offset]
+    const [list, summaryResult] = await Promise.all([
+      listOrders(
+        user.storeId,
+        { status, lateOnly: ageingOnly, activeProductsOnly, search },
+        { limit, offset, order: 'queue' }
       ),
 
       // Store-wide summary. Verified against:
@@ -154,7 +101,7 @@ export async function GET(request: NextRequest) {
            MAX(CURRENT_DATE - created_at::date) FILTER (WHERE status = ANY($2::text[]))
                                                                            AS oldest_unshipped_days,
            COUNT(*) FILTER (
-             WHERE status IN ('shipped', 'completed') AND tracking_number IS NULL
+             WHERE status IN ('shipped', 'completed') AND tracking_number IS NULL AND ${ORDER_IS_SENT_SQL}
            )                                                               AS awaiting_tracking,
            COUNT(*) FILTER (WHERE ${NOT_IN_SHIPSTATION_SQL})               AS not_in_shipstation,
            COUNT(*) FILTER (WHERE ${ORDER_HELD_SQL})                       AS held
@@ -164,13 +111,13 @@ export async function GET(request: NextRequest) {
       ),
     ]);
 
-    const total = parseInt(countResult.rows[0]?.total || '0', 10);
+    const { rows, total } = list;
     const s = summaryResult.rows[0];
 
     return NextResponse.json({
       success: true,
       data: {
-        orders: ordersResult.rows.map(mapOrderListRow),
+        orders: rows.map(mapOrderListRow),
         pagination: {
           page,
           limit,

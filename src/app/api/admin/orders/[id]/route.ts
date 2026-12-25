@@ -1,53 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
-import {
-  AGEING_THRESHOLD_DAYS,
-  NOT_IN_SHIPSTATION_SQL,
-  ORDER_HELD_SQL,
-  ORDER_UNSHIPPED_STATUSES,
-  type LineOption,
-  type OrderStatus,
-} from '@/lib/services/orders';
-
-/** An order row plus the derived fields the detail view needs. */
-interface OrderDetailRow {
-  [key: string]: unknown;
-  id: string;
-  order_number: string;
-  status: string;
-  total_amount: string;
-  created_at: Date | string;
-  age_days: string | number;
-}
-
-/** One line of the order, with its cost snapshot resolved. */
-interface OrderItemRow {
-  [key: string]: unknown;
-  id: string;
-  product_id: string;
-  product_sku: string;
-  product_name: string;
-  variant_title: string | null;
-  variant_options: LineOption[] | null;
-  product_image_url: string | null;
-  unit_price: string;
-  unit_cost: string | null;
-  quantity: number;
-  total_price: string;
-  discount_amount: string | null;
-  product_exists: boolean;
-}
+import { readOrder } from '@/lib/services/orderDetail';
 
 /**
  * GET /api/admin/orders/[id]
  *
  * One order: the customer, the destination, the lines with their per-line
  * margin, the tracking number, and the coupon that was redeemed against it.
- *
- * Per-line profit uses `COALESCE(oi.unit_cost, p.cost_price)` — the cost
- * snapshot written by migration 023, falling back to the product's current
- * cost for lines predating it.
  *
  * @param request - Next.js request; requires an authenticated admin session.
  * @param context - Route params carrying the order id.
@@ -65,82 +24,11 @@ export async function GET(
 
     const { id } = await params;
 
-    // Scoped by store_id as well as id so one merchant cannot read another's
-    // order by guessing a uuid.
-    const orderResult = await db.query<OrderDetailRow>(
-      `SELECT o.*, (CURRENT_DATE - o.created_at::date) AS age_days,
-              ${NOT_IN_SHIPSTATION_SQL} AS not_in_shipstation,
-              ${ORDER_HELD_SQL} AS is_held
-         FROM orders o
-        WHERE o.id = $1 AND o.store_id = $2`,
-      [id, user.storeId]
-    );
-
-    if (orderResult.rows.length === 0) {
+    const found = await readOrder(user.storeId, id);
+    if (!found) {
       return NextResponse.json({ success: false, error: 'Order not found' }, { status: 404 });
     }
-
-    const [itemsResult, couponResult] = await Promise.all([
-      db.query<OrderItemRow>(
-        `SELECT
-           oi.id,
-           oi.product_id,
-           oi.product_sku,
-           oi.product_name,
-           oi.variant_title,
-           oi.variant_options,
-           oi.product_image_url,
-           oi.unit_price,
-           COALESCE(oi.unit_cost, p.cost_price) AS unit_cost,
-           oi.quantity,
-           oi.total_price,
-           oi.discount_amount,
-           (p.id IS NOT NULL) AS product_exists
-         FROM order_items oi
-         LEFT JOIN products p ON p.id = oi.product_id AND p.store_id = oi.store_id
-        WHERE oi.order_id = $1 AND oi.store_id = $2
-        ORDER BY oi.product_name, oi.variant_title, oi.id`,
-        [id, user.storeId]
-      ),
-
-      db.query<{ code: string; discount_amount: string; used_at: Date | string }>(
-        `SELECT c.code, cu.discount_amount, cu.used_at
-           FROM coupon_usage cu
-           JOIN coupons c ON c.id = cu.coupon_id
-          WHERE cu.order_id = $1`,
-        [id]
-      ),
-    ]);
-
-    const order = orderResult.rows[0];
-    const ageDays = Number(order.age_days) || 0;
-
-    const items = itemsResult.rows.map((row) => {
-      const unitPrice = parseFloat(row.unit_price || '0');
-      const unitCost = row.unit_cost === null ? null : parseFloat(row.unit_cost);
-      const quantity = Number(row.quantity) || 0;
-      const lineRevenue = parseFloat(row.total_price || '0');
-      const lineProfit = unitCost === null ? null : (unitPrice - unitCost) * quantity;
-
-      return {
-        id: row.id,
-        productId: row.product_id,
-        sku: row.product_sku,
-        name: row.product_name,
-        variantTitle: row.variant_title,
-        variantOptions: row.variant_options ?? [],
-        imageUrl: row.product_image_url,
-        unitPrice,
-        unitCost,
-        quantity,
-        lineTotal: lineRevenue,
-        discountAmount: parseFloat(row.discount_amount || '0'),
-        lineProfit,
-        productExists: row.product_exists,
-        // Margin on revenue, not on cost.
-        marginPct: lineProfit !== null && lineRevenue > 0 ? (lineProfit / lineRevenue) * 100 : null,
-      };
-    });
+    const { order, items, coupon } = found;
 
     const knownCostLines = items.filter((line) => line.lineProfit !== null);
     const itemsRevenue = knownCostLines.reduce((sum, line) => sum + line.lineTotal, 0);
@@ -149,14 +37,7 @@ export async function GET(
     return NextResponse.json({
       success: true,
       data: {
-        order: {
-          ...order,
-          age_days: ageDays,
-          is_ageing:
-            ORDER_UNSHIPPED_STATUSES.includes(order.status as OrderStatus) &&
-            ageDays > AGEING_THRESHOLD_DAYS,
-          ageing_threshold_days: AGEING_THRESHOLD_DAYS,
-        },
+        order,
         items,
         profit: {
           revenue: itemsRevenue,
@@ -165,13 +46,7 @@ export async function GET(
           // True when a line had no cost on file, so the figure understates.
           partial: knownCostLines.length !== items.length,
         },
-        coupon: couponResult.rows[0]
-          ? {
-              code: couponResult.rows[0].code,
-              discountAmount: parseFloat(couponResult.rows[0].discount_amount || '0'),
-              usedAt: new Date(couponResult.rows[0].used_at).toISOString(),
-            }
-          : null,
+        coupon,
       },
     });
   } catch (error) {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
+import { readSameDayOrders } from '@/lib/services/visitorReports';
 
 interface LandingPageAnalytics {
   totalLandingPageViews: number;
@@ -184,33 +185,14 @@ export async function GET(request: NextRequest) {
       }));
 
       // Conversion metrics
-      const conversionResult = await db.query(`
-        WITH visitor_orders AS (
-          SELECT 
-            v.ip_address,
-            COUNT(DISTINCT o.id) as order_count,
-            SUM(o.total_amount) as total_spent
-          FROM visitors v
-          LEFT JOIN orders o ON v.store_id = o.store_id 
-            AND DATE(v.created_at) = DATE(o.created_at)
-          WHERE v.store_id = $1 AND v.created_at >= $2
-          GROUP BY v.ip_address
-        )
-        SELECT 
-          COUNT(CASE WHEN order_count > 0 THEN 1 END) as visitors_with_orders,
-          COUNT(*) as total_unique_visitors,
-          AVG(CASE WHEN total_spent > 0 THEN total_spent END) as avg_order_value
-        FROM visitor_orders
-      `, [user.storeId, startDate]);
-
-      const conversionStats = conversionResult.rows[0];
-      const visitorsWithOrders = parseInt(String(conversionStats?.visitors_with_orders || '0'));
-      const totalUniqueVisitors = parseInt(String(conversionStats?.total_unique_visitors || '0'));
+      const conversionStats = await readSameDayOrders(user.storeId, startDate);
+      const visitorsWithOrders = parseInt(String(conversionStats.visitors_with_orders || '0'));
+      const totalUniqueVisitors = parseInt(String(conversionStats.total_unique_visitors || '0'));
       
       landingAnalytics.conversionMetrics = {
         visitors_to_orders: visitorsWithOrders,
         conversion_rate: totalUniqueVisitors > 0 ? (visitorsWithOrders / totalUniqueVisitors) * 100 : 0,
-        average_order_value: parseFloat(String(conversionStats?.avg_order_value || '0'))
+        average_order_value: parseFloat(String(conversionStats.avg_order_value || '0'))
       };
     }
 

@@ -1,0 +1,12 @@
+{
+  "name": "rebelshops",
+  "description": "Run your RebelShops store from an assistant.",
+  "owner": { "name": "RebelShops", "url": "https://rebelshops.com" },
+  "plugins": [
+    {
+      "name": "rebelshops",
+      "source": "./plugins/rebelshops",
+      "description": "Check orders, stock and sales in your RebelShops store, draft products, and add orders you were paid for elsewhere."
+    }
+  ]
+}

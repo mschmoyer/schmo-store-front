@@ -14,9 +14,10 @@
  * ever called (P1-5). Reusing it, rather than building a second mechanism, is the whole point.
  */
 
-import { db } from '@/lib/database/connection';
+import { db, type Queryable } from '@/lib/database/connection';
 import { jobQueueService } from '@/lib/services/jobQueueService';
 import { getIntegration, recordSyncStatus } from './credentials';
+import { compact, judgeRun, withPageSql, type CollectedCatalogue } from './skuWarnings';
 import {
   PAGED_OPERATIONS,
   SYNC_OPERATIONS,
@@ -64,6 +65,10 @@ type SyncRunRow = {
   error_message: string | null;
 };
 
+/** Everything but `catalogue`, which can be large and is read once, at the end. */
+const RUN_COLUMNS = `id, store_id, operation, status, last_page_completed, records_processed, records_added,
+  records_updated, error_message`;
+
 /**
  * Map a database row to the domain object.
  *
@@ -92,14 +97,16 @@ function toRun(row: SyncRunRow): SyncRun {
  *
  * @param storeId - Store UUID.
  * @param operation - Sync operation.
+ * @param on - The pool or an open transaction.
  * @returns The run to work on.
  */
 export async function startOrResumeRun(
   storeId: string,
-  operation: SyncOperation
+  operation: SyncOperation,
+  on: Queryable = db
 ): Promise<SyncRun> {
-  const existing = await db.query<SyncRunRow>(
-    `SELECT * FROM sync_runs
+  const existing = await on.query<SyncRunRow>(
+    `SELECT ${RUN_COLUMNS} FROM sync_runs
       WHERE store_id = $1 AND operation = $2 AND status = 'running'
       ORDER BY started_at DESC
       LIMIT 1`,
@@ -110,10 +117,10 @@ export async function startOrResumeRun(
     return toRun(existing.rows[0]);
   }
 
-  const created = await db.query<SyncRunRow>(
+  const created = await on.query<SyncRunRow>(
     `INSERT INTO sync_runs (store_id, operation, status)
      VALUES ($1, $2, 'running')
-     RETURNING *`,
+     RETURNING ${RUN_COLUMNS}`,
     [storeId, operation]
   );
 
@@ -126,27 +133,30 @@ export async function startOrResumeRun(
  * @param runId - Run UUID.
  * @param page - Page that just completed.
  * @param counts - Records touched by that page.
+ * @param collected - The page's part of the product list. Omit for other operations.
  * @returns Nothing.
  */
 export async function advanceRun(
   runId: string,
   page: number,
-  counts: { processed: number; added: number; updated: number }
+  counts: { processed: number; added: number; updated: number },
+  collected?: CollectedCatalogue
 ): Promise<void> {
   await db.query(
     `UPDATE sync_runs
-        SET last_page_completed = GREATEST(last_page_completed, $2),
+        SET last_page_completed = GREATEST(last_page_completed, $2::int),
             records_processed = records_processed + $3,
             records_added = records_added + $4,
             records_updated = records_updated + $5,
+            catalogue = ${withPageSql('$2', '$6')},
             updated_at = NOW()
       WHERE id = $1`,
-    [runId, page, counts.processed, counts.added, counts.updated]
+    [runId, page, counts.processed, counts.added, counts.updated, collected ? JSON.stringify(collected) : null]
   );
 }
 
 /**
- * Close a run.
+ * Close a run, letting go of the product list it was collecting.
  *
  * @param runId - Run UUID.
  * @param status - Terminal status.
@@ -160,7 +170,7 @@ export async function finishRun(
 ): Promise<void> {
   await db.query(
     `UPDATE sync_runs
-        SET status = $2, error_message = $3, finished_at = NOW(), updated_at = NOW()
+        SET status = $2, error_message = $3, catalogue = NULL, finished_at = NOW(), updated_at = NOW()
       WHERE id = $1`,
     [runId, status, errorMessage ?? null]
   );
@@ -173,7 +183,7 @@ export async function finishRun(
  * @returns The run, or null.
  */
 export async function getRun(runId: string): Promise<SyncRun | null> {
-  const result = await db.query<SyncRunRow>('SELECT * FROM sync_runs WHERE id = $1', [runId]);
+  const result = await db.query<SyncRunRow>(`SELECT ${RUN_COLUMNS} FROM sync_runs WHERE id = $1`, [runId]);
   return result.rows[0] ? toRun(result.rows[0]) : null;
 }
 
@@ -185,16 +195,44 @@ export async function getRun(runId: string): Promise<SyncRun | null> {
  *
  * @param payload - Which store, operation and page.
  * @param priority - Queue priority.
+ * @param on - The pool or an open transaction.
  * @returns The job id, or null when an identical job was already outstanding.
  */
 export async function enqueueSyncPage(
   payload: SyncPageJobPayload,
-  priority: 'low' | 'medium' | 'high' = 'low'
+  priority: 'low' | 'medium' | 'high' = 'low',
+  on: Queryable = db
 ): Promise<string | null> {
   return jobQueueService.addJob('shipstation_sync_page', payload, priority, undefined, {
     storeId: payload.store_id,
-    dedupeKey: `sync:${payload.store_id}:${payload.operation}:${payload.page}`
+    dedupeKey: `sync:${payload.store_id}:${payload.operation}:${payload.page}`,
+    on
   });
+}
+
+/**
+ * Take a store's leftover retries out of the queue.
+ *
+ * A failed page closes its run, but its job stays to be retried and would then do nothing, because the run is
+ * closed. Until then it holds the page's dedupe key, so a sync started straight after a failure opened a new
+ * run that no job served. A job being run now is left to finish.
+ *
+ * @param storeId - Store UUID.
+ * @param on - The pool or an open transaction.
+ * @returns Nothing.
+ */
+async function retireClosedRunJobs(storeId: string, on: Queryable): Promise<void> {
+  await on.query(
+    `UPDATE job_queue j
+        SET status = 'completed', completed_at = NOW(), updated_at = NOW()
+      WHERE j.store_id = $1
+        AND j.job_type = 'shipstation_sync_page'
+        AND j.status IN ('pending', 'retrying')
+        AND NOT EXISTS (
+          SELECT 1 FROM sync_runs r
+           WHERE r.id::text = j.payload->>'run_id' AND r.store_id = j.store_id AND r.status = 'running')`,
+    [storeId]
+  );
 }
 
 /**
@@ -206,32 +244,35 @@ export async function enqueueSyncPage(
  *
  * @param storeId - Store UUID.
  * @param operations - Operations to run. Defaults to all of them.
+ * @param on - The pool or an open transaction. Drain the queue only once that has committed.
  * @returns The runs that were started, and how many jobs were enqueued.
  */
 export async function enqueueStoreSync(
   storeId: string,
-  operations: readonly SyncOperation[] = SYNC_OPERATIONS
+  operations: readonly SyncOperation[] = SYNC_OPERATIONS,
+  on: Queryable = db
 ): Promise<{ runs: SyncRun[]; enqueued: number }> {
   const runs: SyncRun[] = [];
   let enqueued = 0;
 
+  await retireClosedRunJobs(storeId, on);
+
   for (const operation of operations) {
-    const run = await startOrResumeRun(storeId, operation);
+    const run = await startOrResumeRun(storeId, operation, on);
     runs.push(run);
 
-    const jobId = await enqueueSyncPage({
-      store_id: storeId,
-      operation,
-      page: run.lastPageCompleted + 1,
-      run_id: run.id
-    });
+    const jobId = await enqueueSyncPage(
+      { store_id: storeId, operation, page: run.lastPageCompleted + 1, run_id: run.id },
+      'low',
+      on
+    );
 
     if (jobId) {
       enqueued++;
     }
   }
 
-  await recordSyncStatus(storeId, 'running');
+  await recordSyncStatus(storeId, 'running', null, on);
 
   return { runs, enqueued };
 }
@@ -304,7 +345,7 @@ export async function processSyncPageJob(
 
   try {
     const result = await runSyncPage(operation, integration.credential, storeId, page, network, cursor);
-    await advanceRun(runId, page, result);
+    await advanceRun(runId, page, result, result.catalogue && compact(result.catalogue));
 
     const morePages = result.hasMore && PAGED_OPERATIONS.includes(operation);
 
@@ -313,6 +354,8 @@ export async function processSyncPageJob(
       return true;
     }
 
+    // Before the run closes, which empties the list.
+    if (operation === 'products') await judgeRun(runId, storeId);
     await finishRun(runId, 'completed');
 
     const finalRun = await getRun(runId);
@@ -338,8 +381,8 @@ export async function processSyncPageJob(
       error: message
     });
 
-    // Reported as a job failure so the queue's backoff gets a chance; the run is reopened on the
-    // next scheduled sync, which resumes from the cursor rather than page 1.
+    // Reported as a job failure, though the retry will find its run closed and do nothing. The next sync
+    // retires that job and starts again from page 1.
     return false;
   }
 }
@@ -350,6 +393,8 @@ interface SyncLogEntry {
   success: boolean;
   duration: number;
   recordsProcessed?: number;
+  /** Ran out of time before the last page. */
+  truncated?: true;
   error?: string;
 }
 

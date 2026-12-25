@@ -71,6 +71,13 @@ export default function PrivacyPage() {
             <strong>Billing records.</strong> Your plan, payment status and Stripe reference numbers.
             You enter your card on Stripe’s pages, and we never receive the full card number.
           </li>
+          <li>
+            <strong>Connected assistants.</strong> If you connect an app such as Claude or ChatGPT,
+            we store its name and web address, the stores and permissions you approved, and when it
+            was connected and last used. For each thing it does, we record which tool ran, when, for
+            which store, how long it took, whether it worked and which order or product it added. That
+            record leaves out what you asked and what the app was sent.
+          </li>
         </ul>
       </LegalSection>
 
@@ -86,6 +93,12 @@ export default function PrivacyPage() {
             the records Stripe sends us about it. Those can include your billing name and address,
             and your card’s brand and last four digits. You enter your card on Stripe’s page, and we
             never receive the full number.
+          </li>
+          <li>
+            <strong>Orders a merchant adds.</strong> When you buy by phone or in person, the merchant
+            may add the order to their store. We then hold what they enter, which can include your
+            name, contact details and delivery address. If they price an order and never add it, we
+            delete it within three days.
           </li>
           <li>
             <strong>Store visits.</strong> The pages and products you view, when you add to the cart
@@ -128,6 +141,7 @@ export default function PrivacyPage() {
           <li>To bill merchants for their subscription.</li>
           <li>To show merchants and ourselves how stores are being used.</li>
           <li>To write store content when a merchant asks our AI tools to.</li>
+          <li>To answer an assistant a merchant has connected to their store.</li>
         </ul>
       </LegalSection>
 
@@ -151,6 +165,14 @@ export default function PrivacyPage() {
           <li>
             <strong>OpenAI</strong> receives what a merchant types into our AI tools, with store and
             product details. We don’t add shopper or order records.
+          </li>
+          <li>
+            <strong>The company that runs an assistant a merchant connects</strong>, such as Anthropic
+            for Claude or OpenAI for ChatGPT, receives what the merchant asks that assistant for:
+            orders, products, stock and reports. It receives a shopper’s first name, last initial and
+            tracking numbers. It receives full names, email addresses, phone numbers, delivery
+            addresses and order notes only if the merchant allows it. That company handles all of it
+            under its own terms.
           </li>
           <li>
             <strong>Resend</strong> delivers our email. It receives the shopper’s name, email
@@ -197,6 +219,11 @@ export default function PrivacyPage() {
           <li>
             <strong>ShipStation API key or sign-in:</strong> deleted from our live database when the
             merchant disconnects ShipStation.
+          </li>
+          <li>
+            <strong>Connected assistants:</strong> a connection ends after 90 days, or as soon as the
+            merchant disconnects it. What we stored about it is deleted 90 days after that, and the
+            record of each thing it did is deleted after 90 days.
           </li>
         </ul>
       </LegalSection>

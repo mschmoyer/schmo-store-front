@@ -72,7 +72,7 @@ async function listed(query = '') {
   const body = await (await list(get(query))).json();
   return body.data as {
     orders: { id: string; holdReason: string | null; notInShipStation: boolean; itemCount: number }[];
-    summary: { held: number; notInShipStation: number; unshippedCount: number };
+    summary: { held: number; notInShipStation: number; unshippedCount: number; awaitingTracking: number };
   };
 }
 
@@ -116,6 +116,19 @@ async function listed(query = '') {
     expect(all.orders.find((o) => o.id === failed)).toMatchObject({ holdReason: null, notInShipStation: true });
     expect((await listed('?status=held')).orders.map((o) => o.id)).toEqual([held]);
     expect((await listed('?status=not_in_shipstation')).orders.map((o) => o.id)).toEqual([failed]);
+  });
+
+  it('does not chase an order with nothing to send for ShipStation or a tracking number', async () => {
+    const before = (await listed()).summary;
+    const id = await order(null, 'failed');
+    await db.query(`UPDATE orders SET status = 'shipped', source = 'manual', shipping_method = 'pickup' WHERE id = $1`, [id]);
+    expect((await listed('?status=shipped')).orders).toMatchObject([{ id, source: 'manual', shippingMethod: 'pickup' }]);
+    expect((await listed()).summary).toMatchObject({ awaitingTracking: before.awaitingTracking });
+    await db.query(`UPDATE orders SET status = 'processing' WHERE id = $1`, [id]);
+    expect((await listed()).summary).toMatchObject({ notInShipStation: before.notInShipStation });
+    await db.query(`UPDATE orders SET shipping_method = NULL WHERE id = $1`, [id]);
+    expect((await listed()).summary).toMatchObject({ notInShipStation: before.notInShipStation + 1 });
+    await db.query('DELETE FROM orders WHERE id = $1', [id]);
   });
 
   it('returns each line’s variant', async () => {

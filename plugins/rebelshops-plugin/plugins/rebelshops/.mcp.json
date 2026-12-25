@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "rebelshops": { "type": "http", "url": "https://rebelshops.com/mcp" }
+  }
+}
