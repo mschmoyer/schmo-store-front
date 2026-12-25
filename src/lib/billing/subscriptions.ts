@@ -8,7 +8,8 @@
 import type Stripe from 'stripe';
 import { db } from '@/lib/database/connection';
 import {
-  PLATFORM_INTRO_AMOUNT_CENTS,
+  LEGACY_INTRO_COUPON_ID,
+  LEGACY_INTRO_MONTHLY_CENTS,
   PLATFORM_INTRO_MONTHS,
   PLATFORM_LIST_AMOUNT_CENTS,
   computeIntroEndDate,
@@ -401,12 +402,13 @@ async function readIntroDiscount(
   if (typeof rawCoupon === 'string') {
     // Unexpanded. If it is our own intro coupon we already know its economics from the catalogue
     // (`ensureIntroCoupon` refuses to run against a coupon that disagrees with it).
-    if (rawCoupon === resolveIntroCouponId()) {
+    const isLegacyIntro = rawCoupon === LEGACY_INTRO_COUPON_ID;
+    if (isLegacyIntro || rawCoupon === resolveIntroCouponId()) {
       return {
         couponId: rawCoupon,
         discountId: discount.id,
         months: PLATFORM_INTRO_MONTHS,
-        amountOff: PLATFORM_LIST_AMOUNT_CENTS - PLATFORM_INTRO_AMOUNT_CENTS,
+        amountOff: unitAmountCents - (isLegacyIntro ? LEGACY_INTRO_MONTHLY_CENTS : 0),
       };
     }
 
@@ -430,7 +432,7 @@ async function readIntroDiscount(
   }
 
   // Expanded. Platform coupons are `percent_off` (plan §2, so the figure survives a list-price
-  // change) while the intro coupon is `amount_off` — both must be read here, or a percent-based
+  // change) while the retired intro coupon is `amount_off` — both must be read here, or a percent-based
   // coupon would land `amountOff: null` even when fully expanded.
   return {
     couponId: rawCoupon.id,

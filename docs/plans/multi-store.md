@@ -123,7 +123,7 @@ absent at zero).
 Terms say the same. Checkout attaches $18.99 off each of three invoices, so the card is charged $1 three
 times. The new offer fixes it for good. Until then:
 
-- [ ] Charge new subscribers $1 in total, or correct the pricing page and Terms, whenever suits
+- [x] Charge new subscribers $1 in total (3.29.1)
 - [ ] Look in Stripe for anyone charged a second or third dollar, and credit them
 
 ### Plans

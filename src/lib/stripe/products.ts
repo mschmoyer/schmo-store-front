@@ -12,8 +12,8 @@ import { getStripe } from './client';
 import {
   DEFAULT_INTRO_COUPON_ID,
   PLATFORM_CURRENCY,
-  PLATFORM_INTRO_AMOUNT_CENTS,
   PLATFORM_INTRO_MONTHS,
+  PLATFORM_INTRO_TOTAL_CENTS,
   PLATFORM_LIST_AMOUNT_CENTS,
 } from '../billing/intro-offer';
 
@@ -22,6 +22,9 @@ export const PLATFORM_PLAN_KEY = 'rebelshops_standard';
 
 /** `lookup_key` on the recurring Price. Lets the price be found by name in any account. */
 export const PLATFORM_PRICE_LOOKUP_KEY = 'rebelshops_standard_monthly';
+
+/** `lookup_key` on the one-time Price charged for the whole intro window. */
+export const PLATFORM_INTRO_PRICE_LOOKUP_KEY = 'rebelshops_intro_total';
 
 /** Stable coupon id requested when creating the intro coupon. Stripe allows caller-chosen ids. */
 export const PLATFORM_INTRO_COUPON_ID = DEFAULT_INTRO_COUPON_ID;
@@ -33,9 +36,10 @@ export interface PlatformPlanDefinition {
   readonly description: string;
   readonly currency: string;
   readonly listAmountCents: number;
-  readonly introAmountCents: number;
+  readonly introTotalCents: number;
   readonly introMonths: number;
   readonly priceLookupKey: string;
+  readonly introPriceLookupKey: string;
   readonly introCouponId: string;
   readonly features: readonly string[];
 }
@@ -48,9 +52,10 @@ export const PLATFORM_PLAN: PlatformPlanDefinition = {
     'A storefront on top of your existing ShipStation account: products, inventory, checkout and orders.',
   currency: PLATFORM_CURRENCY,
   listAmountCents: PLATFORM_LIST_AMOUNT_CENTS,
-  introAmountCents: PLATFORM_INTRO_AMOUNT_CENTS,
+  introTotalCents: PLATFORM_INTRO_TOTAL_CENTS,
   introMonths: PLATFORM_INTRO_MONTHS,
   priceLookupKey: PLATFORM_PRICE_LOOKUP_KEY,
+  introPriceLookupKey: PLATFORM_INTRO_PRICE_LOOKUP_KEY,
   introCouponId: PLATFORM_INTRO_COUPON_ID,
   features: [
     'Storefront synced from your ShipStation catalogue',

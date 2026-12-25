@@ -29,7 +29,7 @@ can carry in place of the intro offer.
 
 ## 1. Flow A — the intro offer
 
-**The offer: $1/month for the first 3 months, then $19.99/month.**
+**The offer: $1 in total for the first 3 months, then $19.99/month.**
 
 ### The Stripe objects
 
@@ -37,57 +37,41 @@ can carry in place of the intro offer.
 |---|---|---|
 | Product | `RebelShops Storefront` | `STRIPE_PLATFORM_PRODUCT_ID`, else metadata search on `plan_key=rebelshops_standard`, else created |
 | Price | `unit_amount: 1999`, `recurring: { interval: 'month' }`, `currency: usd` | `STRIPE_PLATFORM_PRICE_ID`, else `lookup_key=rebelshops_standard_monthly`, else created |
-| Coupon | `amount_off: 1899`, `currency: usd`, `duration: 'repeating'`, `duration_in_months: 3` | `STRIPE_INTRO_COUPON_ID`, else the well-known id `rebelshops-intro-3mo`, else created |
+| Intro price | One-time, `unit_amount: 100`, on a product of its own | `lookup_key=rebelshops_intro_total`, else created |
+| Coupon | `percent_off: 100`, `duration: 'repeating'`, `duration_in_months: 3`, `applies_to` the plan's product | `STRIPE_INTRO_COUPON_ID`, else the well-known id `rebelshops-intro-1usd-total`, else created |
 | Customer | One per store owner | `billing_customers.stripe_customer_id` |
-| Subscription | Created by Checkout with `discounts: [{ coupon }]` | mirrored into `subscriptions` |
+| Subscription | Created by Checkout from both prices, with `discounts: [{ coupon }]` | mirrored into `subscriptions` |
 
-`ensurePlatformPlan()` (in `src/lib/stripe/prices.ts`) performs the resolve-or-create for all three
-and is safe to call on every checkout: in the steady state it is two cheap reads. **No object ID
+`ensurePlatformPlan()` (in `src/lib/stripe/prices.ts`) performs the resolve-or-create for all of
+them and is safe to call on every checkout: in the steady state it is three cheap reads. **No object ID
 is hardcoded to somebody's test account.**
 
-### Why a repeating Coupon and not a subscription schedule
+### Why a one-time price and a Coupon
 
-Three representations were considered:
+A coupon alone can only make every intro invoice the same amount. It used to be $18.99 off, which charged
+$1 three times while the site promised $1 in total. So the coupon makes the plan free for three invoices,
+and the $1 is its own line on the first.
 
-1. **$19.99 price + repeating amount-off Coupon.** ← chosen
-2. A `$1` price for 3 iterations then a `$19.99` price, driven by a Subscription Schedule.
-3. A percentage-off coupon.
+- **The coupon applies to the plan's product only**, and the $1 has a product of its own. Otherwise the
+  coupon would take 100% off the $1 as well.
+- **Not a subscription schedule.** Checkout cannot create one, so we would own the phase changes and their
+  failures for a discount Stripe already ends by itself.
+- **Not a trial.** The subscription is `active` from the first day, and the card is charged at once.
 
-Option 3 is arithmetically impossible: Stripe caps `percent_off` at two decimal places, and no such
-percentage of $19.99 lands on exactly $1.00 (94.997…% is required). It was rejected outright — a
-money model that cannot express the advertised price is not a candidate.
-
-Option 2 is exact, but Stripe Checkout cannot create a Subscription Schedule directly. It would mean
-creating the subscription first and then attaching a schedule, keeping two Price objects in sync,
-and owning phase-transition failure modes for the sake of a discount that Stripe already models
-natively. More moving parts, more ways for a merchant to end up on the wrong price.
-
-Option 1 is one Price, one Coupon, and a discount that expires by itself after three invoices.
-Checkout takes it inline (`discounts: [{ coupon }]`), the merchant sees "$18.99 off" as a real line
-in Stripe Checkout and on every invoice, and cancellation/upgrade paths need no special handling.
-The one real trade-off — a Coupon's `amount_off` is immutable, so changing the intro price means
-creating a new coupon — is acceptable for a price we do not intend to change, and
-`ensureIntroCoupon()` throws loudly rather than silently charging the wrong amount if an existing
-coupon disagrees with the catalogue.
+Stripe coupons cannot be edited, so changing the offer means a new coupon. `ensureIntroCoupon()` and
+`ensureIntroPrice()` throw rather than charge with an object that disagrees with the catalogue. The old
+coupon, `rebelshops-intro-3mo`, still runs for merchants who subscribed with it.
 
 ### The math, in integer cents
 
 ```
-list price                      1999   ($19.99)
-coupon amount_off               1899   ($18.99)   = 1999 - 100
-────────────────────────────────────────────────
-invoice 1 (charged at checkout) 1999 - 1899 = 100   → $1.00
-invoice 2                       1999 - 1899 = 100   → $1.00
-invoice 3                       1999 - 1899 = 100   → $1.00
-invoice 4 and onward            1999 -    0 = 1999  → $19.99
-────────────────────────────────────────────────
-total across the intro window   3 × 100 = 300       → $3.00
-first 12 months                 300 + 9 × 1999      → $182.91
+invoice 1 (at checkout)   1999 - 1999 + 100 = 100   → $1.00
+invoice 2                 1999 - 1999       = 0     → $0.00
+invoice 3                 1999 - 1999       = 0     → $0.00
+invoice 4 and onward      1999              = 1999  → $19.99
+─────────────────────────────────────────────────
+first 12 months           100 + 9 × 1999    = 18091 → $180.91
 ```
-
-`duration_in_months: 3` on a monthly subscription covers exactly invoices 1, 2 and 3 — the discount
-starts when the subscription starts and ends three months later, and there is no trial, so the card
-is charged **$1.00 immediately at checkout**.
 
 Every number above is asserted in `src/lib/billing/__tests__/intro-offer.test.ts`, and no floating
 point value touches money anywhere in the codebase (`src/lib/billing/money.ts`).
@@ -267,7 +251,7 @@ configured · `500` only when a handler threw, so Stripe retries with backoff.
 | `NEXT_PUBLIC_APP_URL` | yes | Base URL for `success_url` / `cancel_url` / Connect return URLs |
 | `STRIPE_PLATFORM_PRODUCT_ID` | no | Pin the plan's Product; otherwise discovered by metadata or created |
 | `STRIPE_PLATFORM_PRICE_ID` | no | Pin the $19.99/mo Price; otherwise found by `lookup_key=rebelshops_standard_monthly` or created |
-| `STRIPE_INTRO_COUPON_ID` | no | Pin the intro Coupon; defaults to `rebelshops-intro-3mo` |
+| `STRIPE_INTRO_COUPON_ID` | no | Pin the intro Coupon; defaults to `rebelshops-intro-1usd-total` |
 | `STRIPE_APPLICATION_FEE_BPS` | no | Platform take rate on storefront charges, in basis points. Default `0` (we take nothing) |
 
 No key is required for the app to build, start, or render. Every page and endpoint has a defined
@@ -288,7 +272,7 @@ export STRIPE_WEBHOOK_SECRET=whsec_...   # restart the dev server after setting 
 
 # 3. Platform billing: sign in as a merchant, open /admin/billing, click Subscribe.
 #    Card 4242 4242 4242 4242, any future expiry, any CVC.
-#    Expect: $1.00 charged today, and the Stripe dashboard showing a $18.99 discount for 3 months.
+#    Expect: $1.00 charged today, and the upcoming invoice in the Stripe dashboard at $0.00.
 
 # 4. Storefront checkout: add products to a cart, go to /store/<slug>/checkout, pay.
 #    Expect: an `orders` row, `order_items` rows, decremented inventory, and the
@@ -305,7 +289,7 @@ stripe events resend evt_...
 ```
 
 Provisioning the plan in a fresh Stripe account requires no script: the first call to
-`POST /api/billing/checkout` runs `ensurePlatformPlan()`, which creates the Product, Price and
+`POST /api/billing/checkout` runs `ensurePlatformPlan()`, which creates the Products, Prices and
 Coupon if they do not already exist.
 
 Connect onboarding in test mode: click "Set up payouts with Stripe" on `/admin/billing` and use

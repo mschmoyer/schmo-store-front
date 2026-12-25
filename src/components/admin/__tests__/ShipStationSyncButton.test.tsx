@@ -9,11 +9,11 @@ import { ShipStationSyncButton } from '../ShipStationSyncButton';
 jest.mock('@mantine/notifications', () => ({ notifications: { show: jest.fn() } }));
 
 /** Press Sync against a route that answers with these warnings. */
-async function press(warnings: string[]) {
+async function press(warnings: string[], credential = { hasApiKey: true, signedIn: false }) {
   global.fetch = jest.fn(async (input: string) => ({
     ok: true,
     json: async () => (String(input).endsWith('/integrations')
-      ? { integrations: [{ integrationType: 'shipstation', isActive: true, hasApiKey: true }] }
+      ? { integrations: [{ integrationType: 'shipstation', isActive: true, ...credential }] }
       : { success: true, message: 'Products synced successfully', warnings })
   })) as unknown as typeof fetch;
   render(<MantineProvider><ShipStationSyncButton /></MantineProvider>);
@@ -43,4 +43,9 @@ it('says nothing extra when everything matched', async () => {
   const shown = await press([]);
   expect(shown).toHaveLength(1);
   expect(shown[0]).toMatchObject({ title: 'Sync finished', color: 'green' });
+});
+
+it('works for a store that connected by signing in', async () => {
+  const shown = await press([], { hasApiKey: false, signedIn: true });
+  expect(shown[0]).toMatchObject({ title: 'Sync finished' });
 });

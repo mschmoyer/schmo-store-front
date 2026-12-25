@@ -28,6 +28,7 @@ export type { PlatformPlanDefinition } from './products';
 
 export {
   ensureIntroCoupon,
+  ensureIntroPrice,
   ensurePlatformPlan,
   ensurePlatformPrice,
   findIntroCoupon,

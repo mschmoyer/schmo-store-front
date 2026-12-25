@@ -192,7 +192,7 @@ export default function LaunchStep({ api }: { api: OnboardingApi }): React.React
           <span className={styles.nextDot} aria-hidden="true" />
           <span>
             <strong>We haven’t charged you anything.</strong> Setup asked for no card. RebelShops is
-            $1/month for your first three months and $19.99/month after that, and you start it
+            $1 in total for your first three months and $19.99/month after that, and you start it
             yourself from{' '}
             <Link href="/admin/billing" className={styles.inlineLink}>
               Billing

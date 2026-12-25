@@ -25,7 +25,7 @@ import { computeDiscountedPriceCents, describePlatformCoupon } from '@/lib/billi
 import { getPlatformCouponByCode, getPlatformCouponById, type PlatformCouponRecord } from '@/lib/platform/coupons';
 import { ensureStripeCouponFor, deriveSubscriptionParams } from '@/lib/stripe/platform-coupons';
 import { StripeNotConfiguredError, getAppBaseUrl, getStripe, isStripeConfigured } from '@/lib/stripe/client';
-import { ensurePlatformPlan } from '@/lib/stripe/prices';
+import { ensurePlatformPlan, introCheckoutItems } from '@/lib/stripe/prices';
 import { PLATFORM_PLAN } from '@/lib/stripe/products';
 import {
   limitIntroToFirstSubscription,
@@ -155,6 +155,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     // At most one discount reaches Stripe — a platform coupon replaces the intro offer, never
     // stacks with it. `amountDueTodayCents` / `offer` below are derived from whichever branch ran.
+    let lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [{ price: plan.priceId, quantity: 1 }];
     let discounts: Stripe.Checkout.SessionCreateParams.Discount[] | undefined;
     let paymentMethodCollection: Stripe.Checkout.SessionCreateParams.PaymentMethodCollection | undefined;
     let amountDueTodayCents: number;
@@ -190,12 +191,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       offer = null;
       discountMetadata = { discount_source: 'none' };
     } else {
-      discounts = [{ coupon: plan.introCouponId }];
+      ({ line_items: lineItems, discounts } = introCheckoutItems(plan));
       paymentMethodCollection = undefined;
-      amountDueTodayCents = plan.introAmountCents;
+      amountDueTodayCents = plan.introTotalCents;
       offer = describeIntroOffer({
         listAmountCents: plan.listAmountCents,
-        introAmountCents: plan.introAmountCents,
+        introTotalCents: plan.introTotalCents,
         introMonths: plan.introMonths,
       });
       discountMetadata = { discount_source: 'intro_offer' };
@@ -204,7 +205,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const sessionParams: Stripe.Checkout.SessionCreateParams = {
       mode: 'subscription',
       customer: customerId,
-      line_items: [{ price: plan.priceId, quantity: 1 }],
+      line_items: lineItems,
       ...(discounts ? { discounts } : {}),
       client_reference_id: merchant.userId,
       // `allow_promotion_codes` is deliberately absent: Stripe rejects a session carrying it

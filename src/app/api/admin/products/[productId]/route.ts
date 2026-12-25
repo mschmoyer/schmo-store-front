@@ -408,6 +408,22 @@ export async function GET(
 }
 
 /**
+ * Whether anything on sale in this product costs money.
+ *
+ * @param storeId - The tenant.
+ * @param productId - The product.
+ * @returns `true` when at least one active variant has a price.
+ */
+async function hasPricedVariant(storeId: string, productId: string): Promise<boolean> {
+  const { rows } = await db.query(
+    `SELECT 1 FROM product_variants
+      WHERE store_id = $1 AND product_id = $2 AND is_active AND base_price > 0 LIMIT 1`,
+    [storeId, productId]
+  );
+  return rows.length > 0;
+}
+
+/**
  * Apply a partial update to a product.
  *
  * Shared by PUT and PATCH, which differ only in what a client means by them — this route treats
@@ -508,8 +524,13 @@ async function applyUpdate(request: NextRequest, productId: string): Promise<Nex
           ? 'active'
           : 'draft';
 
-    if (nextStatus === 'active' && !Number((hasOptions ? undefined : body.base_price) ?? before.base_price)) {
-      throw new AdminApiError('Set a price before publishing this product', 400);
+    /* With options, the product's price is only its cheapest variant's, and a variant may be free. So
+     * ask for one priced variant, and only on publishing: the form sends `status` with every save. */
+    if (nextStatus === 'active') {
+      const priced = hasOptions
+        ? before.status === 'active' || (await hasPricedVariant(storeId, productId))
+        : Number(body.base_price ?? before.base_price) > 0;
+      if (!priced) throw new AdminApiError('Set a price before publishing this product', 400);
     }
 
     values.push(nextStatus);
