@@ -12,6 +12,7 @@ jest.mock('../../auth/session', () => ({ requireAuth: jest.fn() }));
 
 import { randomUUID } from 'crypto';
 import { NextRequest } from 'next/server';
+import { uniqueGif } from '@/lib/media/test-support/gif';
 
 import { GET as getPage, PUT as putPage } from '@/app/api/admin/pages/[slug]/route';
 import { POST as postPublish } from '@/app/api/admin/pages/[slug]/publish/route';
@@ -228,7 +229,7 @@ suite('published versions', () => {
 
   it('keeps an image that only an old version shows', async () => {
     const upload = async () => {
-      const bytes = new TextEncoder().encode(`GIF89a\x01\x00\x01\x00${randomUUID()}`);
+      const bytes = uniqueGif();
       const { media } = await storeMedia(mine, new File([bytes], 'a.gif'), ownerId);
       return media.id as string;
     };

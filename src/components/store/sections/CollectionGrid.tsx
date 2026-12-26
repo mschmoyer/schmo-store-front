@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import Image from 'next/image';
+import Image from '@/components/ui/Image';
 import Link from 'next/link';
 
 import { bool, num, pick, str } from '@/app/store/_lib/settings';

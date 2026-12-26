@@ -55,11 +55,16 @@ async function uses(code: string): Promise<{ orders: number; count: number }> {
 const email = () => `${randomUUID().slice(0, 8)}@example.test`;
 
 /** Check out one item through the real route, from an address of its own. */
-async function checkout(couponCode: string, customer = email(), over: Record<string, unknown> = {}) {
+async function checkout(
+  couponCode: string,
+  customer = email(),
+  over: Record<string, unknown> = {},
+  from = `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250)).join('.')}`
+) {
   const response = await checkoutRoute(
     new NextRequest('https://shop.test/api/checkout/session', {
       method: 'POST',
-      headers: { 'x-forwarded-for': `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250)).join('.')}` },
+      headers: { 'x-forwarded-for': from },
       body: JSON.stringify({
         storeId,
         items: [{ product_id: productId, quantity: 1 }],
@@ -179,4 +184,38 @@ it('keeps a full refund when an older partial one is reported late', async () =>
   await expect(recordRefund(charge, rows[0].pi, 300, false)).resolves.toBe(order.orderId);
   const after = await db.query('SELECT payment_status, refunded_amount, status FROM orders WHERE id = $1', [order.orderId]);
   expect(after.rows[0]).toEqual({ payment_status: 'refunded', refunded_amount: '10.00', status: 'cancelled' });
+});
+
+describe('someone trying to get round a coupon’s limits', () => {
+  it('counts every spelling of one inbox as one customer', async () => {
+    const code = await coupon(100, null, 1);
+    const inbox = `jo${randomUUID().slice(0, 8)}`;
+    expect((await checkout(code, `${inbox}@gmail.com`)).discounted).toBe(true);
+    for (const alias of [`${inbox}+2@gmail.com`, `j.${inbox.slice(1)}@gmail.com`, `${inbox.toUpperCase()}@googlemail.com`]) {
+      expect(await checkout(code, alias)).toMatchObject({ status: 409 });
+    }
+    const work = await coupon(50, null, 1);
+    expect((await checkout(work, `${inbox}+a@work.test`)).discounted).toBe(true);
+    expect(await checkout(work, `${inbox}+b@work.test`)).toMatchObject({ status: 409 });
+  });
+
+  it('keeps people apart whose addresses only look alike', async () => {
+    const code = await coupon(100, null, 1);
+    const tag = randomUUID().slice(0, 8);
+    expect((await checkout(code, `a.b${tag}@work.test`)).discounted).toBe(true);
+    expect((await checkout(code, `ab${tag}@work.test`)).discounted).toBe(true);
+    expect((await checkout(code, `ab${tag}@gmail.com`)).discounted).toBe(true);
+  });
+
+  it('lets one address tie up only two of a limited coupon’s uses, for well under an hour', async () => {
+    const code = await coupon(50, 5, null);
+    const results = [];
+    for (let i = 0; i < 4; i += 1) results.push(await checkout(code, email(), {}, '10.9.9.9'));
+    expect(results.map((result) => result.status)).toEqual([200, 200, 409, 409]);
+    expect((await checkout(code)).discounted).toBe(true);
+    const { rows } = await db.query<{ minutes: number }>(
+      `SELECT max(extract(epoch FROM expires_at - now()) / 60)::int AS minutes FROM coupon_reservations r
+         JOIN coupons c ON c.id = r.coupon_id WHERE c.code = $1`, [code]);
+    expect(rows[0].minutes).toBeLessThanOrEqual(45);
+  });
 });

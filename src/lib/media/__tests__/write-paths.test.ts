@@ -31,6 +31,7 @@ import { updatePage } from '@/lib/storefront-theme/pages.db';
 import { syncProducts } from '../../../../scripts/sync-products';
 import type { Section } from '@/lib/storefront-theme/types';
 import { deleteMedia, mediaUrl, storeMedia } from '../store';
+import { uniqueGif } from '@/lib/media/test-support/gif';
 
 const url = process.env.DATABASE_URL ?? '';
 const isLocal = /@?(localhost|127\.0\.0\.1)[:/]/.test(url);
@@ -45,7 +46,7 @@ const request = (body: unknown, method = 'POST') =>
 
 /** Store a distinct 1x1 image and return its id. */
 async function upload(): Promise<string> {
-  const bytes = new TextEncoder().encode(`GIF89a\x01\x00\x01\x00${randomUUID()}`);
+  const bytes = uniqueGif();
   const { media } = await storeMedia(storeId, new File([bytes], 'a.gif'), ownerId);
   return media.id as string;
 }

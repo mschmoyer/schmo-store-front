@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import Image from 'next/image';
+import Image from '@/components/ui/Image';
 import Link from 'next/link';
 
 import { imageSrc, list, num, pick, str } from '@/app/store/_lib/settings';
@@ -64,7 +64,6 @@ export function Gallery({ section, ctx }: SectionProps) {
             alt={item.alt}
             {...(ratio ? { fill: true } : { width: 800, height: 800 })}
             sizes={sizes}
-            unoptimized={item.src.startsWith('/') && item.src.includes('?')}
           />
         ) : (
           <Placeholder label="Add a picture" />

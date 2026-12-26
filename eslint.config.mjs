@@ -66,6 +66,18 @@ const eslintConfig = [
       "react-hooks/refs": "warn",
     },
   },
+
+  {
+    /** Given a merchant's address, `next/image` shows a broken picture. The wrapper does not. */
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/components/ui/Image.tsx"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { paths: [{ name: "next/image", message: "Import from '@/components/ui/Image'." }] },
+      ],
+    },
+  },
 ];
 
 export default eslintConfig;

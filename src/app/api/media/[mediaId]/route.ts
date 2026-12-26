@@ -16,9 +16,10 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { limitByIp } from '@/lib/auth/public-limit';
 import { iconPng } from '@/lib/media/optimize';
 import { readMedia } from '@/lib/media/store';
-import { isIconSize } from '@/lib/storefront-theme/identity';
+import { ICON_DRAWS, isIconSize } from '@/lib/storefront-theme/identity';
 
 /**
  * GET /api/media/[mediaId]
@@ -58,6 +59,9 @@ export async function GET(
   if (request.headers.get('if-none-match') === etag) {
     return new NextResponse(null, { status: 304, headers: { ETag: etag } });
   }
+
+  const limited = icon === null ? null : await limitByIp(request, 'icon', ICON_DRAWS);
+  if (limited) return limited;
 
   const bytes = icon === null ? media.bytes : await iconPng(media.bytes, icon, on);
 

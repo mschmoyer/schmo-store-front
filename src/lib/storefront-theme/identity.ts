@@ -12,6 +12,9 @@ import type { ResolvedTheme } from './types';
 /** An uploaded image, which `/api/media` can also serve as a square PNG. */
 const UPLOADED = /^\/api\/media\/[0-9a-f-]{36}(\.\w+)?$/i;
 
+/** Icons one address may have drawn in ten minutes. Loose, because an office shares an address. */
+export const ICON_DRAWS = 600;
+
 /** The sizes `/api/media?icon=` and `/api/shop-icon` will draw. */
 export const ICON_SIZES = { tab: 32, home: 180, android: 192 } as const;
 

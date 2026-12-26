@@ -9,6 +9,7 @@
 import sharp from 'sharp';
 import { AdminApiError } from '@/lib/api/AdminApiError';
 import { isAnimated } from './image';
+import { withoutMetadata } from './metadata';
 import { COMPRESSION_STEPS, MAX_STORED_BYTES, formatSize } from './limits';
 
 /**
@@ -16,19 +17,23 @@ import { COMPRESSION_STEPS, MAX_STORED_BYTES, formatSize } from './limits';
  *
  * Re-encoded images become WebP, which keeps transparency at photographic sizes. They are turned
  * upright first, since the camera's rotation tag goes with the rest of the metadata, GPS position
- * included. Aspect ratio is kept and nothing is enlarged.
+ * included. Aspect ratio is kept and nothing is enlarged. A file already small enough loses only its
+ * metadata: the picture itself is not re-encoded.
  *
  * Animations are left alone: re-encoding one risks its timing, so it either fits or is refused.
  *
- * @param bytes - An image `probeImage` has already accepted.
+ * @param original - An image `probeImage` has already accepted.
  * @param name - What to call the file in an error.
- * @returns The bytes to store. The original, untouched, when it was already small enough.
+ * @returns The bytes to store, never with where or when a photograph was taken.
  * @throws {AdminApiError} 413 when it cannot be made small enough, 415 when it cannot be decoded.
  */
-export async function optimizeImage(bytes: Buffer, name: string): Promise<Buffer> {
-  if (bytes.length <= MAX_STORED_BYTES) return bytes;
+export async function optimizeImage(original: Buffer, name: string): Promise<Buffer> {
+  const clean = withoutMetadata(original);
+  if (clean && clean.length <= MAX_STORED_BYTES) return clean;
+  const bytes = clean ?? original;
 
   if (isAnimated(bytes)) {
+    if (!clean) throw new AdminApiError(`${name} could not be read. It may be damaged; try exporting it again.`, 415);
     throw new AdminApiError(
       `${name} is ${formatSize(bytes.length)}. Animated images are not compressed, so they must be ` +
         `${formatSize(MAX_STORED_BYTES)} or smaller.`,

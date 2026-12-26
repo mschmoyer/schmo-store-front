@@ -32,7 +32,7 @@ import {
   buildStripeLineItems,
   resolveShippingOption,
 } from '@/lib/billing/cart-pricing';
-import { CouponUnavailableError } from '@/lib/billing/coupon-holds';
+import { COUPON_CHECKOUT_SECONDS, CouponUnavailableError } from '@/lib/billing/coupon-holds';
 import { centsToDecimalString } from '@/lib/billing/money';
 import { createPaidOrder } from '@/lib/billing/orders';
 import { resolvePaymentReadiness } from '@/lib/billing/payment-readiness';
@@ -419,11 +419,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const holdId = randomUUID();
     held = { storeId: store.id, holdId };
     const coupon = priced.coupon ? { couponId: priced.coupon.couponId, email: customer.email } : null;
+    const lifetimeSeconds = coupon ? COUPON_CHECKOUT_SECONDS : CHECKOUT_LIFETIME_SECONDS;
 
     // ---- Free order: nothing to charge, so nothing to ask Stripe. ----
     if (priced.totals.totalCents === 0) {
       const sessionId = `free_${randomUUID().replace(/-/g, '')}`;
-      const expiresAtSeconds = Math.floor(Date.now() / 1000) + CHECKOUT_LIFETIME_SECONDS;
+      const expiresAtSeconds = Math.floor(Date.now() / 1000) + lifetimeSeconds;
 
       // Nobody has paid yet, so a shortage here is refused rather than recorded.
       const short = await holdStock({
@@ -548,7 +549,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     // Held before Stripe is asked for anything, and until the session it returns can no longer be
     // paid. Two shoppers after the last one: the second is told now, not after paying.
-    const expiresAtSeconds = Math.floor(Date.now() / 1000) + CHECKOUT_LIFETIME_SECONDS;
+    const expiresAtSeconds = Math.floor(Date.now() / 1000) + lifetimeSeconds;
     const short = await holdStock({
       storeId: store.id,
       holdId,

@@ -201,7 +201,7 @@ The new store gets its own `payment_accounts` row naming the same Stripe account
 - The unique constraint on `stripe_account_id` goes. A trigger replaces it: **stores sharing an account must
   have the same owner.** This constraint is what stops one merchant's sales paying another, so it is
   replaced, not dropped.
-- `savePaymentAccountStatus` updates every store on the account, which is right, but returns whichever row
+- `syncPaymentAccount` updates every store on the account, which is right, but returns whichever row
   came first. `connect/status` displays that, so it must re-read its own store.
 - Disconnecting one store leaves the other connected. That already works.
 - The store's name is added to the card statement, or shoppers would see only the first shop's.

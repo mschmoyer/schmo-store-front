@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import Image, { getImageProps } from 'next/image';
+import Image, { getImageProps } from '@/components/ui/Image';
 
 import { imageSrc, num, pick, str } from '@/app/store/_lib/settings';
 import { resolveStoreHref } from '@/app/store/_lib/present';

@@ -52,8 +52,8 @@ async function onHand(productId: string): Promise<number> {
 }
 
 /** A paid order ready to send. */
-async function paidOrder(storeId: string): Promise<string> {
-  const product = await stocked(storeId, 5);
+async function paidOrder(storeId: string, item?: { id: string; sku: string }): Promise<string> {
+  const product = item ?? (await stocked(storeId, 5));
   const { rows } = await db.query<{ id: string }>(
     `INSERT INTO orders (store_id, order_number, customer_email, customer_first_name, customer_last_name,
         shipping_first_name, shipping_last_name, shipping_address_line1, shipping_city, shipping_state,
@@ -105,6 +105,34 @@ describe('the stock sync', () => {
     const product = await stocked(storeId, 4);
     await syncInventoryPage('key', storeId, 1, reporting(product.sku));
     expect(await onHand(product.id)).toBe(10);
+  });
+
+  /** Units a shopper can buy, as ShipStation reports `allocated` of ten spoken for. */
+  const sellableAfterSync = async (storeId: string, product: { id: string; sku: string }, allocated: number) => {
+    await syncInventoryPage('key', storeId, 1, {
+      fetchImpl: (async () =>
+        Response.json({ inventory: [{ sku: product.sku, on_hand: 10, available: 10 - allocated, allocated }] })) as typeof fetch,
+    });
+    const { rows } = await db.query<{ n: number }>(
+      'SELECT sum(available)::int AS n FROM inventory_levels WHERE product_id = $1', [product.id]);
+    return rows[0].n;
+  };
+
+  it('does not put a sale back on the shelf before ShipStation has been told of it', async () => {
+    const { storeId } = await newMerchant();
+    const product = await stocked(storeId, 10);
+    const orderId = await paidOrder(storeId, product);
+    const orderIs = (columns: string) => db.query(`UPDATE orders SET ${columns} WHERE id = $1`, [orderId]);
+
+    expect(await sellableAfterSync(storeId, product, 0)).toBe(9);
+    expect(await sellableAfterSync(storeId, product, 0)).toBe(9);
+
+    // Once sent, ShipStation counts it itself. It must not be taken off twice.
+    await orderIs(`fulfillment_sync_status = 'pushed', shipstation_shipment_id = 'se-1'`);
+    expect(await sellableAfterSync(storeId, product, 1)).toBe(9);
+
+    await orderIs(`fulfillment_sync_status = 'failed', shipstation_shipment_id = NULL, status = 'cancelled'`);
+    expect(await sellableAfterSync(storeId, product, 0)).toBe(10);
   });
 });
 

@@ -2,8 +2,9 @@
  * Persistence for Stripe Connect accounts (flow B).
  */
 
+import type Stripe from 'stripe';
 import { db } from '@/lib/database/connection';
-import type { ConnectAccountStatus, ConnectOnboardingStatus } from '@/lib/stripe/connect';
+import { refreshAccountStatus, type ConnectOnboardingStatus } from '@/lib/stripe/connect';
 
 /** A `payment_accounts` row as the application consumes it. */
 export interface PaymentAccountRecord {
@@ -113,81 +114,96 @@ export async function getPaymentAccountByStripeId(
 }
 
 /**
- * Create the local record for a newly created connected account.
+ * A store's Connect account, created at Stripe when it has none.
+ *
+ * One caller per store at a time. Clicking Connect twice used to make two Stripe accounts and keep the
+ * second, abandoning one the merchant may already have been filling in.
  *
  * @param storeId - The store the account belongs to.
- * @param stripeAccountId - The Stripe account id.
- * @param country - The account's country.
+ * @param create - Makes the account at Stripe. Called at most once, and only when there is none.
  * @returns The stored record.
  */
-export async function createPaymentAccount(
+export async function ensurePaymentAccount(
   storeId: string,
-  stripeAccountId: string,
-  country = 'US'
+  create: () => Promise<{ id: string; country?: string | null }>
 ): Promise<PaymentAccountRecord> {
-  const applicationFeeBps = Number.parseInt(
-    process.env.STRIPE_APPLICATION_FEE_BPS ?? '0',
-    10
-  );
+  const applicationFeeBps = Number.parseInt(process.env.STRIPE_APPLICATION_FEE_BPS ?? '0', 10);
 
-  const result = await db.query<PaymentAccountRow>(
-    `INSERT INTO payment_accounts
-        (store_id, stripe_account_id, account_type, country, onboarding_status,
-         onboarding_started_at, application_fee_bps)
-     VALUES ($1, $2, 'express', $3, 'not_started', NOW(), $4)
-     ON CONFLICT (store_id) DO UPDATE
-        SET stripe_account_id = EXCLUDED.stripe_account_id,
-            onboarding_started_at = COALESCE(payment_accounts.onboarding_started_at, NOW()),
-            updated_at = NOW()
-     RETURNING ${SELECT_COLUMNS}`,
-    [storeId, stripeAccountId, country, Number.isFinite(applicationFeeBps) ? applicationFeeBps : 0]
-  );
+  return db.transaction(async (client) => {
+    await client.query(`SELECT pg_advisory_xact_lock(hashtextextended('connect:' || $1::text, 0))`, [storeId]);
+    const existing = await client.query<PaymentAccountRow>(
+      `SELECT ${SELECT_COLUMNS} FROM payment_accounts WHERE store_id = $1`,
+      [storeId]
+    );
+    if (existing.rows[0]) return toRecord(existing.rows[0]);
 
-  return toRecord(result.rows[0]);
+    const account = await create();
+    const result = await client.query<PaymentAccountRow>(
+      `INSERT INTO payment_accounts
+          (store_id, stripe_account_id, account_type, country, onboarding_status,
+           onboarding_started_at, application_fee_bps)
+       VALUES ($1, $2, 'express', $3, 'not_started', NOW(), $4)
+       RETURNING ${SELECT_COLUMNS}`,
+      [storeId, account.id, account.country ?? 'US', Number.isFinite(applicationFeeBps) ? applicationFeeBps : 0]
+    );
+    return toRecord(result.rows[0]);
+  });
 }
 
 /**
- * Write a fresh capability snapshot for a connected account.
+ * Read a connected account from Stripe and store what it says.
  *
- * @param status - The normalized status from Stripe.
- * @returns The updated record, or `null` when the account is unknown locally.
+ * The row is locked before Stripe is asked, so of two refreshes the one that writes last also read last.
+ * Nothing may write an account taken from a webhook's payload: Stripe does not deliver in order, and a
+ * late event would switch a merchant's payments back off.
+ *
+ * @param stripeAccountId - The Stripe account id.
+ * @param stripe - A Stripe client.
+ * @returns The updated record, or `null` when the account is unknown locally, without calling Stripe.
  */
-export async function savePaymentAccountStatus(
-  status: ConnectAccountStatus
+export async function syncPaymentAccount(
+  stripeAccountId: string,
+  stripe: Stripe
 ): Promise<PaymentAccountRecord | null> {
-  const result = await db.query<PaymentAccountRow>(
-    `UPDATE payment_accounts
-        SET charges_enabled = $2,
-            payouts_enabled = $3,
-            details_submitted = $4,
-            onboarding_status = $5::varchar,
-            requirements_currently_due = $6,
-            requirements_disabled_reason = $7,
-            country = $8,
-            default_currency = $9,
-            onboarding_completed_at = CASE
-              WHEN $5::varchar = 'complete' THEN COALESCE(onboarding_completed_at, NOW())
-              ELSE onboarding_completed_at
-            END,
-            last_synced_at = NOW(),
-            updated_at = NOW()
-      WHERE stripe_account_id = $1
-      RETURNING ${SELECT_COLUMNS}`,
-    [
-      status.stripeAccountId,
-      status.chargesEnabled,
-      status.payoutsEnabled,
-      status.detailsSubmitted,
-      status.onboardingStatus,
-      status.requirementsCurrentlyDue,
-      status.disabledReason,
-      status.country,
-      status.defaultCurrency,
-    ]
-  );
+  return db.transaction(async (client) => {
+    const known = await client.query('SELECT 1 FROM payment_accounts WHERE stripe_account_id = $1 FOR UPDATE', [
+      stripeAccountId,
+    ]);
+    if (known.rows.length === 0) return null;
 
-  const row = result.rows[0];
-  return row ? toRecord(row) : null;
+    const status = await refreshAccountStatus(stripeAccountId, stripe);
+    const result = await client.query<PaymentAccountRow>(
+      `UPDATE payment_accounts
+          SET charges_enabled = $2,
+              payouts_enabled = $3,
+              details_submitted = $4,
+              onboarding_status = $5::varchar,
+              requirements_currently_due = $6,
+              requirements_disabled_reason = $7,
+              country = $8,
+              default_currency = $9,
+              onboarding_completed_at = CASE
+                WHEN $5::varchar = 'complete' THEN COALESCE(onboarding_completed_at, NOW())
+                ELSE onboarding_completed_at
+              END,
+              last_synced_at = NOW(),
+              updated_at = NOW()
+        WHERE stripe_account_id = $1
+        RETURNING ${SELECT_COLUMNS}`,
+      [
+        stripeAccountId,
+        status.chargesEnabled,
+        status.payoutsEnabled,
+        status.detailsSubmitted,
+        status.onboardingStatus,
+        status.requirementsCurrentlyDue,
+        status.disabledReason,
+        status.country,
+        status.defaultCurrency,
+      ]
+    );
+    return toRecord(result.rows[0]);
+  });
 }
 
 /**

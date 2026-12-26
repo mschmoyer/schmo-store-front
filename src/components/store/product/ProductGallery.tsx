@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import Image from 'next/image';
+import Image from '@/components/ui/Image';
 
 import { ProductMark } from './ProductMark';
 import { cx, storeUi } from '../ui';

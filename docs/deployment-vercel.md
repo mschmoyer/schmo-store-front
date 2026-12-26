@@ -417,8 +417,11 @@ Verify afterwards with `--status`: `adopted` means "assumed applied",
 ## 9. Health checks
 
 ```bash
-curl -s https://rebelshops.com/api/health | jq
+curl -s https://rebelshops.com/api/health | jq                                         # status only
+curl -s -H "Authorization: Bearer $CRON_SECRET" https://rebelshops.com/api/health | jq   # everything
 ```
+
+The details need the secret, because they tell a stranger what is running and how loaded it is. With it:
 
 ```json
 {
@@ -459,7 +462,7 @@ vercel --prod
 Post-deploy check:
 
 ```bash
-curl -s https://rebelshops.com/api/health | jq '.status, .build.shortCommit, .migrations.applied'
+curl -s -H "Authorization: Bearer $CRON_SECRET" https://rebelshops.com/api/health | jq '.status, .build.shortCommit, .migrations.applied'
 curl -s -o /dev/null -w '%{http_code}\n' https://rebelshops.com/
 ```
 

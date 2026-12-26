@@ -222,7 +222,8 @@ export async function holdStock(input: HoldStockInput): Promise<RejectedLineItem
       ]
     );
     if (input.coupon) {
-      await claimCouponUse(client, storeId, holdId, input.coupon, input.sessionExpiresAtSeconds + HOLD_GRACE_SECONDS);
+      const lapses = input.sessionExpiresAtSeconds + HOLD_GRACE_SECONDS;
+      await claimCouponUse(client, storeId, holdId, input.coupon, lapses, input.client ?? null);
     }
     return [];
   });

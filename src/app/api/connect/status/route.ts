@@ -8,12 +8,8 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requireMerchant } from '@/lib/billing/auth';
-import {
-  getPaymentAccountForStore,
-  savePaymentAccountStatus,
-} from '@/lib/billing/payment-accounts';
+import { getPaymentAccountForStore, syncPaymentAccount } from '@/lib/billing/payment-accounts';
 import { isStripeConfigured, tryGetStripe } from '@/lib/stripe/client';
-import { refreshAccountStatus } from '@/lib/stripe/connect';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -39,8 +35,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       const stripe = tryGetStripe('connect status');
       if (stripe) {
         try {
-          const fresh = await refreshAccountStatus(account.stripeAccountId, stripe);
-          account = (await savePaymentAccountStatus(fresh)) ?? account;
+          account = (await syncPaymentAccount(account.stripeAccountId, stripe)) ?? account;
         } catch (stripeError) {
           console.warn('Could not refresh Connect account from Stripe:', stripeError);
         }

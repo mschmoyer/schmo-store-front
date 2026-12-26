@@ -8,16 +8,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { recordAuthEvent, sourceOf } from '@/lib/auth/events';
 import { requireMerchant } from '@/lib/billing/auth';
-import {
-  createPaymentAccount,
-  getPaymentAccountForStore,
-  savePaymentAccountStatus,
-} from '@/lib/billing/payment-accounts';
+import { ensurePaymentAccount, syncPaymentAccount } from '@/lib/billing/payment-accounts';
 import { StripeNotConfiguredError, getStripe, isStripeConfigured } from '@/lib/stripe/client';
 import {
   createConnectedAccount,
   createOnboardingLink,
-  refreshAccountStatus,
   resolveConnectReturnPath,
 } from '@/lib/stripe/connect';
 
@@ -59,10 +54,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   try {
     const stripe = getStripe('connect onboard');
-    let account = await getPaymentAccountForStore(merchant.storeId);
-
-    if (!account) {
-      const created = await createConnectedAccount(
+    const { stripeAccountId } = await ensurePaymentAccount(merchant.storeId, () =>
+      createConnectedAccount(
         {
           storeId: merchant.storeId,
           storeName: merchant.storeName,
@@ -70,17 +63,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
           ownerEmail: merchant.email,
         },
         stripe
-      );
-      account = await createPaymentAccount(merchant.storeId, created.id, created.country ?? 'US');
-    }
+      )
+    );
 
     // Refresh before deciding which link type to mint, so a completed account gets an update link.
-    const status = await refreshAccountStatus(account.stripeAccountId, stripe);
-    await savePaymentAccountStatus(status);
+    const account = await syncPaymentAccount(stripeAccountId, stripe);
+    if (!account) throw new Error('The connected account was removed while it was being opened');
 
     const link = await createOnboardingLink(
       account.stripeAccountId,
-      status.onboardingStatus === 'complete' ? 'account_update' : 'account_onboarding',
+      account.onboardingStatus === 'complete' ? 'account_update' : 'account_onboarding',
       stripe,
       returnTo
     );
@@ -93,7 +85,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         url: link.url,
         expiresAt: link.expires_at,
         stripeAccountId: account.stripeAccountId,
-        onboardingStatus: status.onboardingStatus,
+        onboardingStatus: account.onboardingStatus,
       },
     });
   } catch (error) {
