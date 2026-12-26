@@ -31,25 +31,13 @@ export async function GET(
       return NextResponse.json({ success: false, error: 'Store not found' }, { status: 404 });
     }
     
-    const post = await blogUtils.getBlogPostById(storeId, id);
+    const post = await blogUtils.getBlogPostById(storeId, id, { liveOnly: true });
     
     if (!post) {
       const response: BlogAPIResponse<null> = {
         success: false,
         error: 'Blog post not found',
         message: `No blog post found with ID: ${id}`
-      };
-      
-      return NextResponse.json(response, { status: 404 });
-    }
-    
-    // Only return published posts for public API, unless it's an admin request
-    // TODO: Add admin authentication check here
-    if (post.status !== 'published') {
-      const response: BlogAPIResponse<null> = {
-        success: false,
-        error: 'Blog post not found',
-        message: 'This blog post is not published'
       };
       
       return NextResponse.json(response, { status: 404 });

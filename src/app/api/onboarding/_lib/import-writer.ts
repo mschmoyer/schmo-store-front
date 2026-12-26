@@ -49,7 +49,7 @@ async function categoryId(name: string, storeId: string): Promise<string> {
  *
  * @param product - The product from ShipStation
  * @param storeId - Owning store
- * @param stock - Stock level for the SKU, if we have one
+ * @param stock - Stock level for the SKU, or null when it could not be looked up
  * @returns Whether a row was written
  */
 export const upsertProduct: ProductWriter = async (product, storeId, stock) => {
@@ -63,7 +63,8 @@ export const upsertProduct: ProductWriter = async (product, storeId, stock) => {
   const variant = await db.transaction((tx) => linkVariant(tx, storeId, shipstationId, sku, typed.weight));
   if (variant.outcome !== 'none') return variant.outcome === 'linked';
 
-  const price = Number(typed.customs_value?.amount ?? 0) || 0;
+  // As in the regular sync: the customs value is a declared worth, only used when there is no price.
+  const price = Number(typed.price?.amount ?? typed.customs_value?.amount ?? 0) || 0;
   const active = typed.active !== false;
   const category = await categoryId(
     typed.product_category?.name || typed.category || 'Other',
@@ -91,12 +92,19 @@ export const upsertProduct: ProductWriter = async (product, storeId, stock) => {
       await tx.query(
         `UPDATE products
             SET shipstation_product_id = COALESCE($2, shipstation_product_id),
-                sku = $3, name = $4, short_description = $5, base_price = $6,
+                sku = CASE WHEN 'sku' = ANY(field_locks) THEN sku ELSE $3 END,
+                name = CASE WHEN 'name' = ANY(field_locks) THEN name ELSE $4 END,
+                short_description = CASE WHEN 'short_description' = ANY(field_locks)
+                                         THEN short_description ELSE $5 END,
+                base_price = CASE WHEN 'base_price' = ANY(field_locks) THEN base_price ELSE $6 END,
                 featured_image_url = CASE WHEN 'featured_image_url' = ANY(field_locks) OR $13::boolean
                                           THEN featured_image_url ELSE $7 END,
-                is_active = $8, stock_quantity = $9,
-                category_id = $10, weight = COALESCE($11::numeric, weight),
-                weight_unit = COALESCE($12::text, weight_unit), updated_at = NOW()
+                is_active = $8, stock_quantity = COALESCE($9::int, stock_quantity),
+                category_id = CASE WHEN 'category_id' = ANY(field_locks) THEN category_id ELSE $10 END,
+                weight = CASE WHEN 'weight' = ANY(field_locks) THEN weight ELSE COALESCE($11::numeric, weight) END,
+                weight_unit = CASE WHEN 'weight' = ANY(field_locks) THEN weight_unit
+                                   ELSE COALESCE($12::text, weight_unit) END,
+                updated_at = NOW()
           WHERE id = $1 AND store_id = $14`,
         [
           existing.rows[0].id,
@@ -137,7 +145,7 @@ export const upsertProduct: ProductWriter = async (product, storeId, stock) => {
         price,
         image,
         active,
-        stock,
+        stock ?? 0,
         category,
         weight?.value ?? null,
         weight?.unit ?? null,

@@ -122,6 +122,7 @@ Connect (payouts to merchants) ────────────────�
 | `billing/cart.ts` | `repriceCart`: settles every line to one variant, then prices it. The server's pricing truth. | Trust a client price. Pick a variant for a shopper who did not name one. |
 | `billing/reservations.ts` | Holding units while a shopper pays: `holdStock`, `releaseHold`, `abandonHold`, `lockProducts`. A hold lasts the session (60 minutes) plus 10, and lapses by the clock with no job. | Take a stock lock before the product lock. |
 | `billing/cart-pricing.ts` | Subtotal/shipping/tax, Stripe line items, `assertStripeAmountMatches`. | Let a total reach Stripe unasserted. |
+| `billing/coupon-holds.ts` | Claiming one use of a limited coupon, inside `holdStock`'s transaction, so it lapses and is released with the hold. | Check a limit by reading `used_count` alone: open checkouts count too. |
 | `billing/coupons.ts` | Storefront coupon validation and discount arithmetic. | |
 | `billing/intro-offer.ts` | The $1 total for 3 months → $19.99 offer, in integer cents. | Re-derive the numbers inline. |
 | `billing/checkout-sessions.ts` | The server-priced snapshot the webhook consumes. | Recompute prices in the webhook. |

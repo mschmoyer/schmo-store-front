@@ -1,9 +1,8 @@
 /**
  * Rate limiting that holds across serverless instances.
  *
- * `src/lib/ai/rate-limit.ts` counts in process memory, so on Vercel its real limit is multiplied by
- * the number of warm instances. That is fine for cost control and useless against guessing a
- * six-digit code. This one counts in Postgres.
+ * Counted in Postgres. A count kept in process memory is multiplied by the number of warm instances,
+ * which is useless against guessing a six-digit code or a coupon.
  */
 
 import { db } from '@/lib/database/connection';

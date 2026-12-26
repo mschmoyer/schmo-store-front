@@ -32,6 +32,7 @@ import {
   buildStripeLineItems,
   resolveShippingOption,
 } from '@/lib/billing/cart-pricing';
+import { CouponUnavailableError } from '@/lib/billing/coupon-holds';
 import { centsToDecimalString } from '@/lib/billing/money';
 import { createPaidOrder } from '@/lib/billing/orders';
 import { resolvePaymentReadiness } from '@/lib/billing/payment-readiness';
@@ -381,6 +382,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return cartChanged(priced.rejected);
     }
 
+    // The page showed a discount. Charging the full price without saying so is not what was agreed.
+    if (body.couponCode?.trim() && !priced.coupon) {
+      throw new CouponUnavailableError('That coupon no longer applies to your cart.');
+    }
+
     const units = new Map<string, number>();
     for (const item of priced.items) {
       const id = item.variantId ?? item.productId;
@@ -412,6 +418,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const shippingOption = resolveShippingOption(priced.shippingMethod);
     const holdId = randomUUID();
     held = { storeId: store.id, holdId };
+    const coupon = priced.coupon ? { couponId: priced.coupon.couponId, email: customer.email } : null;
 
     // ---- Free order: nothing to charge, so nothing to ask Stripe. ----
     if (priced.totals.totalCents === 0) {
@@ -425,6 +432,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         items: priced.items,
         sessionExpiresAtSeconds: expiresAtSeconds,
         client,
+        coupon,
       });
       if (short.length > 0) return cartChanged(short);
 
@@ -547,6 +555,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       items: priced.items,
       sessionExpiresAtSeconds: expiresAtSeconds,
       client,
+      coupon,
     });
     if (short.length > 0) return cartChanged(short);
 
@@ -625,6 +634,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // the hold lapses by itself. A free order that was written has already ended its hold.
     if (held) {
       await releaseHold(db, held.storeId, held.holdId, 'cancelled').catch(() => undefined);
+    }
+
+    if (error instanceof CouponUnavailableError) {
+      return NextResponse.json({ success: false, error: error.message, code: error.code }, { status: 409 });
     }
 
     if (error instanceof StripeNotConfiguredError) {

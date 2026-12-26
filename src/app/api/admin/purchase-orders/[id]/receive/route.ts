@@ -22,6 +22,7 @@ import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse, AdminApiError } from '@/lib/api/adminError';
 import { postMovement } from '@/lib/inventory/ledger';
+import { lockPurchaseOrder, recordStatusChange } from '@/lib/inventory/purchaseOrders';
 import { findStockVariant, type StockVariant } from '@/lib/inventory/variantRows';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -140,23 +141,7 @@ export async function POST(
        * receiving the same delivery from two devices, which is a real warehouse situation and
        * would otherwise let both post the units.
        */
-      const orderResult = await tx.query<{
-        id: string;
-        po_number: string;
-        status: string;
-        supplier_name: string;
-      }>(
-        `SELECT id, po_number, status, supplier_name
-           FROM purchase_orders
-          WHERE id = $1 AND store_id = $2
-          FOR UPDATE`,
-        [id, storeId]
-      );
-
-      const order = orderResult.rows[0];
-      if (!order) {
-        throw new AdminApiError('That purchase order is not in this store', 404);
-      }
+      const order = await lockPurchaseOrder(tx, id, storeId);
       if (order.status === 'cancelled') {
         throw new AdminApiError('This purchase order was cancelled', 409);
       }
@@ -184,6 +169,7 @@ export async function POST(
 
       const lineById = new Map(lines.rows.map((l) => [l.id, l]));
       const applied: Array<Record<string, unknown>> = [];
+      const seenLines = new Set<string>();
 
       for (const [index, entry] of incoming.entries()) {
         const lineId = entry.purchase_order_item_id ?? entry.item_id ?? '';
@@ -195,12 +181,23 @@ export async function POST(
           );
         }
 
+        if (seenLines.has(lineId)) {
+          throw new AdminApiError(`${line.product_sku}: listed twice. Send one entry for each line.`, 400);
+        }
+        seenLines.add(lineId);
+
         const quantity = Math.trunc(Number(entry.quantity_received ?? entry.quantity ?? 0));
         if (!Number.isFinite(quantity) || quantity <= 0) {
           throw new AdminApiError(
             `${line.product_sku}: enter how many units arrived`,
             400
           );
+        }
+
+        const invoicedCost =
+          entry.unit_cost === undefined || entry.unit_cost === null ? null : Number(entry.unit_cost);
+        if (invoicedCost !== null && !(Number.isFinite(invoicedCost) && invoicedCost >= 0)) {
+          throw new AdminApiError(`${line.product_sku}: enter what each unit cost`, 400);
         }
 
         const damaged = Math.max(0, Math.trunc(Number(entry.damaged_quantity ?? 0)) || 0);
@@ -254,9 +251,7 @@ export async function POST(
             user.userId,
             damaged,
             entry.damage_notes ?? null,
-            entry.unit_cost === undefined || entry.unit_cost === null
-              ? null
-              : Number(entry.unit_cost),
+            invoicedCost,
             /* Per line, so one retried request replays every line it carried rather than the first.
              * A unique index makes the second attempt a 23505, caught below. */
             idempotencyKey ? `${idempotencyKey}:${line.id}` : null
@@ -264,10 +259,7 @@ export async function POST(
         );
 
         const locationId = entry.location_id ?? line.location_id ?? null;
-        const unitCost =
-          entry.unit_cost === undefined || entry.unit_cost === null
-            ? Number(line.unit_cost)
-            : Number(entry.unit_cost);
+        const unitCost = invoicedCost ?? Number(line.unit_cost);
 
         let movement = null;
         let damageMovement = null;
@@ -437,17 +429,8 @@ export async function POST(
 
         /* The status history table has existed since migration 009 and nothing had ever written to
          * it, so a purchase order's own past was unreadable. */
-        await tx.query(
-          `INSERT INTO purchase_order_status_history
-             (purchase_order_id, old_status, new_status, changed_by, notes)
-           VALUES ($1, $2, $3, $4, $5)`,
-          [
-            id,
-            order.status,
-            nextStatus,
-            user.userId,
-            body.note ?? `Goods received against ${order.po_number}`
-          ]
+        await recordStatusChange(
+          tx, order, nextStatus, user.userId, body.note ?? `Goods received against ${order.po_number}`
         );
       }
 
@@ -502,11 +485,11 @@ export async function POST(
      *
      * It is the same fact as the sequential retry, so it gets the same answer.
      */
-    const code =
-      typeof error === 'object' && error !== null && 'code' in error
-        ? String((error as { code: unknown }).code)
-        : '';
-    if (code === '23505') {
+    const constraint =
+      typeof error === 'object' && error !== null && 'constraint' in error
+        ? (error as { constraint: unknown }).constraint
+        : null;
+    if (constraint === 'purchase_order_receiving_idempotency_key') {
       return NextResponse.json({
         success: true,
         replayed: true,

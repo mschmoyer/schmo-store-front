@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
+import { adminErrorResponse } from '@/lib/api/adminError';
 import { requireAuth } from '@/lib/auth/session';
+import { checkCouponValues } from '@/lib/billing/coupon-values';
 
 /**
  * A coupon, exactly as the `coupons` table stores it.
@@ -171,23 +173,7 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.error('Admin coupons GET error:', error);
-
-    if (error instanceof Error && error.message === 'Authentication required') {
-      return NextResponse.json(
-        { success: false, error: 'Authentication required' },
-        { status: 401 }
-      );
-    }
-
-    return NextResponse.json(
-      {
-        success: false,
-        error: 'Internal server error',
-        message: error instanceof Error ? error.message : 'Unknown error',
-      },
-      { status: 500 }
-    );
+    return adminErrorResponse(error, 'coupons.get');
   }
 }
 
@@ -234,12 +220,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!['percentage', 'fixed_amount'].includes(discount_type)) {
-      return NextResponse.json(
-        { success: false, error: 'discount_type must be "percentage" or "fixed_amount"' },
-        { status: 400 }
-      );
-    }
+    checkCouponValues({
+      discount_type, discount_value, minimum_order_amount, maximum_discount_amount, usage_limit, usage_limit_per_customer,
+    });
 
     const normalisedCode = String(code).trim().toUpperCase();
 
@@ -285,16 +268,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, data: { coupon: result.rows[0] } }, { status: 201 });
   } catch (error) {
-    console.error('Admin coupons POST error:', error);
-
-    return NextResponse.json(
-      {
-        success: false,
-        error: 'Internal server error',
-        message: error instanceof Error ? error.message : 'Unknown error',
-      },
-      { status: 500 }
-    );
+    return adminErrorResponse(error, 'coupons.post');
   }
 }
 
@@ -327,15 +301,6 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({ success: true, message: 'Coupon deleted successfully' });
   } catch (error) {
-    console.error('Admin coupons DELETE error:', error);
-
-    return NextResponse.json(
-      {
-        success: false,
-        error: 'Internal server error',
-        message: error instanceof Error ? error.message : 'Unknown error',
-      },
-      { status: 500 }
-    );
+    return adminErrorResponse(error, 'coupons.delete');
   }
 }

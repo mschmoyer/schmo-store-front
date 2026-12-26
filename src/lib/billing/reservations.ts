@@ -20,6 +20,7 @@ import type { PoolClient } from 'pg';
 import { db } from '@/lib/database/connection';
 import { sellableVariantStock } from '@/lib/inventory/sellable';
 
+import { claimCouponUse, type CouponClaim } from './coupon-holds';
 import type { PricedLineItem, RejectedLineItem } from './types';
 
 /** How long a Stripe session can be paid. */
@@ -145,6 +146,8 @@ export interface HoldStockInput {
   readonly sessionExpiresAtSeconds: number;
   /** From {@link clientKey}. Null when the address is unknown. */
   readonly client?: string | null;
+  /** The coupon discounting this checkout, to claim one use of. */
+  readonly coupon?: CouponClaim | null;
 }
 
 /**
@@ -178,10 +181,11 @@ export async function hasTooManyHolds(storeId: string, client: string | null): P
 }
 
 /**
- * Hold a cart's units, all of them or none.
+ * Hold a cart's units, and the coupon use that prices them: all of it or none.
  *
  * @param input - The cart, and the id this checkout attempt will be known by.
  * @returns The lines that are short. Empty means everything is now held.
+ * @throws {CouponUnavailableError} When the coupon has no use left for this shopper.
  */
 export async function holdStock(input: HoldStockInput): Promise<RejectedLineItem[]> {
   const { storeId, holdId, items } = input;
@@ -217,6 +221,9 @@ export async function holdStock(input: HoldStockInput): Promise<RejectedLineItem
         input.client ?? null,
       ]
     );
+    if (input.coupon) {
+      await claimCouponUse(client, storeId, holdId, input.coupon, input.sessionExpiresAtSeconds + HOLD_GRACE_SECONDS);
+    }
     return [];
   });
 }
@@ -239,7 +246,10 @@ export async function attachHoldToSession(
   sessionExpiresAtSeconds: number
 ): Promise<void> {
   await on.query(
-    `UPDATE checkout_reservations
+    `WITH coupon AS (
+       UPDATE coupon_reservations SET expires_at = to_timestamp($4)
+        WHERE store_id = $1 AND hold_id = $2 AND released_at IS NULL)
+     UPDATE checkout_reservations
         SET stripe_checkout_session_id = $3, expires_at = to_timestamp($4)
       WHERE store_id = $1 AND hold_id = $2 AND released_at IS NULL`,
     [storeId, holdId, sessionId, sessionExpiresAtSeconds + HOLD_GRACE_SECONDS]
@@ -247,7 +257,7 @@ export async function attachHoldToSession(
 }
 
 /**
- * End a hold.
+ * End a hold, on the stock and on the coupon.
  *
  * @param on - The pool or an open transaction.
  * @param storeId - The tenant.
@@ -262,7 +272,10 @@ export async function releaseHold(
   outcome: HoldOutcome
 ): Promise<number> {
   const result = await on.query(
-    `UPDATE checkout_reservations SET released_at = NOW(), outcome = $3
+    `WITH coupon AS (
+       UPDATE coupon_reservations SET released_at = NOW()
+        WHERE store_id = $1 AND hold_id = $2 AND released_at IS NULL)
+     UPDATE checkout_reservations SET released_at = NOW(), outcome = $3
       WHERE store_id = $1 AND hold_id = $2 AND released_at IS NULL`,
     [storeId, holdId, outcome]
   );

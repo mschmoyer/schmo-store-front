@@ -146,6 +146,8 @@ export interface PaginationData {
 }
 
 export interface BlogFilters {
+  /** Only posts a shopper may read. */
+  liveOnly?: boolean;
   category?: string;
   tag?: string;
   status?: 'draft' | 'published' | 'scheduled';

@@ -21,7 +21,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPlatformCouponByCode } from '@/lib/platform/coupons';
 import { isRedeemable, type PlatformCoupon } from '@/lib/billing/platform-coupons';
-import { rateLimit } from '@/lib/ai/rate-limit';
+import { consumeRateLimit } from '@/lib/auth/rate-limit';
 import { clientIpFromHeaders } from '@/lib/analytics/storefront-clicks';
 import {
   PLATFORM_COUPON_COOKIE,
@@ -31,14 +31,10 @@ import {
 /**
  * `/join` is public and unauthenticated (unlike the coupon preview endpoint), so the rate-limit key
  * is the caller's IP rather than a merchant id.
- *
- * `rateLimit` (`src/lib/ai/rate-limit.ts`) is an in-process fixed window, so on Vercel this is a
- * *soft* limit: an attacker spread across serverless instances sees up to `JOIN_RATE_LIMIT`
- * requests per instance per window, not globally. Still worth having, but not a guarantee.
  */
 const JOIN_RATE_LIMIT = 20;
 /** Five-minute fixed window for {@link JOIN_RATE_LIMIT}. */
-const JOIN_RATE_WINDOW_MS = 5 * 60 * 1000;
+const JOIN_RATE_WINDOW_SECONDS = 5 * 60;
 
 /** Re-exported so callers (and this route's own handler) need only one import for the cookie name. */
 export { PLATFORM_COUPON_COOKIE, PLATFORM_COUPON_COOKIE_MAX_AGE_SECONDS };
@@ -131,7 +127,14 @@ export async function GET(
   // On a trip, return the same ordinary failure redirect a bad code gets — never a distinct
   // rate-limit response, which would itself tell an attacker their guessing was noticed.
   const ip = clientIpFromHeaders(request.headers) ?? 'unknown';
-  const withinLimit = rateLimit(`join:${ip}`, JOIN_RATE_LIMIT, JOIN_RATE_WINDOW_MS).ok;
+  // Without a database no code can be checked either, so that is an unknown code too, not an error page.
+  const withinLimit = await consumeRateLimit(`join:${ip}`, JOIN_RATE_LIMIT, JOIN_RATE_WINDOW_SECONDS).then(
+    ({ ok }) => ok,
+    (error) => {
+      console.error('[join] could not count the attempt:', error);
+      return false;
+    }
+  );
 
   const decision = withinLimit ? await decideJoin(code, getPlatformCouponByCode) : failureRedirect('unknown');
 

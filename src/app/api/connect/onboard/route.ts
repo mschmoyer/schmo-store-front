@@ -109,7 +109,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       {
         success: false,
         error: 'Could not start Stripe onboarding',
-        message: error instanceof Error ? error.message : 'Unknown error',
       },
       { status: 500 }
     );

@@ -1,7 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { OpenAIService } from '@/lib/services/openai';
+import { spendAiRequest } from '@/lib/ai/allowance';
+import { AdminApiError, adminErrorResponse } from '@/lib/api/adminError';
 import { requireAuth } from '@/lib/auth/session';
 import { db } from '@/lib/database';
+
+/** Each product is one paid call, made one after another inside this request. */
+const MAX_PRODUCTS = 50;
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 interface HSCodeRequest {
   productIds?: string[];  // For bulk generation
@@ -19,20 +26,25 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    await spendAiRequest(user.storeId);
     const body = await request.json();
     const { productIds, productId }: HSCodeRequest = body;
 
-    const openaiService = OpenAIService.getInstance();
 
     // Determine which products to process
-    let targetProductIds = productIds || (productId ? [productId] : []);
+    let targetProductIds = [...new Set(Array.isArray(productIds) ? productIds : productId ? [productId] : [])];
+    if (targetProductIds.length > MAX_PRODUCTS) {
+      throw new AdminApiError(`Choose at most ${MAX_PRODUCTS} products at a time.`, 400);
+    }
+    if (targetProductIds.some((id) => !UUID.test(String(id)))) throw new AdminApiError('Product not found', 404);
     
-    // If no specific products specified, get all products for the store
+    // None named: the ones without a code first, so asking again carries on where this stopped.
     if (targetProductIds.length === 0) {
       const allProductsQuery = `
         SELECT id FROM products 
         WHERE store_id = $1 AND is_active = true
-        ORDER BY created_at ASC
+        ORDER BY hs_code_generated_at ASC NULLS FIRST, created_at ASC
+        LIMIT ${MAX_PRODUCTS}
       `;
       const allProductsResult = await db.query<{ id: string }>(allProductsQuery, [user.storeId]);
       targetProductIds = allProductsResult.rows.map(row => row.id);
@@ -53,6 +65,8 @@ export async function POST(request: NextRequest) {
       confidence?: number;
       error?: string;
     }> = [];
+
+    const openaiService = OpenAIService.getInstance();
 
     // Process each product
     for (const prodId of targetProductIds) {
@@ -155,7 +169,7 @@ Analyze the product details and provide the most appropriate 6-digit HS code.`;
         results.push({
           productId: prodId,
           success: false,
-          error: error instanceof Error ? error.message : 'Unknown error'
+          error: 'This product could not be classified'
         });
       }
     }
@@ -175,13 +189,6 @@ Analyze the product details and provide the most appropriate 6-digit HS code.`;
     });
 
   } catch (error) {
-    console.error('HS Code generation error:', error);
-    return NextResponse.json(
-      { 
-        success: false, 
-        error: error instanceof Error ? error.message : 'Internal server error' 
-      },
-      { status: 500 }
-    );
+    return adminErrorResponse(error, 'ai.hs-code-generator');
   }
 }

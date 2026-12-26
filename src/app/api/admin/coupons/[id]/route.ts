@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
+import { adminErrorResponse } from '@/lib/api/adminError';
 import { requireAuth } from '@/lib/auth/session';
+import { checkCouponValues } from '@/lib/billing/coupon-values';
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -59,23 +61,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
       data: { coupon: result.rows[0], redemptions: redemptions.rows },
     });
   } catch (error) {
-    console.error('Admin coupon GET error:', error);
-
-    if (error instanceof Error && error.message === 'Authentication required') {
-      return NextResponse.json(
-        { success: false, error: 'Authentication required' },
-        { status: 401 }
-      );
-    }
-
-    return NextResponse.json(
-      {
-        success: false,
-        error: 'Internal server error',
-        message: error instanceof Error ? error.message : 'Unknown error',
-      },
-      { status: 500 }
-    );
+    return adminErrorResponse(error, 'coupons.id.get');
   }
 }
 
@@ -136,6 +122,12 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       );
     }
 
+    const current = await db.query('SELECT * FROM coupons WHERE id = $1 AND store_id = $2', [id, user.storeId]);
+    if (current.rows.length === 0) {
+      return NextResponse.json({ success: false, error: 'Coupon not found' }, { status: 404 });
+    }
+    checkCouponValues({ ...current.rows[0], ...body });
+
     if (typeof body.code === 'string') {
       const clash = await db.query(
         'SELECT id FROM coupons WHERE store_id = $1 AND code = $2 AND id <> $3',
@@ -163,16 +155,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({ success: true, data: { coupon: result.rows[0] } });
   } catch (error) {
-    console.error('Admin coupon PUT error:', error);
-
-    return NextResponse.json(
-      {
-        success: false,
-        error: 'Internal server error',
-        message: error instanceof Error ? error.message : 'Unknown error',
-      },
-      { status: 500 }
-    );
+    return adminErrorResponse(error, 'coupons.id.put');
   }
 }
 
@@ -203,15 +186,6 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
 
     return NextResponse.json({ success: true, message: 'Coupon deleted successfully' });
   } catch (error) {
-    console.error('Admin coupon DELETE error:', error);
-
-    return NextResponse.json(
-      {
-        success: false,
-        error: 'Internal server error',
-        message: error instanceof Error ? error.message : 'Unknown error',
-      },
-      { status: 500 }
-    );
+    return adminErrorResponse(error, 'coupons.id.delete');
   }
 }

@@ -313,6 +313,20 @@ async function upsertWarehouse(
 }
 
 /**
+ * Read a store's on-hand counts, to tell later whether one changed.
+ *
+ * @param storeId - Store UUID.
+ * @returns Units per variant, across every location.
+ */
+async function readOnHand(storeId: string): Promise<Map<string, number>> {
+  const { rows } = await db.query<{ variant_id: string; on_hand: number }>(
+    `SELECT variant_id, SUM(on_hand)::int AS on_hand FROM inventory_levels WHERE store_id = $1 GROUP BY variant_id`,
+    [storeId]
+  );
+  return new Map(rows.map((row) => [row.variant_id, row.on_hand]));
+}
+
+/**
  * Sync one page of `GET /v2/inventory` into `inventory` and `products.stock_quantity`.
  *
  * @param credential - The store's ShipStation credential.
@@ -330,6 +344,7 @@ export async function syncInventoryPage(
   network: SyncNetworkOptions = {},
   cursor?: string
 ): Promise<PageSyncResult> {
+  const before = await readOnHand(storeId);
   const response = await shipStationFetch<ListLinks & { inventory?: ShipStationInventoryLevel[] }>(
     `/v2/inventory?${cursorQuery(cursor)}`,
     { credential, operation: `list inventory page ${page}`, ...network }
@@ -448,7 +463,11 @@ export async function syncInventoryPage(
       const reportedOnHand = level.on_hand ?? level.available ?? 0;
       const drift = reportedOnHand - (current.rows[0]?.on_hand ?? 0);
 
-      if (drift !== 0) {
+      // Something sold or arrived while ShipStation was answering, so its figure is already old. Posting
+      // the difference would put sold units back on the shelf. The next sync compares again.
+      const movedMeanwhile = (before.get(variantId) ?? 0) !== (current.rows[0]?.on_hand ?? 0);
+
+      if (drift !== 0 && !movedMeanwhile) {
         await client.query(
           `SELECT post_inventory_movement($1, $2, $3, 'sync_correction'::inventory_reason,
                                           $4, 'sync', NULL, NULL, $5, NULL, $6)`,

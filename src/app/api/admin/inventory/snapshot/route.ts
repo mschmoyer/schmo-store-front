@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { adminErrorResponse } from '@/lib/api/adminError';
 import { requireAuth } from '@/lib/auth/session';
 import { inventorySnapshotService } from '@/lib/services/inventorySnapshotService';
 
@@ -44,25 +45,12 @@ export async function POST(request: NextRequest) {
     } else {
       return NextResponse.json({
         success: false,
-        error: result.error || 'Failed to create snapshot'
+        error: 'Failed to create snapshot'
       }, { status: 500 });
     }
 
   } catch (error) {
-    console.error('Admin inventory snapshot POST error:', error);
-    
-    if (error instanceof Error && error.message === 'Authentication required') {
-      return NextResponse.json({
-        success: false,
-        error: 'Authentication required'
-      }, { status: 401 });
-    }
-    
-    return NextResponse.json({
-      success: false,
-      error: 'Internal server error',
-      message: error instanceof Error ? error.message : 'Unknown error'
-    }, { status: 500 });
+    return adminErrorResponse(error, 'inventory.snapshot.post');
   }
 }
 
@@ -122,19 +110,6 @@ export async function GET(request: NextRequest) {
     }
 
   } catch (error) {
-    console.error('Admin inventory snapshot GET error:', error);
-    
-    if (error instanceof Error && error.message === 'Authentication required') {
-      return NextResponse.json({
-        success: false,
-        error: 'Authentication required'
-      }, { status: 401 });
-    }
-    
-    return NextResponse.json({
-      success: false,
-      error: 'Internal server error',
-      message: error instanceof Error ? error.message : 'Unknown error'
-    }, { status: 500 });
+    return adminErrorResponse(error, 'inventory.snapshot.get');
   }
 }

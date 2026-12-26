@@ -56,6 +56,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: 'Name your store first.' }, { status: 409 });
     }
 
+    // This writes stock and prices straight from ShipStation. A shop that is open uses the regular sync.
+    if (context.row.status === 'completed') {
+      return NextResponse.json(
+        { message: 'Your store is already set up. Sync products from Integrations instead.' },
+        { status: 409 }
+      );
+    }
+
     const body = (await request.json().catch(() => ({}))) as {
       restart?: boolean;
       skip?: boolean;

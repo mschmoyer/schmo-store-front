@@ -65,6 +65,7 @@ export interface ShipStationProduct {
   sku?: string;
   name?: string;
   description?: string;
+  price?: { amount?: number };
   customs_value?: { amount?: number };
   thumbnail_url?: string;
   weight?: { value?: number | null; unit?: string | null } | null;
@@ -81,7 +82,8 @@ export interface ShipStationProduct {
 export type ProductWriter = (
   product: ShipStationProduct,
   storeId: string,
-  stock: number
+  /** Null when it could not be looked up, which is not the same as none. */
+  stock: number | null
 ) => Promise<boolean>;
 
 export interface ImportSliceOptions {
@@ -456,7 +458,7 @@ export async function runImportSlice(options: ImportSliceOptions): Promise<Impor
       // resumed import correct: every product is written with the stock level
       // ShipStation held at the moment it was written, and no product is left
       // at zero because its SKU fell outside an arbitrary first page.
-      let stockBySku = new Map<string, number>();
+      let stockBySku: Map<string, number> | null = null;
       try {
         stockBySku = await fetchStockForSkus(
           products.map((product) => product.sku).filter((sku): sku is string => Boolean(sku)),
@@ -477,9 +479,9 @@ export async function runImportSlice(options: ImportSliceOptions): Promise<Impor
       let failed = progress.failed;
       let skus = progress.skus;
       for (const product of products) {
-        const stock = stockBySku.get(product.sku ?? '');
+        const stock = stockBySku?.get(product.sku ?? '');
         try {
-          const written = await writeProduct(product, storeId, stock ?? 0);
+          const written = await writeProduct(product, storeId, stockBySku ? (stock ?? 0) : null);
           if (written) imported += 1;
           else failed += 1;
           if (written && stock !== undefined) skus += 1;

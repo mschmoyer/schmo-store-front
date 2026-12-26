@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { AdminApiError } from '@/lib/api/AdminApiError';
+import { sanitizeRichText } from '@/app/store/_lib/html';
+import { readPrompt, spendAiRequest } from '@/lib/ai/allowance';
 import { requireAuth } from '@/lib/auth/session';
 import { saveWithMedia } from '@/lib/media/references';
 import { OpenAIService } from '@/lib/services/openai';
@@ -16,14 +18,9 @@ export async function POST(request: NextRequest) {
   try {
     // Authenticate user first
     const user = await requireAuth(request);
-    const { userPrompt } = await request.json();
-
-    if (!userPrompt || typeof userPrompt !== 'string' || !userPrompt.trim()) {
-      return NextResponse.json(
-        { error: 'Blog post prompt is required' },
-        { status: 400 }
-      );
-    }
+    if (!user.storeId) return NextResponse.json({ error: 'Store not found' }, { status: 404 });
+    const userPrompt = readPrompt((await request.json()).userPrompt, 'Blog post prompt is required');
+    await spendAiRequest(user.storeId);
 
     // Get store information using authenticated user's store ID
     const storeResult = await db.query(`
@@ -75,7 +72,7 @@ export async function POST(request: NextRequest) {
 
     // Prepare prompt data
     const promptData: BlogPostPromptData = {
-      userPrompt: userPrompt.trim(),
+      userPrompt,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       storeName: (store as any).store_name || 'Your Store',
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -99,6 +96,9 @@ export async function POST(request: NextRequest) {
       BLOG_POST_FUNCTION_SCHEMA,
       'generate_blog_post'
     );
+
+    // The model reads product text synced from elsewhere, so its answer is nobody's trusted HTML.
+    generatedBlogPost.content = sanitizeRichText(generatedBlogPost.content);
 
     // Save blog post as draft to database
     const insertPost = (on: Pick<typeof db, 'query'>) => on.query(`

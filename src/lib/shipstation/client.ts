@@ -233,6 +233,10 @@ export async function shipStationFetch<T = unknown>(
   }
 
   const url = path.startsWith('http') ? path : `${shipStationBaseUrl()}${path}`;
+  // The credential goes wherever this points, so an address taken from a response must not steer it.
+  if (new URL(url).origin !== new URL(shipStationBaseUrl()).origin) {
+    return { ok: false, status: 0, error: 'Refused to call an address outside ShipStation', retryable: false, attempts: 0 };
+  }
   const label = operation ?? `${method} ${path}`;
   const transport = transportFor(credential, fetchImpl);
 

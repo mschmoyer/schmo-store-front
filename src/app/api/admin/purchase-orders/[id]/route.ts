@@ -4,6 +4,7 @@ import { PurchaseOrderRow } from '@/lib/types/db-rows';
 import { requireAuth } from '@/lib/auth/session';
 import { adminErrorResponse, AdminApiError } from '@/lib/api/adminError';
 import { findStockVariant, variantOptionsSql } from '@/lib/inventory/variantRows';
+import { lockPurchaseOrder, recordStatusChange, refuseEmptyDelivery, refuseIfReceived } from '@/lib/inventory/purchaseOrders';
 import type { VariantChoice } from '@/lib/inventory/variantLabel';
 import { centsToDecimalString, toCents } from '@/lib/billing/money';
 
@@ -150,20 +151,7 @@ export async function GET(
     });
 
   } catch (error) {
-    console.error('Admin purchase order GET error:', error);
-    
-    if (error instanceof Error && error.message === 'Authentication required') {
-      return NextResponse.json({
-        success: false,
-        error: 'Authentication required'
-      }, { status: 401 });
-    }
-    
-    return NextResponse.json({
-      success: false,
-      error: 'Internal server error',
-      message: error instanceof Error ? error.message : 'Unknown error'
-    }, { status: 500 });
+    return adminErrorResponse(error, 'purchase-orders.id.get');
   }
 }
 
@@ -187,24 +175,12 @@ export async function PUT(
     const { id: purchaseOrderId } = await params;
     const body: UpdatePurchaseOrderRequest = await request.json();
 
-    // Verify purchase order exists and belongs to store
-    const existingPOResult = await db.query(
-      'SELECT * FROM purchase_orders WHERE id = $1 AND store_id = $2',
-      [purchaseOrderId, user.storeId]
-    );
-
-    if (existingPOResult.rows.length === 0) {
-      return NextResponse.json({
-        success: false,
-        error: 'Purchase order not found'
-      }, { status: 404 });
-    }
-
-    // Purchase order exists, proceeding with update
-
     /* One connection for the whole update. See the note on the DELETE handler below: `BEGIN` on
      * the pool does not make the statements after it a transaction. */
     const updatedOrder = await db.transaction(async (tx) => {
+      const order = await lockPurchaseOrder(tx, purchaseOrderId, user.storeId as string);
+      await refuseEmptyDelivery(tx, order, body.status);
+
       // Update purchase order basic info
       const updateFields = [];
       const updateValues = [];
@@ -252,20 +228,11 @@ export async function PUT(
       if (body.items) {
         /* Replacing lines would delete the receipts recorded against them, and leave stock that
          * arrived with no order line to explain it. */
-        const received = await tx.query(
-          `SELECT 1 FROM purchase_order_items
-            WHERE purchase_order_id = $1 AND quantity_received > 0
-           UNION ALL
-           SELECT 1 FROM purchase_order_receiving WHERE purchase_order_id = $1
-           LIMIT 1`,
-          [purchaseOrderId]
+        await refuseIfReceived(
+          tx,
+          purchaseOrderId,
+          'Goods have been received against this order, so its lines cannot be replaced'
         );
-        if (received.rows.length > 0) {
-          throw new AdminApiError(
-            'Goods have been received against this order, so its lines cannot be replaced',
-            409
-          );
-        }
 
         let subtotalCents = 0;
 
@@ -333,6 +300,8 @@ export async function PUT(
         }
       }
 
+      if (body.status !== undefined) await recordStatusChange(tx, order, body.status, user.userId);
+
       // Get updated purchase order with items
       const updatedPOResult = await tx.query(`
         SELECT 
@@ -368,23 +337,7 @@ export async function PUT(
     });
 
   } catch (error) {
-    if (error instanceof AdminApiError) {
-      return adminErrorResponse(error, 'purchase-orders.update');
-    }
-    console.error('Admin purchase order PUT error:', error);
-    
-    if (error instanceof Error && error.message === 'Authentication required') {
-      return NextResponse.json({
-        success: false,
-        error: 'Authentication required'
-      }, { status: 401 });
-    }
-    
-    return NextResponse.json({
-      success: false,
-      error: 'Internal server error',
-      message: error instanceof Error ? error.message : 'Unknown error'
-    }, { status: 500 });
+    return adminErrorResponse(error, 'purchase-orders.id.put');
   }
 }
 
@@ -407,29 +360,6 @@ export async function DELETE(
 
     const { id: purchaseOrderId } = await params;
 
-    // Check if purchase order exists and belongs to store
-    const existingPOResult = await db.query(
-      'SELECT * FROM purchase_orders WHERE id = $1 AND store_id = $2',
-      [purchaseOrderId, user.storeId]
-    );
-
-    if (existingPOResult.rows.length === 0) {
-      return NextResponse.json({
-        success: false,
-        error: 'Purchase order not found'
-      }, { status: 404 });
-    }
-
-    const existingPO = existingPOResult.rows[0];
-
-    // Check if purchase order can be deleted (business logic)
-    if (existingPO.status === 'delivered') {
-      return NextResponse.json({
-        success: false,
-        error: 'Cannot delete delivered purchase orders'
-      }, { status: 400 });
-    }
-
     /*
      * `db.transaction` checks out one connection and runs everything on it.
      *
@@ -439,10 +369,11 @@ export async function DELETE(
      * one on a third connection while the deletes stayed committed.
      */
     await db.transaction(async (tx) => {
-      /* Explicit rather than relying on the cascade, so the receipts go with them. */
-      await tx.query('DELETE FROM purchase_order_receiving WHERE purchase_order_id = $1', [
-        purchaseOrderId
-      ]);
+      const order = await lockPurchaseOrder(tx, purchaseOrderId, user.storeId as string);
+      const refusal = 'Goods have been received against this order, so it cannot be deleted. Close it instead.';
+      if (order.status === 'delivered') throw new AdminApiError(refusal, 409);
+      await refuseIfReceived(tx, purchaseOrderId, refusal);
+
       await tx.query('DELETE FROM purchase_order_items WHERE purchase_order_id = $1', [
         purchaseOrderId
       ]);
@@ -465,20 +396,7 @@ export async function DELETE(
     });
 
   } catch (error) {
-    console.error('Admin purchase order DELETE error:', error);
-    
-    if (error instanceof Error && error.message === 'Authentication required') {
-      return NextResponse.json({
-        success: false,
-        error: 'Authentication required'
-      }, { status: 401 });
-    }
-    
-    return NextResponse.json({
-      success: false,
-      error: 'Internal server error',
-      message: error instanceof Error ? error.message : 'Unknown error'
-    }, { status: 500 });
+    return adminErrorResponse(error, 'purchase-orders.id.delete');
   }
 }
 
@@ -501,19 +419,6 @@ export async function PATCH(
 
     const { id: purchaseOrderId } = await params;
     const body = await request.json();
-
-    // Verify purchase order exists and belongs to store
-    const existingPOResult = await db.query(
-      'SELECT * FROM purchase_orders WHERE id = $1 AND store_id = $2',
-      [purchaseOrderId, user.storeId]
-    );
-
-    if (existingPOResult.rows.length === 0) {
-      return NextResponse.json({
-        success: false,
-        error: 'Purchase order not found'
-      }, { status: 404 });
-    }
 
     /*
      * `receive_items` is gone, not repaired.
@@ -547,8 +452,8 @@ export async function PATCH(
     }
 
     // Handle regular PATCH updates
-    const updateFields = [];
-    const updateValues = [];
+    const updateFields: string[] = [];
+    const updateValues: unknown[] = [];
     let paramIndex = 1;
 
     if (body.status !== undefined) {
@@ -592,7 +497,13 @@ export async function PATCH(
       RETURNING *
     `;
 
-    const updateResult = await db.query(updateQuery, updateValues);
+    const updateResult = await db.transaction(async (tx) => {
+      const order = await lockPurchaseOrder(tx, purchaseOrderId, user.storeId as string);
+      await refuseEmptyDelivery(tx, order, body.status);
+      const result = await tx.query(updateQuery, updateValues);
+      if (body.status !== undefined) await recordStatusChange(tx, order, body.status, user.userId);
+      return result;
+    });
     
     if (updateResult.rows.length === 0) {
       return NextResponse.json({
@@ -610,19 +521,6 @@ export async function PATCH(
     });
 
   } catch (error) {
-    console.error('Admin purchase order PATCH error:', error);
-    
-    if (error instanceof Error && error.message === 'Authentication required') {
-      return NextResponse.json({
-        success: false,
-        error: 'Authentication required'
-      }, { status: 401 });
-    }
-    
-    return NextResponse.json({
-      success: false,
-      error: 'Internal server error',
-      message: error instanceof Error ? error.message : 'Unknown error'
-    }, { status: 500 });
+    return adminErrorResponse(error, 'purchase-orders.id.patch');
   }
 }

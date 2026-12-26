@@ -47,6 +47,7 @@ export async function GET(
       WHERE bp.slug = $1 
         AND s.store_slug = $2 
         AND bp.status = 'published'
+        AND (bp.published_at IS NULL OR bp.published_at <= NOW())
         AND ${publicStoreSql('s')}
     `, [slug, storeSlug]);
     

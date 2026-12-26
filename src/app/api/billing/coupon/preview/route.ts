@@ -12,7 +12,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireMerchant } from '@/lib/billing/auth';
 import { getPlatformCouponByCode } from '@/lib/platform/coupons';
-import { rateLimit } from '@/lib/ai/rate-limit';
+import { consumeRateLimit } from '@/lib/auth/rate-limit';
 import { previewPlatformCouponCode } from './decide';
 
 export { type CouponPreviewFail, type CouponPreviewOk, type CouponPreviewReason, type CouponPreviewResult, type PlatformCouponLookup, previewPlatformCouponCode } from './decide';
@@ -26,7 +26,7 @@ export const dynamic = 'force-dynamic';
  */
 const PREVIEW_RATE_LIMIT = 20;
 /** Ten-minute fixed window for {@link PREVIEW_RATE_LIMIT}. */
-const PREVIEW_RATE_WINDOW_MS = 10 * 60 * 1000;
+const PREVIEW_RATE_WINDOW_SECONDS = 10 * 60;
 
 /**
  * Validate and describe a platform coupon code for the signed-in merchant. Writes nothing.
@@ -41,10 +41,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
   const { merchant } = auth;
 
-  const limited = rateLimit(
+  const limited = await consumeRateLimit(
     `billing-coupon-preview:${merchant.userId}`,
     PREVIEW_RATE_LIMIT,
-    PREVIEW_RATE_WINDOW_MS
+    PREVIEW_RATE_WINDOW_SECONDS
   );
   if (!limited.ok) {
     return NextResponse.json(

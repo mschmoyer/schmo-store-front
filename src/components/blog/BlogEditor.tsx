@@ -5,12 +5,7 @@ import { Box, Stack, Text, LoadingOverlay } from '@mantine/core';
 import { BlogEditorProps } from '@/types/blog';
 import { calculateReadingTime } from '@/lib/blogHelpers';
 
-// Markdown editor component (dynamic import to avoid SSR issues)
-import dynamic from 'next/dynamic';
-const MDEditor = dynamic(() => import('@uiw/react-md-editor'), { 
-  ssr: false,
-  loading: () => <div>Loading editor...</div>
-});
+import { MarkdownEditor } from '@/components/ui/MarkdownEditor';
 
 export default function BlogEditor({ 
   initialContent = '', 
@@ -41,7 +36,7 @@ export default function BlogEditor({
       <Stack gap="md">
         {/* Markdown Editor */}
         <Box style={{ position: 'relative' }} data-color-mode="auto">
-          <MDEditor
+          <MarkdownEditor
             value={content}
             onChange={handleChange}
             preview="edit"
