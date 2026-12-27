@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
+import { readPrompt, spendAiRequest } from '@/lib/ai/allowance';
+import { AdminApiError } from '@/lib/api/AdminApiError';
 import { requireAuth } from '@/lib/auth/session';
 import { OpenAIService } from '@/lib/services/openai';
 import { 
@@ -15,14 +17,12 @@ export async function POST(request: NextRequest) {
   try {
     // Authenticate user first
     const user = await requireAuth(request);
-    const { businessDescription } = await request.json();
-
-    if (!businessDescription) {
-      return NextResponse.json(
-        { error: 'Business description is required' },
-        { status: 400 }
-      );
-    }
+    if (!user.storeId) return NextResponse.json({ error: 'Store not found' }, { status: 404 });
+    const businessDescription = readPrompt(
+      (await request.json()).businessDescription,
+      'Business description is required'
+    );
+    await spendAiRequest(user.storeId);
 
     // Get store information using authenticated user's store ID
     const storeResult = await db.query(`
@@ -105,6 +105,9 @@ export async function POST(request: NextRequest) {
     });
 
   } catch (error) {
+    if (error instanceof AdminApiError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error('Error generating store details:', error);
     return NextResponse.json(
       { error: 'Failed to generate store details' },

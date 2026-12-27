@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import Image from 'next/image';
+import Image from '@/components/ui/Image';
 
 import { toParagraphs } from '@/app/store/_lib/html';
 import { bool, imageSrc, pick, str } from '@/app/store/_lib/settings';

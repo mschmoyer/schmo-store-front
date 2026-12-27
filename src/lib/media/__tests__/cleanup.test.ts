@@ -18,6 +18,7 @@ import { db } from '@/lib/database/connection';
 import { sweepUnusedMedia } from '../cleanup';
 import { assertNewMediaStored } from '../references';
 import { deleteMedia, mediaUrl, storeMedia } from '../store';
+import { uniqueGif } from '@/lib/media/test-support/gif';
 
 const url = process.env.DATABASE_URL ?? '';
 const isLocal = /@?(localhost|127\.0\.0\.1)[:/]/.test(url);
@@ -27,13 +28,8 @@ const ownerId = randomUUID();
 const storeId = randomUUID();
 const otherStoreId = randomUUID();
 
-/** A distinct, valid 1x1 image: a GIF header followed by random bytes. */
-function gif(): Buffer {
-  return Buffer.concat([Buffer.from('GIF89a\x01\x00\x01\x00', 'latin1'), Buffer.from(randomUUID())]);
-}
-
 /** Upload an image as the route does and return its id. */
-async function upload(bytes = gif()): Promise<string> {
+async function upload(bytes = uniqueGif()): Promise<string> {
   const { media } = await storeMedia(storeId, new File([new Uint8Array(bytes)], 'x.gif'), ownerId);
   return media.id as string;
 }
@@ -232,7 +228,7 @@ suite('media sweep', () => {
   });
 
   it('restarts the grace period when an image is used or uploaded again', async () => {
-    const bytes = gif();
+    const bytes = uniqueGif();
     const uploadedAgain = await upload(bytes);
     await markUnused(uploadedAgain, 30);
     expect(await upload(bytes)).toBe(uploadedAgain);
@@ -317,7 +313,7 @@ suite('media sweep', () => {
     });
 
     it('stores the file afresh when it is uploaded during its own delete', async () => {
-      const bytes = gif();
+      const bytes = uniqueGif();
       const id = await upload(bytes);
       await other.query('BEGIN');
       await other.query('DELETE FROM product_media WHERE id = $1', [id]);

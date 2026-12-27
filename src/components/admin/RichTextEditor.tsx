@@ -3,12 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Box, Stack, Text, LoadingOverlay } from '@mantine/core';
 
-// Rich text editor component (dynamic import to avoid SSR issues)
-import dynamic from 'next/dynamic';
-const MDEditor = dynamic(() => import('@uiw/react-md-editor'), { 
-  ssr: false,
-  loading: () => <div>Loading editor...</div>
-});
+import { MarkdownEditor } from '@/components/ui/MarkdownEditor';
 
 interface RichTextEditorProps {
   initialContent?: string;
@@ -82,7 +77,7 @@ export default function RichTextEditor({
 
         {/* Markdown Editor */}
         <Box style={{ position: 'relative' }}>
-          <MDEditor
+          <MarkdownEditor
             value={content}
             onChange={handleChange}
             preview="edit"

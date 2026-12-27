@@ -133,7 +133,7 @@ async function drain(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : 'Job queue drain failed'
+        error: 'Job queue drain failed'
       },
       { status: 500 }
     );

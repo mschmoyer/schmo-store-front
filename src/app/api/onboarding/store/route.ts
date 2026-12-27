@@ -59,20 +59,28 @@ export async function POST(request: NextRequest) {
     const heroTitle = name;
     const heroDescription = description || `Everything ${name} sells, in one place.`;
 
-    let storeId = context.row.store_id;
+    let storeId: string;
 
     try {
-      if (storeId) {
-        await db.query(
-          `UPDATE stores
-              SET store_name = $2, store_slug = $3, store_description = $4,
-                  hero_title = $5, hero_description = $6,
-                  meta_title = $2, meta_description = $4, updated_at = NOW()
-            WHERE id = $1`,
-          [storeId, name, slug, description, heroTitle, heroDescription]
+      storeId = await db.transaction(async (tx) => {
+        // A second press waits here and then finds the store the first one made.
+        const { rows } = await tx.query<{ store_id: string | null }>(
+          'SELECT store_id FROM onboarding_sessions WHERE id = $1 FOR UPDATE',
+          [context.row.id]
         );
-      } else {
-        const inserted = await db.query<{ id: string }>(
+        const existing = rows[0]?.store_id;
+        if (existing) {
+          await tx.query(
+            `UPDATE stores
+                SET store_name = $2, store_slug = $3, store_description = $4,
+                    hero_title = $5, hero_description = $6,
+                    meta_title = $2, meta_description = $4, updated_at = NOW()
+              WHERE id = $1 AND owner_id = $7`,
+            [existing, name, slug, description, heroTitle, heroDescription, context.session.userId]
+          );
+          return existing;
+        }
+        const inserted = await tx.query<{ id: string }>(
           `INSERT INTO stores (
               owner_id, store_name, store_slug, store_description, hero_title, hero_description,
               theme_name, currency, is_active, is_public, allow_guest_checkout,
@@ -81,8 +89,12 @@ export async function POST(request: NextRequest) {
            RETURNING id`,
           [context.session.userId, name, slug, description, heroTitle, heroDescription]
         );
-        storeId = String(inserted.rows[0].id);
-      }
+        await tx.query('UPDATE onboarding_sessions SET store_id = $2 WHERE id = $1', [
+          context.row.id,
+          inserted.rows[0].id,
+        ]);
+        return inserted.rows[0].id;
+      });
     } catch (error) {
       if ((error as { code?: string })?.code === UNIQUE_VIOLATION) {
         return NextResponse.json(
@@ -95,17 +107,15 @@ export async function POST(request: NextRequest) {
 
     // Coupon attribution happens at account creation, before any store exists; backfill it now.
     // Best-effort — must never fail store creation. A merchant with no live claim is a no-op.
-    if (storeId) {
-      try {
-        await backfillStoreId(context.session.userId, storeId);
-      } catch (error) {
-        console.error('[onboarding/store] coupon store backfill failed:', error);
-      }
+    try {
+      await backfillStoreId(context.session.userId, storeId);
+    } catch (error) {
+      console.error('[onboarding/store] coupon store backfill failed:', error);
     }
 
     const row = await persist(context.row, {
       complete: 'store',
-      storeId: storeId ?? undefined,
+      storeId,
       data: { storeName: name, storeSlug: slug, storeDescription: description },
     });
 

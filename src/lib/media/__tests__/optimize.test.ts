@@ -16,8 +16,45 @@ import { iconPng, optimizeImage } from '../optimize';
 const picture = (width: number, height: number, channels: 3 | 4 = 3) =>
   sharp(randomBytes(width * height * channels), { raw: { width, height, channels } }).blur(1.2);
 
-/** Pad an image past a size. Both formats used here ignore bytes after their end marker. */
-const pad = (bytes: Buffer, size: number) => Buffer.concat([bytes, Buffer.alloc(size - bytes.length)]);
+/** Grow a file to a size with something that is kept, since anything after the picture ends is not. */
+function pad(bytes: Buffer, size: number): Buffer {
+  const { format } = probeImage(bytes)!;
+  const room = size - bytes.length;
+  if (format === 'image/png') {
+    return Buffer.concat([bytes.subarray(0, 33), chunk('iCCP', Buffer.alloc(room - 12)), bytes.subarray(33)]);
+  }
+  if (format === 'image/webp') {
+    const header = Buffer.alloc(8);
+    header.write('ICCP');
+    header.writeUInt32LE(room - 8, 4);
+    const grown = Buffer.concat([bytes, header, Buffer.alloc(room - 8)]);
+    grown.writeUInt32LE(grown.length - 8, 4);
+    return grown;
+  }
+  if (format === 'image/gif') {
+    // Sub-blocks of a graphic control extension: 0x21 0xf9, lengths and data, a zero.
+    const blocks: Buffer[] = [Buffer.from([0x21, 0xf9])];
+    for (let left = room - 3; left > 0; ) {
+      const take = Math.min(left, 256) - (left === 257 ? 1 : 0);
+      blocks.push(Buffer.from([take - 1]), Buffer.alloc(take - 1, 1));
+      left -= take;
+    }
+    blocks.push(Buffer.from([0]));
+    return Buffer.concat([bytes.subarray(0, -1), ...blocks, bytes.subarray(-1)]);
+  }
+  // Colour profile segments.
+  const segments: Buffer[] = [];
+  for (let left = room; left > 0; ) {
+    const take = left > 65_537 && left - 65_537 < 4 ? 60_000 : Math.min(left, 65_537);
+    const segment = Buffer.alloc(take);
+    segment.write('ICC_PROFILE\0', 4, 'latin1');
+    segment.writeUInt16BE(0xffe2, 0);
+    segment.writeUInt16BE(take - 2, 2);
+    segments.push(segment);
+    left -= take;
+  }
+  return Buffer.concat([bytes.subarray(0, 2), ...segments, bytes.subarray(2)]);
+}
 
 /** A PNG chunk; nothing under test checks the CRC. */
 function chunk(type: string, data: Buffer): Buffer {
@@ -45,7 +82,7 @@ describe('optimizeImage', () => {
     expect(MAX_STORED_BYTES).toBe(1_000_000);
     const jpeg = await picture(300, 200).jpeg().toBuffer();
     const atLimit = pad(jpeg, MAX_STORED_BYTES);
-    expect(await optimizeImage(atLimit, 'a.jpg')).toBe(atLimit);
+    expect((await optimizeImage(atLimit, 'a.jpg')).equals(atLimit)).toBe(true);
     const over = await optimizeImage(pad(jpeg, MAX_STORED_BYTES + 1), 'a.jpg');
     expect(over.length).toBeLessThanOrEqual(MAX_STORED_BYTES);
     expect(probeImage(over)).toMatchObject({ format: 'image/webp', width: 300, height: 200 });
@@ -109,7 +146,7 @@ describe('optimizeImage', () => {
     for (const [format, animated] of Object.entries(await animations())) {
       expect([format, isAnimated(animated)]).toEqual([format, true]);
       const allowed = pad(animated, MAX_STORED_BYTES);
-      expect(await optimizeImage(allowed, format)).toBe(allowed);
+      expect((await optimizeImage(allowed, format)).equals(allowed)).toBe(true);
       await expect(optimizeImage(pad(animated, MAX_STORED_BYTES + 1), format)).rejects.toMatchObject({
         status: 413,
         message: `${format} is 1.1 MB. Animated images are not compressed, so they must be 1 MB or smaller.`

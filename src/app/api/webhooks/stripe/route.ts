@@ -20,7 +20,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import type Stripe from 'stripe';
 import { expireCheckout, getCheckoutSnapshot } from '@/lib/billing/checkout-sessions';
 import { createPaidOrder, recordRefund } from '@/lib/billing/orders';
-import { savePaymentAccountStatus } from '@/lib/billing/payment-accounts';
+import { syncPaymentAccount } from '@/lib/billing/payment-accounts';
 import {
   markSubscriptionCanceled,
   recordInvoiceOutcome,
@@ -284,14 +284,14 @@ async function handleInvoicePaymentFailed(event: Stripe.Event): Promise<void> {
 }
 
 /**
- * Handle `account.updated` for Connect accounts.
+ * Handle `account.updated` for Connect accounts. The event only says which account to look at.
  *
  * @param event - The verified Stripe event.
  * @returns Nothing.
  */
-async function handleAccountUpdated(event: Stripe.Event): Promise<void> {
-  const account = event.data.object as Stripe.Account;
-  await savePaymentAccountStatus(summarizeAccount(account));
+export async function handleAccountUpdated(event: Stripe.Event): Promise<void> {
+  const { id } = event.data.object as Stripe.Account;
+  await syncPaymentAccount(id, getStripe('webhook account update'));
 }
 
 /**

@@ -31,7 +31,8 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { requireAuth } from '@/lib/auth/session';
 import { OpenAIService } from '@/lib/services/openai';
-import { rateLimit } from '@/lib/ai/rate-limit';
+import { readPrompt, spendAiRequest } from '@/lib/ai/allowance';
+import { adminErrorResponse } from '@/lib/api/adminError';
 import { composeSections, COMPOSER_SECTION_GUIDE } from '@/lib/storefront-theme/compose';
 import { saveDraft } from '@/lib/storefront-theme/db';
 import { SECTION_TYPES } from '@/lib/storefront-theme/types';
@@ -39,13 +40,6 @@ import { SECTION_TYPES } from '@/lib/storefront-theme/types';
 import { badRequest, resolveStoreId, unauthorized } from '../../storefront-theme/auth';
 
 export const dynamic = 'force-dynamic';
-
-/** Longest prompt accepted. A merchant describes a shop, not writes an essay. */
-const MAX_PROMPT_CHARS = 2_000;
-
-/** Compositions a store may request per window, and the window length. */
-const RATE_LIMIT = 8;
-const RATE_WINDOW_MS = 60_000;
 
 /**
  * The function schema the model must fill: an ordered list of sections, each a
@@ -129,26 +123,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return badRequest('Request body must be valid JSON.');
   }
 
-  const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
-  if (prompt.length === 0) {
-    return badRequest('Describe your business so the generator has something to work from.');
-  }
-  if (prompt.length > MAX_PROMPT_CHARS) {
-    return badRequest(`Keep the description under ${MAX_PROMPT_CHARS} characters.`);
+  let prompt: string;
+  try {
+    prompt = readPrompt(body.prompt, 'Describe your business so the generator has something to work from.');
+    await spendAiRequest(storeId);
+  } catch (error) {
+    return adminErrorResponse(error, 'ai.compose-page');
   }
   const apply = body.apply === true;
-
-  // Rate limit before spending a model call.
-  const gate = rateLimit(`compose-page:${storeId}`, RATE_LIMIT, RATE_WINDOW_MS);
-  if (!gate.ok) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: `You have generated a lot of pages just now. Try again in ${gate.retryAfterSeconds}s.`,
-      },
-      { status: 429, headers: { 'Retry-After': String(gate.retryAfterSeconds) } },
-    );
-  }
 
   // Degrade rather than crash when the integration is not configured.
   if (!process.env.OPENAI_API_KEY) {

@@ -20,6 +20,7 @@
  * retried blind.
  */
 
+import { publicMessage } from '@/lib/api/AdminApiError';
 import { db } from '@/lib/database/connection';
 import { jobQueueService } from '@/lib/services/jobQueueService';
 import { shipStationFetch, type ShipStationFetchOptions } from './client';
@@ -196,6 +197,10 @@ export async function enqueueOrderPush(input: {
       return { enqueued: false, reason: 'no_integration' };
     }
 
+    // Before the job exists: a quick worker may finish it before this function does, and "queued" written
+    // afterwards would hide that the order was sent.
+    await setFulfillmentSyncStatus(orderId, storeId, 'queued', { error: null });
+
     const jobId = await jobQueueService.addJob(
       'shipstation_order_push',
       { order_id: orderId, store_id: storeId } satisfies OrderPushJobPayload,
@@ -204,12 +209,10 @@ export async function enqueueOrderPush(input: {
       { storeId, dedupeKey: `order_push:${orderId}` }
     );
 
-    await setFulfillmentSyncStatus(orderId, storeId, 'queued', { error: null });
-
     return { enqueued: jobId !== null, reason: jobId === null ? 'already_queued' : undefined };
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unknown error';
-    console.error(`Failed to enqueue ShipStation push for order ${orderId}:`, message);
+    const message = publicMessage(error, 'This order could not be queued for ShipStation.');
+    console.error(`Failed to enqueue ShipStation push for order ${orderId}:`, error);
 
     // Leave the order visible as needing attention rather than swallowing the problem.
     await setFulfillmentSyncStatus(orderId, storeId, 'failed', { error: message }).catch(() => undefined);
@@ -621,17 +624,27 @@ export async function processOrderPushJob(
   }
 
   // One push per order at a time: the queue and the merchant's "Send" button can overlap, and two
-  // simultaneous look-ups would both find nothing.
-  const result = await db.transaction(async (client) => {
+  // simultaneous look-ups would both find nothing. The outcome is recorded before the lock goes, so the
+  // next push sees the shipment id even while ShipStation is not listing the shipment yet.
+  return db.transaction(async (client) => {
     const lock = await client.query<{ locked: boolean }>(
       `SELECT pg_try_advisory_xact_lock(hashtextextended('order_push:' || $1::text, 0)) AS locked`,
       [orderId]
     );
-    return lock.rows[0]?.locked ? pushOrderToShipStation(orderId, storeId, network) : null;
+    if (!lock.rows[0]?.locked) return true;
+    return recordPush(orderId, storeId, await pushOrderToShipStation(orderId, storeId, network));
   });
+}
 
-  if (result === null) return true;
-
+/**
+ * Write how a push went onto the order.
+ *
+ * @param orderId - Order UUID.
+ * @param storeId - Owning store.
+ * @param result - What happened.
+ * @returns True when there is nothing left to try; false to have the queue retry.
+ */
+async function recordPush(orderId: string, storeId: string, result: OrderPushResult): Promise<boolean> {
   if (result.ok) {
     await setFulfillmentSyncStatus(orderId, storeId, 'pushed', {
       shipmentId: result.shipmentId ?? null,

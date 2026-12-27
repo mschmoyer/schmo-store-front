@@ -1,5 +1,54 @@
 # Decision Log
 
+## 2026-12-26
+
+### The rest of the security audit (3.31.0)
+
+- [x] `/_next/image` fetches nothing from other hosts. It would fetch any https address for anyone. Every image now
+      goes through `components/ui/Image.tsx`, which sends other hosts' pictures straight to the browser
+- [x] Uploads lose their location and other camera notes at any size, without re-encoding (`lib/media/metadata.ts`)
+- [x] A store's image library stops at 500 MB
+- [x] Drawing icons, counting product views and recording clicks are limited per address, in Postgres. The limiter
+      stores a hash of the address
+- [x] A late `account.updated` no longer overwrites newer Stripe status, and pressing Connect twice makes one account
+- [x] The stock sync keeps units off the shelf while their order has not reached ShipStation
+- [x] `me+1@` and `m.e@gmail.com` are the same coupon customer as `me@` (migration 053). One address can tie up two uses
+      of a limited coupon, for 45 minutes rather than 70
+- [x] `/api/health` gives the public a status only; the rest needs `CRON_SECRET`
+
+**Outside images are not resized.** Our own resizer limited to addresses a store uses would keep pages lighter, but
+it is more code and compute. Merchants' hosts are usually CDNs already.
+
+**Photographs already uploaded keep their location.** Cleaning them was offered and declined.
+
+### Security audit (3.30.1)
+
+Each item was a failing test or a working attack first, unless marked *(read)*.
+
+- [x] A coupon's limits hold when shoppers pay at once, and the limit per customer is enforced at all. A checkout
+      claims its use with its stock (migration 052). A coupon that no longer applies stops the checkout with a 409
+      rather than charging full price without saying so
+- [x] Script in a product description or post ran as the merchant in the Markdown preview. Both editors now go
+      through `components/ui/MarkdownEditor.tsx`
+- [x] The public blog API returned stored scripts, and posts dated in the future
+- [x] `?next=/.//elsewhere` was accepted as a page of ours
+- [x] Editing or deleting a purchase order while goods were being received erased the receipt and kept the stock
+- [x] A partial refund reported late replaced a full one
+- [x] Four presses at sign-up made up to four stores
+- [x] The sign-up import could be run again over an open shop, over edits and stock. It also used the customs value
+      as the price
+- [x] ShipStation: one order could be sent twice; the stock sync put back units sold while it was asking; saving a
+      setting restored a key replaced meanwhile; two webhook secrets could be issued, one never stored
+- [x] Every AI feature shares one limit per store, counted in Postgres. HS codes are done 50 products at a time
+- [x] Errors no longer quote Postgres. `error-messages.test.ts` guards the routes
+- [x] Coupon values are checked: no negative amounts, nothing over 100%
+- [x] 22 advisories, all in development tools. `npm audit` reports none
+- [x] *(read)* Three scripts now check the database's certificate, and the ShipStation client calls only ShipStation
+- [ ] Owner: check that existing coupons mean their limit per customer. The form's default of 1 did nothing before
+
+**Refused, not discounted anyway.** Honouring a used-up coupon would be kinder to one shopper, but it is what let
+eight have a coupon meant for one.
+
 ## 2026-12-25
 
 ### Four faults found while testing the last 20 commits (3.29.1)

@@ -145,6 +145,12 @@ export interface StorefrontClickDeps {
    * so they can drive the clock instead of sleeping.
    */
   rateLimiter?: StorefrontClickRateLimiter;
+  /**
+   * A daily ceiling every instance shares, asked only once the cheap one has passed.
+   * @param key - Identifies the client/store pair being limited
+   * @returns True when the beacon may be stored
+   */
+  withinDailyLimit?(key: string): Promise<boolean>;
 }
 
 /** A ceiling on beacons per key. See {@link createClickRateLimiter}. */
@@ -351,7 +357,7 @@ const RATE_LIMIT_PER_MINUTE = 30;
  * behind a single address, and this endpoint's whole job is an honest traffic number: dropping
  * real buyers to be tidy about an abuser would trade a visible lie for an invisible one.
  */
-const RATE_LIMIT_PER_DAY = 1500;
+export const RATE_LIMIT_PER_DAY = 1500;
 
 /** How many keys to hold before the oldest are dropped, so an attacker cannot grow this map forever. */
 const RATE_LIMIT_MAX_KEYS = 20000;
@@ -382,12 +388,8 @@ interface RateLimitBucket {
  *
  *  * On a single server the ceiling is exact.
  *  * On Vercel each lambda instance holds its own map, so an attacker whose requests are spread
- *    across N warm instances gets N times the ceiling. That still turns an unbounded forgery into
- *    a bounded one, and it is the cheapest ceiling that cannot slow a storefront down.
- *  * A shared, exact limit needs a counter table plus an index on `(store_id, ip_hash,
- *    occurred_at)` that migration 040 does not have. Adding an index is a migration, and this
- *    change is not one — recorded here so the next person sees the gap rather than assuming the
- *    in-memory limit is authoritative.
+ *    across N warm instances gets N times the ceiling. `StorefrontClickDeps.withinDailyLimit` is the
+ *    exact one, counted in Postgres for the beacons that get past this.
  *
  * @param options.perMinute - Ceiling for the rolling minute window
  * @param options.perDay - Ceiling for the rolling day window
@@ -496,6 +498,9 @@ export async function recordStorefrontClick(
   const resolvedStoreId = await deps.resolveStoreId(storeId ? { storeId } : { storeSlug });
   if (!resolvedStoreId) {
     return { status: 'rejected', reason: 'unknown_store' };
+  }
+  if (deps.withinDailyLimit && !(await deps.withinDailyLimit(`${resolvedStoreId}|${ipHash ?? 'no-ip'}`))) {
+    return { status: 'skipped', reason: 'rate_limited' };
   }
 
   const productId = typeof input.productId === 'string' && UUID_RE.test(input.productId.trim())

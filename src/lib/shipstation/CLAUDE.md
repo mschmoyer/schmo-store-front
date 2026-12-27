@@ -338,6 +338,9 @@ Two callers, one set of writers:
 If you add an operation, add it to `SyncOperation`, `SYNC_OPERATIONS`, `PAGED_OPERATIONS` if it
 pages, a writer in `sync.ts`, the `runSyncPage` switch, and `scripts/shipstation-probe.mjs`.
 
+A stock correction is skipped for a variant whose count changed while ShipStation was being asked: its answer is
+older than the sale. The next sync compares again.
+
 ## Order push
 
 Nothing here buys a label. The parcel weight is the sum of the products' weights; when any is unknown
@@ -352,7 +355,7 @@ short or its variant was deleted or given another SKU. Both `enqueueOrderPush` a
 
 `orders.fulfillment_sync_status` moves `pending → queued → pushed | failed` (plus
 `not_applicable`, and `on_hold`, which is not a failure and is never retried automatically). Idempotent by construction: a non-null `orders.shipstation_shipment_id` short-
-circuits the push, an advisory lock stops two running at once, and each attempt looks the order up
+circuits the push, an advisory lock held until the outcome is recorded stops two running at once, and each attempt looks the order up
 before creating it. The create is never retried blind. A body-level rejection is not retryable — the
 payload is wrong and retrying will not fix it.
 

@@ -81,6 +81,9 @@ describe('safeReturnPath', () => {
     ['//evil.example', '/admin'],
     ['/\\evil.example', '/admin'],
     ['/\t/evil.example', '/admin'],
+    ['/.//evil.example', '/admin'],
+    ['/a/..//evil.example', '/admin'],
+    ['/%2e//evil.example', '/admin'],
     ['javascript:alert(1)', '/admin'],
     [undefined, '/admin'],
   ])('%s becomes %s', (value, expected) => {

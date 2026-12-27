@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
+import { adminErrorResponse } from '@/lib/api/adminError';
 import { requireAuth } from '@/lib/auth/session';
 import { analyzeStorePerformance } from '@/lib/ai/business-advisor';
 import type { BusinessMetrics, BusinessAnalysis } from '@/lib/ai/business-advisor';
@@ -370,19 +371,6 @@ export async function GET(request: NextRequest) {
     });
 
   } catch (error) {
-    console.error('Executive summary error:', error);
-    
-    if (error instanceof Error && error.message === 'Authentication required') {
-      return NextResponse.json({
-        success: false,
-        error: 'Authentication required'
-      }, { status: 401 });
-    }
-    
-    return NextResponse.json({
-      success: false,
-      error: 'Internal server error',
-      message: error instanceof Error ? error.message : 'Unknown error'
-    }, { status: 500 });
+    return adminErrorResponse(error, 'analytics.executive-summary.get');
   }
 }

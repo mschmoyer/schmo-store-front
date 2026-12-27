@@ -8,15 +8,16 @@ Owner decisions live in `src/components/marketing/data/legal.ts`.
 | Account details, password hash | `api/onboarding/account`, `users` |
 | Google profile, no tokens kept; sign-in and security records | **PR 18 only**: `lib/auth/auth.ts`, `lib/auth/events.ts`, migration 044 |
 | ShipStation key or sign-in tokens; deleted on disconnect. No password reaches us | `lib/shipstation/credentials.ts` (`deleteIntegration`) |
-| Shopper details saved before payment | `api/checkout/session` → `checkout_sessions` |
+| Shopper details saved before payment | `api/checkout/session` → `checkout_sessions`, and the email in `coupon_reservations` when a code is used |
 | Full card number never reaches us | Stripe-hosted Checkout, `api/checkout/session`, `api/billing/checkout` |
 | Stripe's payment records are kept whole | `lib/billing/webhook-events.ts` (`webhook_events.payload`) |
 | Order sent to ShipStation | `lib/shipstation/orderPush.ts` |
 | Order and security emails sent through Resend | `lib/email/**`, `lib/auth/events.ts` |
 | Store visits and visit IDs, hashed IP, DNT and GPC honoured | `lib/analytics/storefront-clicks.ts`, `hooks/useStorefrontClickTracking.ts` |
 | AI tools send store and product text, no orders | `api/admin/ai/**`, `lib/prompts/**` |
-| YouTube or Vimeo only after play is pressed. A linked video file or image loads from its own host | `store/sections/VideoFacade.tsx`, `lib/storefront-theme/video.ts`, `next.config.ts` CSP |
+| YouTube or Vimeo only after play is pressed. A linked video file or image loads from its own host | `components/ui/Image.tsx`, `store/sections/VideoFacade.tsx`, `lib/storefront-theme/video.ts`, `next.config.ts` CSP |
 | Not in the policy: importing a web page contacts that site from our server, and its images load in the merchant's browser without a referrer. Nothing about the merchant is sent | `lib/net/public-fetch.ts`, `components/admin/catalog/from-page/PageImages.tsx` |
+| Where and when a photograph was taken is removed on upload. Photographs uploaded before 3.31.0 keep it | `lib/media/metadata.ts` |
 | Application servers in the US | `vercel.json` (`iad1`) |
 
 ## Gaps between the code and any policy

@@ -12,12 +12,9 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import {
-  getPaymentAccountByStripeId,
-  savePaymentAccountStatus,
-} from '@/lib/billing/payment-accounts';
+import { syncPaymentAccount } from '@/lib/billing/payment-accounts';
 import { getAppBaseUrl, tryGetStripe } from '@/lib/stripe/client';
-import { refreshAccountStatus, resolveConnectReturnPath } from '@/lib/stripe/connect';
+import { resolveConnectReturnPath } from '@/lib/stripe/connect';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,14 +33,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   if (accountId) {
     try {
-      const known = await getPaymentAccountByStripeId(accountId);
-      const stripe = known ? tryGetStripe('connect return') : null;
-
-      if (known && stripe) {
-        const status = await refreshAccountStatus(accountId, stripe);
-        await savePaymentAccountStatus(status);
-        outcome = status.onboardingStatus;
-      }
+      const stripe = tryGetStripe('connect return');
+      const account = stripe ? await syncPaymentAccount(accountId, stripe) : null;
+      if (account) outcome = account.onboardingStatus;
     } catch (error) {
       console.error('Connect return refresh failed:', error);
     }

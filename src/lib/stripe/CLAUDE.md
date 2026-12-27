@@ -122,11 +122,12 @@ Connect (payouts to merchants) ────────────────�
 | `billing/cart.ts` | `repriceCart`: settles every line to one variant, then prices it. The server's pricing truth. | Trust a client price. Pick a variant for a shopper who did not name one. |
 | `billing/reservations.ts` | Holding units while a shopper pays: `holdStock`, `releaseHold`, `abandonHold`, `lockProducts`. A hold lasts the session (60 minutes) plus 10, and lapses by the clock with no job. | Take a stock lock before the product lock. |
 | `billing/cart-pricing.ts` | Subtotal/shipping/tax, Stripe line items, `assertStripeAmountMatches`. | Let a total reach Stripe unasserted. |
+| `billing/coupon-holds.ts` | Claiming one use of a limited coupon, inside `holdStock`'s transaction, so it lapses and is released with the hold. | Check a limit by reading `used_count` alone: open checkouts count too. Compare customers by raw address: use `coupon_customer_key` (migration 053). |
 | `billing/coupons.ts` | Storefront coupon validation and discount arithmetic. | |
 | `billing/intro-offer.ts` | The $1 total for 3 months → $19.99 offer, in integer cents. | Re-derive the numbers inline. |
 | `billing/checkout-sessions.ts` | The server-priced snapshot the webhook consumes. | Recompute prices in the webhook. |
 | `billing/orders.ts` | `createPaidOrder` — order + items + inventory, one transaction. A paid order that came up short, or whose variant was deleted or changed SKU, is written and held (`fulfillment_hold_reason`). `recordRefund`. | Split it across transactions. Throw because of stock: the money has moved. |
-| `billing/payment-accounts.ts` | Connect mirror, `computeApplicationFeeCents`. | |
+| `billing/payment-accounts.ts` | Connect mirror, `computeApplicationFeeCents`. `ensurePaymentAccount` creates at most one account per store. | Create or save an account any other way. |
 | `billing/subscriptions.ts` | Subscription mirror, `isEntitled`, invoice outcomes. `readIntroDiscount` also resolves an unexpanded coupon id against `platform_coupons` before giving up — see "The intro offer" gap below. | |
 | `billing/webhook-events.ts` | The idempotency ledger: claim / handled / failed. | Act before claiming. |
 | `billing/platform-coupons.ts` | The pure signup-coupon model (flow A, `docs/plans/platform-coupons.md` §2): normalisation, `describePlatformCoupon`, `isRedeemable`, `requiresPaymentMethod`, `computeDiscountedPriceCents`/`computeDiscountEndsAt`. No Stripe, no database — same shape as `intro-offer.ts`. | Re-derive this arithmetic inline anywhere else, including `/pricing`. |
@@ -203,7 +204,7 @@ Handled (`HANDLED_EVENT_TYPES` in `stripe/webhooks.ts`). Everything else → 200
 | `customer.subscription.created` / `.updated` | A | `upsertSubscriptionFromStripe`. |
 | `customer.subscription.deleted` | A | `markSubscriptionCanceled`. |
 | `invoice.paid` / `invoice.payment_failed` | A | `recordInvoiceOutcome`. |
-| `account.updated` | Connect | `savePaymentAccountStatus`. |
+| `account.updated` | Connect | `syncPaymentAccount`, which re-reads the account under a row lock. Never store the payload: events arrive out of order. |
 | `charge.refunded` | B | `recordRefund`. Does **not** restock inventory. |
 
 ## The intro offer

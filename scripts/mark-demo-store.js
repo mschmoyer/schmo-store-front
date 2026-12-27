@@ -64,7 +64,7 @@ async function main() {
 
   const client = new Client({
     connectionString: url,
-    ssl: needsSsl(url) ? { rejectUnauthorized: false } : undefined,
+    ssl: needsSsl(url) ? { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false' } : undefined,
   });
   await client.connect();
 

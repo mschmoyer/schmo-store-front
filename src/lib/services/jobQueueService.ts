@@ -473,7 +473,7 @@ export class JobQueueService {
       }
 
       if (result) {
-        await this.updateJobStatus(job.id, 'completed', null, null, new Date());
+        await this.updateJobStatus(job, 'completed', null, null, new Date());
         console.log(`Job completed: ${job.job_type} - ${job.id} (${Date.now() - startTime}ms)`);
         return true;
       }
@@ -667,7 +667,7 @@ export class JobQueueService {
 
     if (newAttempts >= maxAttempts) {
       // Max attempts reached, mark as failed
-      await this.updateJobStatus(job.id, 'failed', errorMessage);
+      await this.updateJobStatus(job, 'failed', errorMessage);
       console.error(`Job failed permanently: ${job.job_type} - ${job.id} (${newAttempts} attempts)`);
     } else {
       // Schedule retry with exponential backoff
@@ -682,16 +682,17 @@ export class JobQueueService {
           error_message = $2,
           scheduled_at = $3,
           updated_at = $4
-        WHERE id = $5
-      `, [newAttempts, errorMessage, scheduledAt, new Date(), job.id]);
+        WHERE id = $5 AND status = 'processing' AND COALESCE(attempts, 0) = $6::int
+      `, [newAttempts, errorMessage, scheduledAt, new Date(), job.id, job.attempts ?? 0]);
 
       console.warn(`Job scheduled for retry: ${job.job_type} - ${job.id} (attempt ${newAttempts}/${job.max_attempts}) in ${retryDelay}ms`);
     }
   }
 
   /**
-   * Update job status
-   * @param jobId - Job UUID
+   * Update job status, unless this run was given up on. Recovery counts an attempt, so a changed count
+   * means the job now belongs to a later run.
+   * @param job - The job as it was claimed
    * @param status - New status
    * @param errorMessage - Error message
    * @param startedAt - Started timestamp
@@ -699,7 +700,7 @@ export class JobQueueService {
    * @returns Promise<void>
    */
   private async updateJobStatus(
-    jobId: UUID,
+    job: JobQueueRow,
     status: 'pending' | 'processing' | 'completed' | 'failed' | 'retrying',
     errorMessage?: string | null,
     startedAt?: Date | null,
@@ -707,8 +708,8 @@ export class JobQueueService {
   ): Promise<void> {
     try {
       const updateFields: string[] = ['status = $2', 'updated_at = $3'];
-      const values: (string | Date | number | null)[] = [jobId, status, new Date()];
-      let paramIndex = 4;
+      const values: (string | Date | number | null)[] = [job.id, status, new Date(), job.attempts ?? 0];
+      let paramIndex = 5;
 
       if (errorMessage !== undefined) {
         updateFields.push(`error_message = $${paramIndex++}`);
@@ -728,7 +729,7 @@ export class JobQueueService {
       await db.query(`
         UPDATE job_queue 
         SET ${updateFields.join(', ')}
-        WHERE id = $1
+        WHERE id = $1 AND status = 'processing' AND COALESCE(attempts, 0) = $4::int
       `, values);
 
     } catch (error) {

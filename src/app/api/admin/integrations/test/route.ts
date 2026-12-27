@@ -158,7 +158,6 @@ async function testShipStationConnection(apiKey: string) {
       success: false,
       error: 'Failed to connect to ShipStation API',
       data: {
-        details: error instanceof Error ? error.message : 'Unknown error',
         type: 'network_error'
       }
     };
@@ -188,10 +187,10 @@ async function testStripeConnection(apiKey: string) {
         }
       };
     } else {
-      const errorData = await response.json().catch(() => ({}));
       return {
         success: false,
-        error: errorData.error?.message || 'Stripe API connection failed',
+        // Stripe's own message quotes part of the key.
+        error: response.status === 401 ? 'Stripe did not accept that key.' : 'Stripe API connection failed',
         data: {
           status: response.status,
           statusText: response.statusText
@@ -202,10 +201,7 @@ async function testStripeConnection(apiKey: string) {
     console.error('Stripe test error:', error);
     return {
       success: false,
-      error: 'Failed to connect to Stripe API',
-      data: {
-        details: error instanceof Error ? error.message : 'Unknown error'
-      }
+      error: 'Failed to connect to Stripe API'
     };
   }
 }

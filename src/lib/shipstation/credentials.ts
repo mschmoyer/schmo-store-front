@@ -11,6 +11,7 @@
  * a separate backfill job.
  */
 
+import type { PoolClient } from 'pg';
 import { db } from '@/lib/database/connection';
 import {
   decryptSecret,
@@ -162,11 +163,13 @@ async function upgradeRowEncryption(row: IntegrationRow): Promise<void> {
       return;
     }
 
-    values.push(row.id);
+    // Only over the values just read: a merchant may have replaced the key since.
+    const at = values.push(row.id, row.api_key_encrypted, row.api_secret_encrypted);
     await db.query(
       `UPDATE store_integrations
          SET ${updates.join(', ')}, credentials_encryption_version = 1, updated_at = NOW()
-       WHERE id = $${values.length}`,
+       WHERE id = $${at - 2} AND api_key_encrypted IS NOT DISTINCT FROM $${at - 1}
+         AND api_secret_encrypted IS NOT DISTINCT FROM $${at}`,
       values
     );
 
@@ -180,22 +183,23 @@ async function upgradeRowEncryption(row: IntegrationRow): Promise<void> {
  * Read the raw integration row for a store.
  *
  * @param storeId - Store UUID.
- * @param options - `activeOnly` restricts to enabled integrations.
+ * @param options - `activeOnly` restricts to enabled integrations; `lockWith` keeps the row from changing
+ *   until that transaction ends.
  * @returns The row, or null.
  */
 async function readRow(
   storeId: string,
-  options: { activeOnly?: boolean } = {}
+  options: { activeOnly?: boolean; lockWith?: PoolClient } = {}
 ): Promise<IntegrationRow | null> {
-  const result = await db.query<IntegrationRow>(
-    `SELECT ${SELECT_COLUMNS}
+  const sql = `SELECT ${SELECT_COLUMNS}
        FROM store_integrations
       WHERE store_id = $1
         AND integration_type = 'shipstation'
         ${options.activeOnly ? 'AND is_active = true' : ''}
-      LIMIT 1`,
-    [storeId]
-  );
+      LIMIT 1 ${options.lockWith ? 'FOR UPDATE' : ''}`;
+  const result = options.lockWith
+    ? await options.lockWith.query<IntegrationRow>(sql, [storeId])
+    : await db.query<IntegrationRow>(sql, [storeId]);
 
   return result.rows[0] ?? null;
 }
@@ -507,7 +511,22 @@ export interface SaveCredentialsInput {
 export async function saveCredentials(
   input: SaveCredentialsInput
 ): Promise<{ id: string; webhookToken: string }> {
-  const existing = await readRow(input.storeId);
+  return db.transaction((client) => writeCredentials(client, input));
+}
+
+/**
+ * The body of {@link saveCredentials}. The row is locked first, because everything the caller left out is
+ * written back as it was read: an unlocked save of one setting restored a key replaced in the meantime.
+ *
+ * @param client - An open transaction.
+ * @param input - What to save.
+ * @returns The integration id and webhook token.
+ */
+async function writeCredentials(
+  client: PoolClient,
+  input: SaveCredentialsInput
+): Promise<{ id: string; webhookToken: string }> {
+  const existing = await readRow(input.storeId, { lockWith: client });
 
   const { oauth } = input;
   const encryptedApiKey = oauth
@@ -546,7 +565,7 @@ export async function saveCredentials(
   };
 
   if (existing) {
-    await db.query(
+    await client.query(
       `UPDATE store_integrations
           SET api_key_encrypted = $1,
               api_secret_encrypted = $2,
@@ -585,7 +604,7 @@ export async function saveCredentials(
     return { id: existing.id, webhookToken };
   }
 
-  const inserted = await db.query<{ id: string }>(
+  const inserted = await client.query<{ id: string }>(
     `INSERT INTO store_integrations (
        store_id, integration_type, api_key_encrypted, api_secret_encrypted, configuration,
        is_active, auto_sync_enabled, auto_sync_interval, webhook_token,

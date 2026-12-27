@@ -114,13 +114,14 @@ export async function getOrCreateWebhookSecret(storeId: string): Promise<string>
     return decryptSecret(row.webhook_secret_encrypted);
   }
 
-  const secret = generateToken(32);
-  await db.query(`UPDATE store_integrations SET webhook_secret_encrypted = $1 WHERE id = $2`, [
-    encryptSecret(secret),
-    row.id
-  ]);
-
-  return secret;
+  // Whoever is second gets the first one's. ShipStation may already have been given it.
+  const kept = await db.query<{ webhook_secret_encrypted: string }>(
+    `UPDATE store_integrations SET webhook_secret_encrypted = COALESCE(webhook_secret_encrypted, $1)
+      WHERE id = $2 RETURNING webhook_secret_encrypted`,
+    [encryptSecret(generateToken(32)), row.id]
+  );
+  if (!kept.rows[0]) throw new Error(`No ShipStation integration for store ${storeId}`);
+  return decryptSecret(kept.rows[0].webhook_secret_encrypted);
 }
 
 /**
@@ -148,10 +149,12 @@ export async function getOrCreateWebhookToken(storeId: string): Promise<string> 
     return row.webhook_token;
   }
 
-  const token = generateToken();
-  await db.query(`UPDATE store_integrations SET webhook_token = $1 WHERE id = $2`, [token, row.id]);
-
-  return token;
+  const kept = await db.query<{ webhook_token: string }>(
+    `UPDATE store_integrations SET webhook_token = COALESCE(webhook_token, $1) WHERE id = $2 RETURNING webhook_token`,
+    [generateToken(), row.id]
+  );
+  if (!kept.rows[0]) throw new Error(`No ShipStation integration for store ${storeId}`);
+  return kept.rows[0].webhook_token;
 }
 
 /**
