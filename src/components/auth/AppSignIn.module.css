@@ -1,0 +1,58 @@
+/*
+ * `/login` as the iPhone and iPad app opens it, in the app's launch colours. Kept out of
+ * `Login.module.css` because the web admin, sign-in included, stays within the neutral palette
+ * (`admin-palette.test.ts`). Added on top of that file's classes, never instead of them.
+ */
+.page[data-mobile-auth] {
+  --text-primary: #fffaf1;
+  --text-secondary: #c8dbdc;
+  --accent-text: #f3d19d;
+  --accent-fg: #081923;
+  --accent-solid: #f3d19d;
+  --accent-solid-hover: #ffe8bd;
+  --accent-solid-active: #dbaf76;
+  --danger-text: #ffaaa1;
+  --danger-subtle: #42252b;
+  --danger-border: #85474c;
+  --border-subtle: #51717a;
+  --focus-ring: 0 0 0 2px #081923, 0 0 0 4px #f3d19d;
+  background: #081923 url('/brand/app-field.svg') center / 100% 100% no-repeat;
+  justify-content: center;
+  padding: 36px 24px;
+  color: var(--text-primary);
+  text-align: center;
+}
+
+.page[data-mobile-auth] .masthead {
+  padding: 0 0 32px;
+}
+
+.page[data-mobile-auth] .brandMark {
+  width: min(46vw, 192px);
+  height: auto;
+}
+
+.page[data-mobile-auth] .main {
+  flex: none;
+  padding: 0;
+}
+
+.page[data-mobile-auth] .card {
+  background: none;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+.page[data-mobile-auth] .card > div > button {
+  background-image: linear-gradient(111deg, #dbaf76, #fff0cf 34%, #edc895 68%, #ffe8bd);
+  border-radius: 14px;
+  min-height: 52px;
+}
+
+@media (max-height: 540px) {
+  .page[data-mobile-auth] { padding-block: 16px; }
+  .page[data-mobile-auth] .masthead { padding-bottom: 12px; }
+  .page[data-mobile-auth] .brandMark { width: 110px; }
+  .page[data-mobile-auth] .footer { margin-top: 12px; padding-top: 12px; }
+}
