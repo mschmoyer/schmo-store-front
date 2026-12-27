@@ -122,10 +122,7 @@ test.describe('Admin catalogue', () => {
     /* Clicking again reverses rather than re-sorting the same way. */
     const first = await sorted.getAttribute('aria-sort');
     await products.sortBy('Price');
-    const second = await page
-      .locator('th[aria-sort]:not([aria-sort="none"])')
-      .getAttribute('aria-sort');
-    expect(second).not.toBe(first);
+    await expect(sorted).not.toHaveAttribute('aria-sort', first);
   });
 
   test('a price edited in the grid is saved', async ({ page }) => {

@@ -24,7 +24,8 @@
 import { publicMessage } from '@/lib/api/AdminApiError';
 import type { ShipStationCredential } from './credential';
 import { getIntegration, recordSyncStatus } from './credentials';
-import { describeConflicts, type CatalogueRecord, type SkuConflict } from './skuConflicts';
+import { describeConflicts, judgeConflicts, type CatalogueRecord, type SkuConflict } from './skuConflicts';
+import { storeSkuWarnings } from './skuWarnings';
 import { SYNC_OPERATIONS, runSyncPage, type SyncNetworkOptions, type SyncOperation } from './sync';
 import { writeSyncLog } from './syncOrchestrator';
 
@@ -170,10 +171,13 @@ async function runOperation(
       operation,
       success: true,
       duration: durationMs,
-      recordsProcessed: processed
+      recordsProcessed: processed,
+      ...(truncated && { truncated })
     });
 
-    const warnings = describeConflicts(conflicts, records, !truncated);
+    const judged = judgeConflicts(conflicts, records, !truncated);
+    if (operation === 'products' && !truncated) await storeSkuWarnings(storeId, judged);
+    const warnings = judged.map((warning) => warning.message);
     return { operation, processed, added, updated, pages, durationMs, truncated, warnings };
   } catch (error) {
     const message = publicMessage(error, 'Something went wrong on our end. Try again in a few minutes.');

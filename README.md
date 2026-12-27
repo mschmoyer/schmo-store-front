@@ -237,6 +237,9 @@ prove the seed is idempotent.
 
 ### Customer-Facing Features
 - **Multi-Store Platform**: Create and manage multiple storefronts
+- **Claude and ChatGPT**: Merchants connect an assistant to check orders and sales, run a sync, and add draft products
+  or orders. Off until an operator turns it on — see `docs/mcp.md`
+- **Orders by Hand**: Add an order that was paid elsewhere, and cancel it before it ships
 - **Product Catalog**: Browse products with real-time inventory
 - **Product Options**: Up to three options such as size and color, each combination with its own price,
   stock and picture, and a link that opens on it

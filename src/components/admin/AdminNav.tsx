@@ -4,6 +4,7 @@ import React from 'react';
 import { NavLink, ScrollArea, Stack, Text } from '@mantine/core';
 import {
   IconArticle,
+  IconBook,
   IconBrain,
   IconCategory,
   IconChartLine,
@@ -212,6 +213,19 @@ export function AdminNav({ onNavClick }: AdminNavProps) {
             leftSection={<IconShieldLock {...ICON_PROPS} />}
             onClick={onNavClick}
             className={styles.navOperator}
+          />
+        )}
+
+        {user?.mcpAddress && (
+          <NavLink
+            href="/docs/connect"
+            target="_blank"
+            rel="noopener"
+            label="Documentation"
+            description="Opens in a new tab"
+            leftSection={<IconBook {...ICON_PROPS} />}
+            onClick={onNavClick}
+            className={styles.navItem}
           />
         )}
 

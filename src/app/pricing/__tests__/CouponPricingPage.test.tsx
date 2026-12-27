@@ -17,6 +17,9 @@ import { render, screen } from '@testing-library/react';
 import { CouponPricingPage } from '../CouponPricingPage';
 import type { PlatformCouponRecord } from '@/lib/platform/coupons';
 
+// It asks the database whether to link to the docs, which this renderer cannot wait for. `SiteFooterContent` has its own tests.
+jest.mock('../../../components/marketing/chrome/SiteFooter', () => ({ SiteFooter: () => null }));
+
 /**
  * Build a full `PlatformCouponRecord` with sane defaults, overridable per test. The fields that do
  * not affect either component under test (`id`, `notes`, `stripeCouponId`, `createdBy`, `createdAt`,

@@ -15,15 +15,13 @@ import type { PoolClient } from 'pg';
 
 import { AdminApiError } from '@/lib/api/adminError';
 import { centsToDecimalString, toCents } from '@/lib/billing/money';
-import { db } from '@/lib/database/connection';
+import { db, type Queryable } from '@/lib/database/connection';
 import { sellableVariantStock } from '@/lib/inventory/sellable';
 import { mediaUrl } from '@/lib/media/store';
 
 import type { SaveVariantsBody } from './variant-schema';
 import { variantTitle } from './variants';
 import type { OptionValue, ProductOption, StorefrontVariant } from './variants';
-
-type Queryable = Pick<typeof db, 'query'>;
 
 /** A variant as the admin edits it. */
 export interface AdminVariant {

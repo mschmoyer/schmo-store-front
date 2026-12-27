@@ -148,6 +148,26 @@ describe('signing in with Google', () => {
     expect(location).toMatch(/\/admin\/orders$/);
   });
 
+  it('brings someone an app sent back to that app’s request, new account or not', async () => {
+    const request = new URLSearchParams({
+      response_type: 'code',
+      client_id: 'https://claude.ai/oauth/claude-code-client-metadata',
+      redirect_uri: 'http://127.0.0.1:41999/callback',
+      scope: 'offline_access orders:read',
+      state: 'a~b*c',
+      code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+      resource: `${ORIGIN}/mcp`,
+    });
+    const next = `/api/auth/oauth2/authorize?${request}`;
+    const profile = profileFor(newEmail());
+    for (const visit of ['first', 'second']) {
+      const { location } = await signInWithGoogle(profile, { next });
+      const landed = new URL(location, ORIGIN);
+      expect([visit, landed.origin, landed.pathname]).toEqual([visit, ORIGIN, '/api/auth/oauth2/authorize']);
+      expect(Object.fromEntries(landed.searchParams)).toEqual(Object.fromEntries(request));
+    }
+  });
+
   it('follows the Google account, not the address, once linked', async () => {
     const profile = profileFor(newEmail());
     await signInWithGoogle(profile);

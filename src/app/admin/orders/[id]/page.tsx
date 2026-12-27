@@ -18,8 +18,15 @@ import { IconAlertTriangle, IconArrowLeft } from '@tabler/icons-react';
 import { AdminPageHeader } from '@/components/admin/AdminPageHeader';
 import { ShipStationOrderStatus } from '@/components/admin/ShipStationOrderStatus';
 import { ReleaseHeldOrder } from '@/components/admin/ReleaseHeldOrder';
+import { CancelManualOrder } from '@/components/admin/orders/CancelManualOrder';
 import { StatCard, StatGrid } from '@/components/admin/StatCard';
 import { Badge, Price } from '@/components/ui';
+import {
+  MANUAL_PAYMENT_METHODS,
+  noParcel,
+  shipStationHasIt,
+  type ManualPaymentMethod,
+} from '@/lib/billing/manual-orders/labels';
 import { describeLineVariant, type LineOption } from '@/lib/services/orders';
 import table from '@/components/admin/adminTable.module.css';
 import styles from '../orders.module.css';
@@ -62,7 +69,13 @@ interface OrderDetail {
   is_held: boolean;
   fulfillment_hold_reason: string | null;
   shipstation_shipment_id: string | null;
+  fulfillment_sync_attempts: number | null;
   fulfillment_sync_error: string | null;
+  source: 'checkout' | 'manual';
+  /** `admin`, or `app: ` and the app's name. */
+  created_via: string | null;
+  payment_method: string | null;
+  cancelled_at: string | null;
 }
 
 interface OrderLine {
@@ -99,6 +112,9 @@ const STATUS_TONE: Record<string, 'neutral' | 'mint' | 'amber' | 'rose'> = {
 
 const money = (value: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
+
+const longDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' });
 
 /**
  * One order.
@@ -181,6 +197,10 @@ export default function OrderDetailPage(): React.ReactElement {
   }
 
   const customerName = `${order.customer_first_name} ${order.customer_last_name}`.trim();
+  const manual = order.source === 'manual';
+  const collected = noParcel(order.shipping_method);
+  const unshipped = order.status === 'pending' || order.status === 'processing';
+  const inShipStation = shipStationHasIt(order);
 
   return (
     <Stack gap="lg">
@@ -194,16 +214,14 @@ export default function OrderDetailPage(): React.ReactElement {
         title={order.order_number}
         description={
           <>
-            Placed {new Date(order.created_at).toLocaleDateString('en-US', {
-              day: 'numeric',
-              month: 'long',
-              year: 'numeric',
-            })}{' '}
-            by {customerName}
+            {manual ? 'Added' : 'Placed'} {longDate(order.created_at)} {manual ? 'for' : 'by'} {customerName}
+            {order.created_via?.startsWith('app: ') ? `, through ${order.created_via.slice(5)}` : ''}
+            {order.cancelled_at ? `. Cancelled ${longDate(order.cancelled_at)}` : ''}
           </>
         }
         actions={
           <Group gap="xs">
+            {manual ? <Badge tone="neutral">Added by hand</Badge> : null}
             {order.is_held ? <Badge tone="amber">Held</Badge> : null}
             <Badge tone={STATUS_TONE[order.status] ?? 'neutral'} dot>
               {order.status}
@@ -213,20 +231,49 @@ export default function OrderDetailPage(): React.ReactElement {
                 payment {order.payment_status}
               </Badge>
             ) : null}
+            {manual && unshipped && !order.shipped_at && !order.tracking_number ? (
+              <CancelManualOrder
+                orderId={order.id}
+                orderNumber={order.order_number}
+                inShipStation={inShipStation}
+                onCancelled={fetchOrder}
+              />
+            ) : null}
           </Group>
         }
       />
 
       {order.is_held && order.fulfillment_hold_reason ? (
-        <ReleaseHeldOrder orderId={order.id} reason={order.fulfillment_hold_reason} onReleased={fetchOrder} />
+        <ReleaseHeldOrder
+          orderId={order.id}
+          reason={order.fulfillment_hold_reason}
+          manual={manual}
+          shippingMethod={order.shipping_method}
+          onReleased={fetchOrder}
+        />
+      ) : null}
+
+      {manual && order.status === 'cancelled' && inShipStation !== 'no' ? (
+        <Alert
+          icon={<IconAlertTriangle size={18} />}
+          color="red"
+          variant="light"
+          title={inShipStation === 'yes' ? 'Cancel this in ShipStation too' : 'Check ShipStation for this order'}
+        >
+          <Text size="sm">
+            {inShipStation === 'yes'
+              ? 'It was sent there before you cancelled it here, so it can still be shipped.'
+              : 'Sending it there failed before you cancelled it. If it is there, cancel it, or it can still be shipped.'}
+          </Text>
+        </Alert>
       ) : null}
 
       <ShipStationOrderStatus
         orderId={order.id}
         notSent={order.not_in_shipstation}
         detail={order.fulfillment_sync_error}
-        sent={order.shipstation_shipment_id !== null}
-        unshipped={order.status === 'pending' || order.status === 'processing'}
+        sent={inShipStation === 'yes'}
+        unshipped={unshipped}
         onSent={fetchOrder}
       />
 
@@ -235,19 +282,34 @@ export default function OrderDetailPage(): React.ReactElement {
           icon={<IconAlertTriangle size={18} />}
           color="red"
           variant="light"
-          title={`Unshipped for ${order.age_days} days`}
+          title={`${collected ? 'Open' : 'Unshipped'} for ${order.age_days} days`}
           className={styles.ageingAlert}
         >
           <Text size="sm">
-            This order has been paid and sitting in <strong>{order.status}</strong> well past the{' '}
-            {order.ageing_threshold_days}-day mark. Nothing has been dispatched and no tracking
-            number is on file.
+            {collected ? (
+              `This order was paid more than ${order.ageing_threshold_days} days ago and is not finished.`
+            ) : (
+              <>
+                This order has been paid and sitting in <strong>{order.status}</strong> well past the{' '}
+                {order.ageing_threshold_days}-day mark. Nothing has been dispatched and no tracking
+                number is on file.
+              </>
+            )}
           </Text>
         </Alert>
       ) : null}
 
       <StatGrid min={200}>
-        <StatCard label="Order total" value={parseFloat(order.total_amount)} format="currency" />
+        <StatCard
+          label="Order total"
+          value={parseFloat(order.total_amount)}
+          format="currency"
+          meta={
+            manual
+              ? `Paid outside RebelShops: ${MANUAL_PAYMENT_METHODS[order.payment_method as ManualPaymentMethod] ?? 'Other'}`
+              : undefined
+          }
+        />
         {/*
          * Gross profit for this order = SUM(qty * (unit_price - unit_cost))
          * over its lines, with unit_cost snapshotted at order time. Margin
@@ -269,17 +331,19 @@ export default function OrderDetailPage(): React.ReactElement {
           value={items.reduce((sum, line) => sum + line.quantity, 0)}
           meta={`${items.length} line${items.length === 1 ? '' : 's'}`}
         />
-        <StatCard
-          label="Tracking"
-          value={order.tracking_number ? 'On file' : 'None'}
-          format="raw"
-          meta={
-            order.tracking_number
-              ? `${order.carrier || 'Carrier'} · ${order.tracking_number}`
-              : 'No tracking number recorded'
-          }
-          tone={order.tracking_number ? 'neutral' : 'warning'}
-        />
+        {collected ? null : (
+          <StatCard
+            label="Tracking"
+            value={order.tracking_number ? 'On file' : 'None'}
+            format="raw"
+            meta={
+              order.tracking_number
+                ? `${order.carrier || 'Carrier'} · ${order.tracking_number}`
+                : 'No tracking number recorded'
+            }
+            tone={order.tracking_number || order.status === 'cancelled' ? 'neutral' : 'warning'}
+          />
+        )}
       </StatGrid>
 
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
@@ -290,7 +354,7 @@ export default function OrderDetailPage(): React.ReactElement {
           <Stack gap={2}>
             <Text size="sm">{customerName}</Text>
             <Text size="sm" c="dimmed">
-              {order.customer_email}
+              {order.customer_email || 'No email address'}
             </Text>
             {order.customer_phone ? (
               <Text size="sm" c="dimmed">
@@ -302,26 +366,30 @@ export default function OrderDetailPage(): React.ReactElement {
 
         <Paper className={styles.tableCard} p="md">
           <Text component="h2" fw={600} mb="xs">
-            Ship to
+            {collected ? 'Delivery' : 'Ship to'}
           </Text>
-          <Stack gap={2}>
-            <Text size="sm">
-              {order.shipping_first_name} {order.shipping_last_name}
-            </Text>
-            <Text size="sm" c="dimmed">
-              {order.shipping_address_line1}
-              {order.shipping_address_line2 ? `, ${order.shipping_address_line2}` : ''}
-            </Text>
-            <Text size="sm" c="dimmed">
-              {order.shipping_city}, {order.shipping_state} {order.shipping_postal_code}{' '}
-              {order.shipping_country}
-            </Text>
-            {order.shipping_method ? (
-              <Text size="xs" c="dimmed" mt={4}>
-                {order.shipping_method}
+          {collected ? (
+            <Text size="sm">{collected.label}</Text>
+          ) : (
+            <Stack gap={2}>
+              <Text size="sm">
+                {order.shipping_first_name} {order.shipping_last_name}
               </Text>
-            ) : null}
-          </Stack>
+              <Text size="sm" c="dimmed">
+                {order.shipping_address_line1}
+                {order.shipping_address_line2 ? `, ${order.shipping_address_line2}` : ''}
+              </Text>
+              <Text size="sm" c="dimmed">
+                {order.shipping_city}, {order.shipping_state} {order.shipping_postal_code}{' '}
+                {order.shipping_country}
+              </Text>
+              {order.shipping_method ? (
+                <Text size="xs" c="dimmed" mt={4}>
+                  {order.shipping_method}
+                </Text>
+              ) : null}
+            </Stack>
+          )}
         </Paper>
       </SimpleGrid>
 

@@ -1,3 +1,4 @@
+import { suggestSku } from '@/lib/catalog/suggest-sku';
 import { saveVariantsSchema } from '@/lib/catalog/variant-schema';
 import type { AdminVariant, ProductVariants } from '@/lib/catalog/variants.db';
 
@@ -7,7 +8,6 @@ import {
   missingCount,
   parseValues,
   rowTitle,
-  suggestSku,
   toPayload,
   toWeightUnit,
   type EditorAction,

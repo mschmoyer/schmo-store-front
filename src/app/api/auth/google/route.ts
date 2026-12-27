@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuth } from '@/lib/auth/auth';
 import { getAuthOrigin, getGoogleCredentials } from '@/lib/auth/env';
 import { sourceOf } from '@/lib/auth/events';
+import { newAccountPath } from '@/lib/auth/oauth/request';
 import { consumeRateLimit } from '@/lib/auth/rate-limit';
 import { isSameOriginRequest, safeReturnPath } from '@/lib/auth/request-origin';
 import { readBody } from '@/lib/auth/route';
@@ -55,8 +56,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       body: {
         provider: 'google',
         callbackURL: landing,
-        // A new user has no store, so wherever they were headed, the wizard comes first.
-        newUserCallbackURL: '/api/onboarding/account',
+        newUserCallbackURL: newAccountPath(next),
         errorCallbackURL: '/login',
         disableRedirect: true,
       },

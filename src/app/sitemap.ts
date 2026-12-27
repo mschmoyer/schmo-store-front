@@ -1,6 +1,8 @@
 import type { MetadataRoute } from 'next';
 import { db } from '@/lib/database/connection';
 import { PUBLIC_STORE_SQL, publicStoreSql } from '@/lib/database/public-store';
+import { docsArePublic } from '@/components/docs/access';
+import { DOCS_PAGES } from '@/components/docs/pages';
 import { isLegalDraft } from '@/components/marketing/data/legal';
 import { ROUTES } from '@/components/marketing/data/routes';
 import { SITE_URL } from '@/lib/seo/siteUrl';
@@ -39,7 +41,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
           url: `${SITE_URL}${path}`,
           changeFrequency: 'yearly' as const,
           priority: 0.3
-        })))
+        }))),
+    ...((await docsArePublic())
+      ? DOCS_PAGES.map(({ slug }) => ({
+          url: `${SITE_URL}/docs/${slug}`,
+          changeFrequency: 'monthly' as const,
+          priority: 0.5
+        }))
+      : [])
   ];
 
   try {

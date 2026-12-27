@@ -543,7 +543,7 @@ describe('getPlatformOverview', () => {
       `SELECT COUNT(*)::text AS received,
               COUNT(*) FILTER (WHERE status = 'cancelled')::text AS cancelled,
               COUNT(*) FILTER (WHERE shipped_at IS NOT NULL)::text AS shipped
-         FROM orders o
+         FROM (SELECT * FROM orders WHERE source = 'checkout') o
          JOIN stores s ON s.id = o.store_id AND s.is_demo IS NOT TRUE`,
     );
 
@@ -573,7 +573,7 @@ describe('getPlatformOverview', () => {
     const bounds = resolveWindow(WINDOW_DAYS, NOW);
     const truth = await db.query<{ shipped: string }>(
       `SELECT COUNT(*)::text AS shipped
-         FROM orders o
+         FROM (SELECT * FROM orders WHERE source = 'checkout') o
          JOIN stores s ON s.id = o.store_id AND s.is_demo IS NOT TRUE
         WHERE o.shipped_at >= ($1::timestamptz AT TIME ZONE 'UTC')
           AND o.shipped_at <  ($2::timestamptz AT TIME ZONE 'UTC')`,
@@ -660,10 +660,12 @@ describe('getPlatformOverview', () => {
 
     const truth = await db.query<{ settled: string }>(
       `SELECT COALESCE(ROUND(SUM(refunded_amount) FILTER (
-                WHERE status <> 'cancelled' AND payment_status IN ('paid', 'completed', 'refunded')
+                WHERE o.status <> 'cancelled' AND payment_status IN ('paid', 'completed', 'refunded')
               ) * 100), 0)::text AS settled
-         FROM orders
-        WHERE COALESCE(refunded_at, created_at) >= ($1::timestamptz AT TIME ZONE 'UTC')`,
+         FROM orders o
+         JOIN stores s ON s.id = o.store_id AND s.is_demo IS NOT TRUE
+        WHERE o.source = 'checkout'
+          AND COALESCE(refunded_at, o.created_at) >= ($1::timestamptz AT TIME ZONE 'UTC')`,
       [resolveWindow(WINDOW_DAYS, NOW).start.toISOString()],
     );
     expect(after.revenue.refundedSettledCentsInWindow).toBe(Number(truth.rows[0].settled));
@@ -676,7 +678,8 @@ describe('getPlatformOverview', () => {
     const truth = await db.query<{ units: string }>(
       `SELECT COALESCE(SUM(oi.quantity), 0)::text AS units
          FROM order_items oi
-         JOIN orders o ON o.id = oi.order_id AND o.store_id = oi.store_id
+         JOIN orders o ON o.id = oi.order_id AND o.store_id = oi.store_id AND o.source = 'checkout'
+         JOIN stores s ON s.id = o.store_id AND s.is_demo IS NOT TRUE
         WHERE o.status <> 'cancelled'
           AND o.payment_status IN ('paid', 'completed', 'refunded')
           AND o.created_at >= ($1::timestamptz AT TIME ZONE 'UTC')

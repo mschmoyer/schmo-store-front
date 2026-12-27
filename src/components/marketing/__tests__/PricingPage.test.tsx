@@ -2,6 +2,9 @@ import React from 'react';
 import { render, screen, within } from '@testing-library/react';
 import { PricingPage, pricingMetadata } from '../pricing/PricingPage';
 
+// It asks the database whether to link to the docs, which this renderer cannot wait for. `SiteFooterContent` has its own tests.
+jest.mock('../chrome/SiteFooter', () => ({ SiteFooter: () => null }));
+
 describe('PricingPage', () => {
   it('renders one h1, carrying the approved headline', () => {
     render(<PricingPage />);

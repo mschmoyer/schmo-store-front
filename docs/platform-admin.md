@@ -267,10 +267,13 @@ a setting that belongs to one store goes on the store.
 | Switch | Off (the default) | On |
 |---|---|---|
 | Connect ShipStation by signing in | Merchants connect with an API key | They can sign in to ShipStation instead |
+| Claude and ChatGPT, for operators only | No operator can connect an app | Operators can, for their own stores |
+| Claude and ChatGPT, for every merchant | No merchant can connect an app | Every merchant can, and the docs are public |
 
 **The ShipStation one asks ShipStation before it turns on**, and stays off if ShipStation has not approved this
 deployment's address. So flipping it is also how to find out whether they have. It refused `rebelshops.com` on
 2026-12-24.
 
-Turning one off hides it at once and disconnects nobody. Every change is in `platform_admin_audit` as `set_flag`. To
+Turning the ShipStation one off hides it at once and disconnects nobody. **With both Claude and ChatGPT ones off, every
+connected app stops working at its next request** (`docs/mcp.md`). Every change is in `platform_admin_audit` as `set_flag`. To
 add a switch, add it to `PLATFORM_FLAGS` in `src/lib/platform/flags.ts` and ask `isFlagOn` where it matters.

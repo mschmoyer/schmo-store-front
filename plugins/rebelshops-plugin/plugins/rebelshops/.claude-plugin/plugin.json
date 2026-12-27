@@ -1,0 +1,9 @@
+{
+  "name": "rebelshops",
+  "displayName": "RebelShops",
+  "version": "0.1.0",
+  "description": "Check orders, stock and sales in your RebelShops store, draft products, and add orders you were paid for elsewhere.",
+  "author": { "name": "RebelShops", "url": "https://rebelshops.com" },
+  "homepage": "https://rebelshops.com/docs/connect",
+  "license": "MIT"
+}

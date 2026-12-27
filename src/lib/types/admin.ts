@@ -11,6 +11,8 @@ export interface AdminUser {
   isAdmin?: boolean;
   /** What an operator must still do before `/platform` answers; `null` when nothing. */
   platformMfa?: 'MFA_REQUIRED' | 'MFA_ENROLL_REQUIRED' | 'REAUTH_REQUIRED' | null;
+  /** Where to connect an assistant. `null` hides every mention of it. */
+  mcpAddress?: string | null;
   store: {
     id: string;
     name: string;

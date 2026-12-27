@@ -390,6 +390,17 @@ export async function syncInventoryPage(
     let added = 0;
     let updated = 0;
 
+    // Every product on the page before anything is written, in the order checkout takes them. Locked one by one
+    // in ShipStation's order, a sync and an order could each hold what the other needs, and one would fail.
+    await client.query(
+      `SELECT 1 FROM products
+        WHERE store_id = $1 AND id IN (
+          SELECT product_id FROM product_variants
+           WHERE store_id = $1 AND lower(sku) IN (SELECT lower(sku) FROM unnest($2::text[]) AS page(sku)))
+        ORDER BY id FOR UPDATE`,
+      [storeId, levels.flatMap((level) => level.sku ?? [])]
+    );
+
     for (const level of levels) {
       if (!level.sku) {
         continue;
@@ -434,7 +445,7 @@ export async function syncInventoryPage(
        * comes out right without anything computing it twice.
        */
       // By variant: every size and colour has its own SKU, and a product without options has one
-      // variant carrying its SKU. The product is locked first, in the order checkout takes them.
+      // variant carrying its SKU. Locked again in case the SKU has moved here since the page's were.
       const owner = await client.query<{ variant_id: string; product_id: string }>(
         `SELECT v.id AS variant_id, v.product_id
            FROM product_variants v

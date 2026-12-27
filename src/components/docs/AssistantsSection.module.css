@@ -1,0 +1,29 @@
+.link {
+  padding-block: 4px;
+  border-radius: var(--radius-xs);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* The tabs bring their own height. */
+.body > * {
+  margin-top: calc(-1 * var(--space-3));
+}
+
+.connected {
+  flex-wrap: wrap;
+  font-size: 0.9375rem;
+}
+
+.connected p {
+  margin: 0;
+}

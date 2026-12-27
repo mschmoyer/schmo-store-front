@@ -111,6 +111,18 @@ beforeAll(async () => {
       ],
     );
   }
+
+  // One the merchant added by hand, paid for somewhere else. Large, shipped and part refunded, so every figure
+  // below would move if any screen counted it.
+  await db.query(
+    `INSERT INTO orders (store_id, order_number, customer_email, customer_first_name, customer_last_name,
+                         shipping_first_name, shipping_last_name, shipping_address_line1, shipping_city,
+                         shipping_state, shipping_postal_code, subtotal, total_amount, status, payment_status,
+                         created_at, shipped_at, refunded_amount, source, payment_provider)
+     VALUES ($1, $2, '', 'By', 'Hand', 'By', 'Hand', '', '', '', '', 9999, 9999, 'shipped', 'paid',
+             NOW() - INTERVAL '2 days', NOW() - INTERVAL '1 day', 5, 'manual', 'external')`,
+    [storeId, `ZZV-HAND-${randomUUID().slice(0, 8)}`],
+  );
 }, 30000);
 
 afterAll(async () => {
@@ -122,7 +134,7 @@ afterAll(async () => {
 
 /** The three platform-wide figures whose agreement is the point of this file. */
 interface Agreement {
-  /** `COUNT(*)` straight from `orders`, the arbiter. */
+  /** Checkout orders, straight from `orders`, the arbiter. */
   sqlReceived: number;
   /** Orders dispatched, straight from `orders`. */
   sqlShipped: number;
@@ -155,7 +167,8 @@ async function readAgreement(attempts = 5): Promise<Agreement> {
         `SELECT COUNT(*)::text AS received,
                 COUNT(*) FILTER (WHERE shipped_at IS NOT NULL)::text AS shipped
            FROM orders o
-           JOIN stores s ON s.id = o.store_id AND s.is_demo IS NOT TRUE`,
+           JOIN stores s ON s.id = o.store_id AND s.is_demo IS NOT TRUE
+          WHERE o.source = 'checkout'`,
       ),
       getPlatformOverview(30),
       listCustomers(normalizeCustomerListParams({ pageSize: '100' })),
@@ -200,9 +213,10 @@ describe('one definition of "received"', () => {
       listCustomers(normalizeCustomerListParams({ q: storeSlug })),
       getCustomerDetail(storeId),
       listCustomerOrders(storeId, normalizeCustomerOrdersParams({ pageSize: '100' })),
-      db.query<{ received: string }>('SELECT COUNT(*)::text AS received FROM orders WHERE store_id = $1', [
-        storeId,
-      ]),
+      db.query<{ received: string }>(
+        `SELECT COUNT(*)::text AS received FROM orders WHERE store_id = $1 AND source = 'checkout'`,
+        [storeId],
+      ),
     ]);
 
     if (!detail) throw new Error('fixture store missing');

@@ -1,0 +1,125 @@
+.entries {
+  margin: 40px 0 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.entries li {
+  display: grid;
+  grid-template-columns: minmax(0, 15em) minmax(0, 1fr);
+  gap: 6px 28px;
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--border);
+}
+
+.entries h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.entries p {
+  max-width: 62ch;
+  margin: 0;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+.entries strong,
+.prose strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.prose {
+  display: grid;
+  gap: 14px;
+  max-width: 66ch;
+  margin-top: var(--space-4);
+  line-height: 1.6;
+}
+
+.prose p {
+  margin: 0;
+}
+
+.table {
+  width: 100%;
+  margin-top: var(--space-4);
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+.table th,
+.table td {
+  padding: 12px 20px 12px 0;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.table thead th {
+  padding-block: 8px;
+  border-bottom-color: var(--border-control);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.stacked th[scope='row'] {
+  width: 15em;
+  font-weight: 600;
+}
+
+.stacked td:last-child {
+  width: 12em;
+}
+
+.stacked code,
+.stacked q {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.stacked code {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 700px) {
+  .entries li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stacked thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .stacked tbody tr {
+    display: grid;
+    gap: 4px;
+    padding-block: 14px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .stacked tbody th[scope='row'],
+  .stacked tbody td,
+  .stacked td:last-child {
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .stacked td:last-child {
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+  }
+}

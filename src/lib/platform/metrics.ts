@@ -69,6 +69,7 @@ import { db } from '@/lib/database/connection';
 import { CUSTOMIZED_THEME_JOIN, customizedPredicate } from '@/lib/platform/customization';
 import {
   CANCELLED_ORDER_PREDICATE,
+  CHECKOUT_ORDERS,
   RECEIVED_ORDER_PREDICATE,
   REFUNDED_ORDER_PREDICATE,
   SETTLED_ORDER_PREDICATE,
@@ -920,7 +921,7 @@ function merchantsSql(includeDemo: boolean): string {
            COUNT(*) AS order_count,
            COUNT(*) FILTER (WHERE created_at >= ($1::timestamptz AT TIME ZONE 'UTC')
                               AND created_at <  ($3::timestamptz AT TIME ZONE 'UTC')) AS window_order_count
-      FROM orders o WHERE ${RECEIVED_ORDER_PREDICATE} GROUP BY store_id
+      FROM ${CHECKOUT_ORDERS} o WHERE ${RECEIVED_ORDER_PREDICATE} GROUP BY store_id
   ) o ON o.store_id = s.id
   WHERE ${realStorePredicate('s', includeDemo)}
 `;
@@ -1099,7 +1100,7 @@ function ordersSql(includeDemo: boolean): string {
       AS refunded_orders_in_window,
     COUNT(*) FILTER (WHERE ${REFUNDED_ORDER_PREDICATE} AND ${CANCELLED_ORDER_PREDICATE}
                        AND ${REFUND_IN_WINDOW}) AS refunded_cancelled_orders_in_window
-  FROM orders o
+  FROM ${CHECKOUT_ORDERS} o
  WHERE ${realStoreExists('o.store_id', includeDemo)}
 `;
 }
@@ -1132,7 +1133,7 @@ function unitsSoldSql(includeDemo: boolean): string {
   return `
   SELECT COALESCE(SUM(oi.quantity), 0) AS units_sold_in_window
     FROM order_items oi
-    JOIN orders o ON o.id = oi.order_id AND o.store_id = oi.store_id
+    JOIN ${CHECKOUT_ORDERS} o ON o.id = oi.order_id AND o.store_id = oi.store_id
    WHERE (${SETTLED_ORDER_PREDICATE})
      AND o.created_at >= ($1::timestamptz AT TIME ZONE 'UTC')
      AND o.created_at <  ($2::timestamptz AT TIME ZONE 'UTC')
@@ -1281,7 +1282,7 @@ function timeseriesSql(includeDemo: boolean): string {
     SELECT o.created_at::date AS day,
            COUNT(*) FILTER (WHERE ${RECEIVED_ORDER_PREDICATE}) AS orders,
            ROUND(COALESCE(SUM(o.total_amount) FILTER (WHERE (${SETTLED_ORDER_PREDICATE})), 0) * 100) AS gmv_cents
-      FROM orders o, bounds b
+      FROM ${CHECKOUT_ORDERS} o, bounds b
      WHERE ${RECEIVED_ORDER_PREDICATE}
        AND o.created_at >= (b.win_start AT TIME ZONE 'UTC')
        AND o.created_at <  (b.win_end   AT TIME ZONE 'UTC')
@@ -1290,7 +1291,7 @@ function timeseriesSql(includeDemo: boolean): string {
   ),
   shipped AS (
     SELECT o.shipped_at::date AS day, COUNT(*) AS shipped
-      FROM orders o, bounds b
+      FROM ${CHECKOUT_ORDERS} o, bounds b
      WHERE o.shipped_at >= (b.win_start AT TIME ZONE 'UTC')
        AND o.shipped_at <  (b.win_end   AT TIME ZONE 'UTC')
        AND ${realStoreExists('o.store_id', includeDemo)}
@@ -1433,7 +1434,7 @@ function unfulfilledSql(includeDemo: boolean): string {
     ROUND(COALESCE(SUM(o.total_amount), 0) * 100) AS stuck_cents,
     MAX(EXTRACT(EPOCH FROM ((NOW() AT TIME ZONE 'UTC') - COALESCE(o.paid_at, o.created_at))) / 3600.0)
       AS oldest_age_hours
-    FROM orders o
+    FROM ${CHECKOUT_ORDERS} o
     JOIN stores s ON s.id = o.store_id
    WHERE o.shipped_at IS NULL
      AND (${SETTLED_ORDER_PREDICATE})

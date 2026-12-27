@@ -29,9 +29,18 @@ export type AuthEvent =
   | 'stripe_connect_started'
   | 'stripe_disconnected'
   | 'shipstation_credentials_changed'
-  | 'shipstation_disconnected';
+  | 'shipstation_disconnected'
+  | 'app_connected'
+  | 'app_permissions_changed'
+  | 'app_disconnected'
+  | 'app_token_replayed';
 
-/** Events worth an email, phrased as the end of "Someone …". Routine ones only go in the log. */
+/**
+ * Events worth an email, phrased as the end of "Someone …". Routine ones only go in the log.
+ *
+ * `{host}` is where an app comes from. Never what it calls itself: that would put a stranger's words in an
+ * email from us.
+ */
 const ALERTS: Partial<Record<AuthEvent, string>> = {
   google_linked: 'connected a Google account to your store login',
   mfa_locked: 'entered too many wrong security codes on your account',
@@ -45,6 +54,10 @@ const ALERTS: Partial<Record<AuthEvent, string>> = {
   stripe_disconnected: 'disconnected Stripe from your store',
   shipstation_credentials_changed: 'changed the ShipStation connection for your store',
   shipstation_disconnected: 'disconnected ShipStation from your store',
+  app_connected: 'connected an app ({host}) to your store',
+  // Every copy of Claude Code is one app, so this is also what a stranger's laptop would cause.
+  app_permissions_changed: 'changed what a connected app ({host}) may do with your store',
+  app_token_replayed: 'reused an old sign-in of a connected app ({host}), so we disconnected it',
 };
 
 /** Where an event came from. */
@@ -119,7 +132,7 @@ export async function recordAuthEvent(
       [userId, event, source.ip, source.userAgent, JSON.stringify(metadata)]
     );
     const action = ALERTS[event];
-    if (action) await alertOwner(userId, action, source);
+    if (action) await alertOwner(userId, action.replace('{host}', String(metadata.host ?? 'unknown')), source);
   } catch (error) {
     console.error(`[auth] could not record ${event}:`, error);
   }

@@ -100,7 +100,8 @@ test.describe('Platform admin door', () => {
     // than the nav never having drawn.
     await expect(page.getByRole('button', { name: /Sign out/ })).toBeVisible({ timeout: 20000 });
     await expect(page.getByRole('link', { name: 'View Site Admin' })).toHaveCount(0);
-    await expect(page.locator('[class*="navFooter"]').getByRole('link')).toHaveCount(0);
+    // By address too, so renaming the item cannot hide it from this test.
+    await expect(page.locator('a[href^="/platform"]')).toHaveCount(0);
   });
 
   test('a merchant who is not a platform admin is refused at /platform', async ({ page }) => {

@@ -20,7 +20,7 @@ import {
   type OAuthTokens as TokenResponse,
 } from '@modelcontextprotocol/client';
 import { getAuthOrigin } from '@/lib/auth/env';
-import { db } from '@/lib/database/connection';
+import { db, type Queryable } from '@/lib/database/connection';
 import { shipStationMcpUrl } from './baseUrl';
 import { generateToken } from './crypto';
 
@@ -273,10 +273,11 @@ function toTokens(response: TokenResponse, clientId: string): OAuthTokens {
  *
  * @param error - What a token request failed with.
  * @param clientId - The registration it used.
+ * @param on - The pool or an open transaction.
  */
-async function forgetUnknownClient(error: unknown, clientId: string): Promise<void> {
+async function forgetUnknownClient(error: unknown, clientId: string, on: Queryable = db): Promise<void> {
   if (OAuthError.isInstance(error) && error.code === 'invalid_client') {
-    await db.query('DELETE FROM shipstation_oauth_clients WHERE client_id = $1', [clientId]);
+    await on.query('DELETE FROM shipstation_oauth_clients WHERE client_id = $1', [clientId]);
   }
 }
 
@@ -320,13 +321,15 @@ export async function redeemCode(
  * @param refreshToken - The current one. It may stop working once this succeeds.
  * @param clientId - The registration it was issued to.
  * @param fetchImpl - Reaches ShipStation.
+ * @param on - The transaction holding the store's row, which must not wait for a second connection.
  * @returns The new tokens, or null when ShipStation says this sign-in is over.
  * @throws When ShipStation could not be asked, which says nothing about the sign-in.
  */
 export async function renewTokens(
   refreshToken: string,
   clientId: string,
-  fetchImpl: typeof fetch
+  fetchImpl: typeof fetch,
+  on: Queryable
 ): Promise<OAuthTokens | null> {
   const fetchFn = impatient(fetchImpl);
   const { server, metadata } = await discover(fetchFn);
@@ -340,7 +343,7 @@ export async function renewTokens(
     });
     return toTokens(tokens, clientId);
   } catch (error) {
-    await forgetUnknownClient(error, clientId);
+    await forgetUnknownClient(error, clientId, on);
     const over = ['invalid_grant', 'invalid_client', 'unauthorized_client'];
     if (OAuthError.isInstance(error) && over.includes(error.code)) return null;
     throw error;

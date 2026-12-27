@@ -2,9 +2,10 @@
  * `GET` and `PATCH /api/platform/flags` — the switches on `/platform/features`.
  */
 
+import { revalidatePath } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
 import { platformErrorResponse, requirePlatformAdmin } from '@/lib/auth/platform-admin';
-import { isPlatformFlagKey, listFlags, setFlag } from '@/lib/platform/flags';
+import { isPlatformFlagKey, listFlags, setFlag, type PlatformFlagKey } from '@/lib/platform/flags';
 import { SignInNotApprovedError, confirmSignInApproved } from '@/lib/shipstation/oauth';
 
 /**
@@ -19,6 +20,23 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ success: true, data: { flags: await listFlags() } });
   } catch (error) {
     return platformErrorResponse(error, 'flags list');
+  }
+}
+
+/**
+ * Redraw the shared pages that say whether assistants can connect: the footer and the sitemap link to
+ * `/docs`, and are otherwise built once per deploy. The switch is already saved, so a failure here is
+ * logged and not reported as the change failing.
+ *
+ * @param key - The switch that changed.
+ */
+function redrawSharedPages(key: PlatformFlagKey): void {
+  if (key !== 'mcp_everyone' && key !== 'mcp_operators') return;
+  try {
+    revalidatePath('/', 'layout');
+    revalidatePath('/sitemap.xml');
+  } catch (error) {
+    console.error('[platform] could not redraw the marketing pages after a switch:', error);
   }
 }
 
@@ -58,6 +76,7 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     }
 
     await setFlag(body.key, body.enabled, admin.userId);
+    redrawSharedPages(body.key);
     return NextResponse.json({ success: true, data: { flags: await listFlags() } });
   } catch (error) {
     return platformErrorResponse(error, 'flag change');

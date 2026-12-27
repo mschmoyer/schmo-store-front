@@ -1,20 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
-import {
-  AGEING_THRESHOLD_DAYS,
-  GROSS_PROFIT_QUERY,
-  ORDER_HAS_ACTIVE_PRODUCT_SQL,
-  ORDER_UNSHIPPED_STATUSES,
-  mapGrossProfitRow,
-  periodDelta,
-  type GrossProfitRow,
-} from '@/lib/services/orders';
-import { variantOptionsSql } from '@/lib/inventory/variantRows';
-import { variantName, type VariantChoice } from '@/lib/inventory/variantLabel';
+import { mapGrossProfitRow, periodDelta } from '@/lib/services/orders';
+import { readGrossProfit, readOrderTotals, readTopProducts } from '@/lib/services/salesReports';
+import { readStockAlerts, readUnshippedOrders } from '@/lib/services/storeAttention';
 
 /** The trailing window the dashboard reports on, in days. */
 const WINDOW_DAYS = 30;
+
+/** Matches nothing. A login without a store gets an empty dashboard, not an error. */
+const NO_STORE = '00000000-0000-0000-0000-000000000000';
 
 /**
  * GET /api/admin/dashboard
@@ -40,6 +35,7 @@ const WINDOW_DAYS = 30;
 export async function GET(request: NextRequest) {
   try {
     const user = await requireAuth(request);
+    const storeId = user.storeId ?? NO_STORE;
 
     const windowStart = new Date();
     windowStart.setDate(windowStart.getDate() - WINDOW_DAYS);
@@ -54,13 +50,14 @@ export async function GET(request: NextRequest) {
       integrationStats,
       storeInfo,
       topProducts,
-      lowStockProducts,
-      revenueStats,
+      stockAlerts,
+      allTimeOrders,
+      windowOrders,
       visitorStats,
       profitAllTime,
       profitWindow,
       profitPrior,
-      orderOps
+      unshipped
     ] = await Promise.all([
       // Product statistics
       db.query(`
@@ -111,73 +108,13 @@ export async function GET(request: NextRequest) {
       `, [user.storeId]),
       
       /*
-       * Top 10 selling products.
-       *
-       * The status test used to sit in `LEFT JOIN orders o ON … AND o.status =
-       * 'completed'`, which filters nothing — an outer join's ON clause decides
-       * what to match, not what to keep, so cancelled orders were counted as
-       * sales. Voltpack Power Bank read 5 sold against 1 truly booked.
-       *
-       * Both joins are now inner and the test is in the WHERE clause, with the
-       * same `<> 'cancelled'` rule the revenue figures use so the two panels on
-       * this page cannot disagree.
-       *
-       * Verified: SELECT p.name, SUM(oi.quantity) FROM products p
-       *   JOIN order_items oi ON oi.product_id = p.id
-       *   JOIN orders o ON o.id = oi.order_id
-       *  WHERE p.store_id = '650e8400-…0001' AND o.status <> 'cancelled'
-       *  GROUP BY p.name ORDER BY 2 DESC;
-       *   -> Anchor Charging Dock 10, Glide Wireless Mouse 7, …
+       * Top 10 selling products. Uses the same `<> 'cancelled'` rule as the revenue figures, so the two panels
+       * on this page cannot disagree.
        */
-      db.query(`
-        SELECT
-          p.name,
-          p.base_price,
-          p.featured_image_url,
-          SUM(oi.quantity)                                    as sales_count,
-          SUM(oi.quantity * oi.unit_price)                    as revenue,
-          SUM(oi.quantity * (oi.unit_price - COALESCE(oi.unit_cost, p.cost_price)))
-                                                              as gross_profit
-        FROM products p
-        JOIN order_items oi ON oi.product_id = p.id
-        JOIN orders o ON o.id = oi.order_id
-        WHERE p.store_id = $1
-          AND p.is_active = true
-          AND o.status <> 'cancelled'
-        GROUP BY p.id, p.name, p.base_price, p.featured_image_url
-        HAVING SUM(oi.quantity) > 0
-        ORDER BY sales_count DESC
-        LIMIT 10
-      `, [user.storeId]),
+      readTopProducts(storeId, { from: null, to: null, activeOnly: true, limit: 10 }),
 
-      /*
-       * Low stock.
-       *
-       * Was `stock_quantity <= 5` — a constant that ignored the per-product
-       * `low_stock_threshold` column, which exists and defaults to 10. The
-       * dashboard therefore disagreed with the merchant's own configured
-       * thresholds by construction, and with the Inventory page (3 vs 4 vs a
-       * true 2). It now reads the threshold, matching the Products and
-       * Inventory queries exactly.
-       *
-       * Counted per variant: a size that has run out is low stock even when the others have not.
-       */
-      db.query(`
-        SELECT
-          p.name,
-          vs.price AS base_price,
-          vs.on_hand AS stock_quantity,
-          vs.low_stock_threshold,
-          p.featured_image_url,
-          ${variantOptionsSql('vs', 'variant_id')} AS options
-        FROM variant_stock vs
-        JOIN products p ON p.id = vs.product_id AND p.store_id = vs.store_id
-        WHERE vs.store_id = $1
-          AND vs.is_active
-          AND vs.track_inventory
-          AND vs.on_hand <= vs.low_stock_threshold
-        ORDER BY vs.on_hand ASC
-      `, [user.storeId]),
+      // Low stock, by the merchant's own thresholds, as the Products and Inventory pages count it.
+      readStockAlerts(storeId),
 
       /*
        * Booked revenue.
@@ -186,20 +123,9 @@ export async function GET(request: NextRequest) {
        * and reported "$0.00 this month" while order BCA-1010 sat shipped and
        * paid. A merchant does not think an order they shipped last Tuesday is
        * not revenue. Cancellations, and only cancellations, are excluded.
-       *
-       * Verified: SELECT SUM(total_amount), COUNT(*) FROM orders
-       *   WHERE store_id = '650e8400-…0001' AND status <> 'cancelled';
-       *   -> 5588.11 / 21
        */
-      db.query(`
-        SELECT
-          COALESCE(SUM(total_amount), 0) as total_revenue,
-          COALESCE(SUM(CASE WHEN created_at >= $2 THEN total_amount ELSE 0 END), 0) as monthly_revenue,
-          COUNT(*) as total_orders,
-          COUNT(CASE WHEN created_at >= $2 THEN 1 END) as monthly_orders
-        FROM orders
-        WHERE store_id = $1 AND status <> 'cancelled'
-      `, [user.storeId, windowStart]),
+      readOrderTotals(storeId, { from: null, to: null }),
+      readOrderTotals(storeId, { from: windowStart, to: null }),
 
       // Visitor statistics (visitors table)
       db.query(`
@@ -211,57 +137,15 @@ export async function GET(request: NextRequest) {
         WHERE store_id = $1
       `, [user.storeId, windowStart]),
 
-      // Gross profit, all time. See GROSS_PROFIT_QUERY for the arithmetic.
-      // Verified: revenue 5358.00 | cogs 2972.01 | gross profit 2385.99 | 44.5%
-      db.query<GrossProfitRow>(GROSS_PROFIT_QUERY, [user.storeId, null, null]),
+      // Gross profit: all time, the trailing 30 days, and the 30 before that, so every figure has something to
+      // be compared to. "All time" is not a period and cannot tell you whether the month was good.
+      readGrossProfit(storeId, { from: null, to: null }),
+      readGrossProfit(storeId, { from: windowStart, to: null }),
+      readGrossProfit(storeId, { from: priorStart, to: windowStart }),
 
-      // Gross profit, trailing 30 days.
-      // Verified: revenue 918.00 | cogs 476.77 | gross profit 441.23 | 48.1%
-      db.query<GrossProfitRow>(GROSS_PROFIT_QUERY, [user.storeId, windowStart, null]),
-
-      // The 30 days before that, so every figure has something to be compared to.
-      // "All time" is not a period and cannot tell you whether the month was good.
-      db.query<GrossProfitRow>(GROSS_PROFIT_QUERY, [user.storeId, priorStart, windowStart]),
-
-      /*
-       * What is stuck. Five orders totalling $1,946.55 had been sitting
-       * unshipped for 61 to 73 days with nothing in the admin mentioning it.
-       *
-       * Verified: SELECT order_number, status, total_amount,
-       *   CURRENT_DATE - created_at::date FROM orders
-       *   WHERE store_id = '650e8400-…0001' AND status IN ('pending','processing');
-       *   -> BCA-1014 73d, BCA-1011 69d, BCA-1004 66d, BCA-1001 63d, BCA-1020 61d
-       *
-       * Only orders with an active product count. The rest are counted apart, so a paid order is
-       * never dropped without a trace. Money and profit above still cover every order: hiding a
-       * product must not rewrite what the store has earned.
-       */
-      db.query<{
-        unshipped_count: string;
-        unshipped_value: string;
-        ageing_count: string;
-        ageing_value: string;
-        oldest_unshipped_days: string | null;
-        inactive_unshipped_count: string;
-      }>(`
-        SELECT
-          COUNT(*) FILTER (WHERE has_active)                 as unshipped_count,
-          COALESCE(SUM(total_amount) FILTER (WHERE has_active), 0)
-                                                             as unshipped_value,
-          COUNT(*) FILTER (WHERE has_active AND created_at < CURRENT_DATE - $3::int)
-                                                             as ageing_count,
-          COALESCE(SUM(total_amount) FILTER (
-            WHERE has_active AND created_at < CURRENT_DATE - $3::int
-          ), 0)                                              as ageing_value,
-          MAX(CURRENT_DATE - created_at::date) FILTER (WHERE has_active)
-                                                             as oldest_unshipped_days,
-          COUNT(*) FILTER (WHERE NOT has_active)             as inactive_unshipped_count
-        FROM (
-          SELECT o.total_amount, o.created_at, ${ORDER_HAS_ACTIVE_PRODUCT_SQL} AS has_active
-            FROM orders o
-           WHERE o.store_id = $1 AND o.status = ANY($2::text[])
-        ) unshipped
-      `, [user.storeId, `{${ORDER_UNSHIPPED_STATUSES.join(',')}}`, AGEING_THRESHOLD_DAYS])
+      // What is stuck. Five orders totalling $1,946.55 had been sitting unshipped for 61 to 73 days with
+      // nothing in the admin mentioning it.
+      readUnshippedOrders(storeId)
     ]);
     
     // Process integration stats
@@ -284,8 +168,8 @@ export async function GET(request: NextRequest) {
       LIMIT 5
     `, [user.storeId]);
     
-    const windowProfit = mapGrossProfitRow(profitWindow.rows[0]);
-    const priorProfit = mapGrossProfitRow(profitPrior.rows[0]);
+    const windowProfit = mapGrossProfitRow(profitWindow);
+    const priorProfit = mapGrossProfitRow(profitPrior);
 
     const stats = {
       totalProducts: parseInt(String(productStats.rows[0]?.total_products || '0')),
@@ -325,21 +209,17 @@ export async function GET(request: NextRequest) {
        * 3 (from its own `stock_quantity <= 5` constant) and an Inventory page
        * that said 4 (from the join fan-out).
        */
-      lowStockCount: lowStockProducts.rows.filter(
-        (row) => Number(row.stock_quantity) > 0
-      ).length,
-      outOfStockCount: lowStockProducts.rows.filter(
-        (row) => Number(row.stock_quantity) <= 0
-      ).length,
+      lowStockCount: stockAlerts.low,
+      outOfStockCount: stockAlerts.out,
       revenue: {
-        totalRevenue: parseFloat(String(revenueStats.rows[0]?.total_revenue || '0')),
-        monthlyRevenue: parseFloat(String(revenueStats.rows[0]?.monthly_revenue || '0')),
-        totalOrders: parseInt(String(revenueStats.rows[0]?.total_orders || '0')),
-        monthlyOrders: parseInt(String(revenueStats.rows[0]?.monthly_orders || '0'))
+        totalRevenue: Number(allTimeOrders.total),
+        monthlyRevenue: Number(windowOrders.total),
+        totalOrders: allTimeOrders.orders,
+        monthlyOrders: windowOrders.orders
       },
       profit: {
         windowDays: WINDOW_DAYS,
-        allTime: mapGrossProfitRow(profitAllTime.rows[0]),
+        allTime: mapGrossProfitRow(profitAllTime),
         window: windowProfit,
         prior: priorProfit,
         delta: {
@@ -353,15 +233,7 @@ export async function GET(request: NextRequest) {
           orderCount: periodDelta(windowProfit.orderCount, priorProfit.orderCount),
         },
       },
-      orders: {
-        unshippedCount: parseInt(String(orderOps.rows[0]?.unshipped_count || '0')),
-        unshippedValue: parseFloat(String(orderOps.rows[0]?.unshipped_value || '0')),
-        ageingCount: parseInt(String(orderOps.rows[0]?.ageing_count || '0')),
-        ageingValue: parseFloat(String(orderOps.rows[0]?.ageing_value || '0')),
-        oldestUnshippedDays: parseInt(String(orderOps.rows[0]?.oldest_unshipped_days || '0')),
-        inactiveUnshippedCount: parseInt(String(orderOps.rows[0]?.inactive_unshipped_count || '0')),
-        ageingThresholdDays: AGEING_THRESHOLD_DAYS,
-      }
+      orders: unshipped
     };
     
     return NextResponse.json({
@@ -369,11 +241,22 @@ export async function GET(request: NextRequest) {
       data: {
         stats,
         recentActivity: recentActivity.rows,
-        topProducts: topProducts.rows,
+        topProducts: topProducts.map((row) => ({
+          name: row.name,
+          base_price: row.base_price,
+          featured_image_url: row.featured_image_url,
+          sales_count: row.sales_count,
+          revenue: row.revenue,
+          gross_profit: row.gross_profit
+        })),
         /* The counts above cover every variant; the list shows the ten lowest. */
-        lowStockProducts: lowStockProducts.rows.slice(0, 10).map((row) => ({
-          ...row,
-          name: variantName(String(row.name), row.options as VariantChoice[])
+        lowStockProducts: stockAlerts.items.slice(0, 10).map((row) => ({
+          name: row.name,
+          base_price: row.base_price,
+          stock_quantity: row.stock_quantity,
+          low_stock_threshold: row.low_stock_threshold,
+          featured_image_url: row.featured_image_url,
+          options: row.options
         }))
       }
     });

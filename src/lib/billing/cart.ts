@@ -8,7 +8,7 @@
 
 import { resolveUnitPriceCents } from '@/lib/catalog/shopperPrice';
 import { sellableVariantStock } from '@/lib/inventory/sellable';
-import { db } from '@/lib/database/connection';
+import { db, type Queryable } from '@/lib/database/connection';
 import { computeCartTotals, normalizeQuantity } from './cart-pricing';
 import { validateCouponForCart } from './coupons';
 import type {
@@ -60,13 +60,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * product API returns `shipstation_product_id || id` as `product_id` - so all three are matched. A
  * SKU may be any variant's.
  *
+ * @param on - The pool or an open transaction.
  * @param storeId - The store the cart belongs to.
  * @param identifiers - Raw identifiers from the client cart.
  * @returns Product rows for the store.
  */
-async function loadProducts(storeId: string, identifiers: string[]): Promise<ProductRow[]> {
+async function loadProducts(on: Queryable, storeId: string, identifiers: string[]): Promise<ProductRow[]> {
   if (identifiers.length === 0) return [];
-  const result = await db.query<ProductRow>(
+  const result = await on.query<ProductRow>(
     `SELECT p.id, p.sku, p.name, p.shipstation_product_id,
             EXISTS (SELECT 1 FROM product_options o
                      WHERE o.product_id = p.id AND o.store_id = p.store_id) AS has_options
@@ -91,6 +92,7 @@ async function loadProducts(storeId: string, identifiers: string[]): Promise<Pro
  * Load every variant a cart line could mean: those it names, those whose SKU it names, and the only
  * variant of a product that has no options.
  *
+ * @param on - The pool or an open transaction.
  * @param storeId - The store the cart belongs to.
  * @param variantIds - Variants the cart names.
  * @param skus - Identifiers that may be a variant's SKU.
@@ -99,13 +101,14 @@ async function loadProducts(storeId: string, identifiers: string[]): Promise<Pro
  * @returns Variant rows. Every one belongs to `storeId`.
  */
 async function loadVariants(
+  on: Queryable,
   storeId: string,
   variantIds: string[],
   skus: string[],
   productIds: string[],
   ownHoldId: string | null
 ): Promise<VariantRow[]> {
-  const result = await db.query<VariantRow>(
+  const result = await on.query<VariantRow>(
     `SELECT v.id, v.product_id, v.sku, p.name, p.override_name, v.base_price, v.sale_price,
             p.override_price, p.category_id, v.requires_shipping,
             (v.is_active AND p.is_active) AS is_active, v.track_inventory, v.allow_backorder,
@@ -153,6 +156,8 @@ export interface RepriceCartOptions {
   readonly currency?: string;
   /** The shopper's own stock hold, so units they are already holding do not read as gone. */
   readonly ownHoldId?: string | null;
+  /** An open transaction, to price under the locks it holds. A coupon is always read outside it. */
+  readonly on?: Queryable;
 }
 
 /**
@@ -163,7 +168,8 @@ export interface RepriceCartOptions {
  */
 export async function repriceCart(options: RepriceCartOptions): Promise<PricedCart> {
   const identifiers = options.items.map((item) => String(item.product_id));
-  const products = await loadProducts(options.storeId, identifiers);
+  const on = options.on ?? db;
+  const products = await loadProducts(on, options.storeId, identifiers);
 
   const byIdentifier = new Map<string, ProductRow>();
   for (const row of products) {
@@ -179,6 +185,7 @@ export async function repriceCart(options: RepriceCartOptions): Promise<PricedCa
     .filter((value) => UUID.test(value));
   const variants = products.length
     ? await loadVariants(
+        on,
         options.storeId,
         variantIds,
         identifiers.filter((value) => !UUID.test(value)),
