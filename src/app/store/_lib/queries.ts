@@ -795,6 +795,7 @@ export async function getBlogPost(storeId: string, slug: string): Promise<BlogPo
     `SELECT id, title, slug, excerpt, featured_image_url, published_at, meta_title, meta_description
        FROM blog_posts
       WHERE store_id = $1 AND slug = $2 AND status = 'published'
+        AND (published_at IS NULL OR published_at <= NOW())
       LIMIT 1`,
     [storeId, slug],
   );

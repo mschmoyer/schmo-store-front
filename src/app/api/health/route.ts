@@ -1,15 +1,12 @@
 /**
  * Readiness probe.
  *
- * Reports database reachability and latency, applied migration state, the
- * running build, and where it is running. Used by uptime monitoring and as a
- * post-deploy smoke check.
- *
- * Nothing secret is exposed: no connection string, no credentials, no env dump.
- * Only the database *hostname* and name are reported, which are already visible
- * to anyone who can read the Vercel project settings.
+ * Anyone gets the verdict, which is all uptime monitoring needs. Latency, pool, migration, build and
+ * runtime details tell an attacker what is running and how hard it is working, so they need
+ * `Authorization: Bearer $CRON_SECRET`.
  */
 
+import { operatorCredential } from '@/app/api/cron/_lib/cron-auth';
 import { NextResponse } from 'next/server';
 import { db, getConnectionInfo } from '@/lib/database/connection';
 
@@ -149,15 +146,16 @@ function worst(statuses: HealthStatus[]): HealthStatus {
 /**
  * GET /api/health
  *
+ * @param request - The inbound request.
  * @returns 200 when `ok` or `degraded`, 503 when the database is unreachable.
  */
-export async function GET(): Promise<NextResponse> {
+export async function GET(request: Request): Promise<NextResponse> {
   const [database, migrations] = await Promise.all([checkDatabase(), checkMigrations()]);
   const status = worst([database.status, migrations.status]);
 
-  const body = {
-    status,
-    timestamp: new Date().toISOString(),
+  const verdict = { status, timestamp: new Date().toISOString() };
+  const body = operatorCredential(request) === null ? verdict : {
+    ...verdict,
     uptimeSeconds: Math.round((Date.now() - BOOTED_AT) / 1000),
     build: {
       commit: process.env.VERCEL_GIT_COMMIT_SHA ?? null,

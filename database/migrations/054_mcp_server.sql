@@ -1,4 +1,4 @@
--- 052 — run a store from Claude or ChatGPT (docs/plans/mcp-server.md)
+-- 054 — run a store from Claude or ChatGPT (docs/plans/mcp-server.md)
 --
 -- The camelCase tables belong to Better Auth's OAuth plugins, in the shape they generate, so an upgrade can
 -- be compared column for column. Ours are snake_case below them.

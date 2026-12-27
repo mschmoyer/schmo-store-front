@@ -313,23 +313,46 @@ async function upsertWarehouse(
 }
 
 /**
- * Units of each variant sold on orders added by hand that ShipStation is not counting: an order that is held,
- * collected in person, still to be sent, or whose send failed. ShipStation reports these as still on the
- * shelf, so without this each sync would put them back on sale. Read once the page's products are locked, so
- * no order for them can be added meanwhile. The status list has to match `idx_orders_open_manual`.
+ * Read a store's on-hand counts, to tell later whether one changed.
  *
- * In doubt it counts them, because too little stock is mended by the next sync and an oversale is not: a
- * failed send may have arrived, and an order sent since `$2`, when ShipStation was asked, may be missing from
- * its answer.
+ * @param storeId - Store UUID.
+ * @returns Units per variant, across every location.
  */
-const UNITS_SHIPSTATION_MISSES = `
-  SELECT oi.variant_id, SUM(oi.quantity)::int AS units
-    FROM orders o
-    JOIN order_items oi ON oi.order_id = o.id AND oi.store_id = o.store_id
-   WHERE o.store_id = $1 AND o.source = 'manual' AND o.status IN ('pending', 'processing')
-     AND (o.shipstation_shipment_id IS NULL OR o.fulfillment_pushed_at >= $2::timestamp)
-     AND oi.variant_id IS NOT NULL
-   GROUP BY oi.variant_id`;
+async function readOnHand(storeId: string): Promise<Map<string, number>> {
+  const { rows } = await db.query<{ variant_id: string; on_hand: number }>(
+    `SELECT variant_id, SUM(on_hand)::int AS on_hand FROM inventory_levels WHERE store_id = $1 GROUP BY variant_id`,
+    [storeId]
+  );
+  return new Map(rows.map((row) => [row.variant_id, row.on_hand]));
+}
+
+/**
+ * SQL: a sale ShipStation has not been told about. Expects `orders o`.
+ *
+ * Its counts still include these units, so taking them as they are puts sold stock back on the shelf.
+ * Held orders count too: they are waiting on the merchant, but the shopper has paid.
+ */
+const UNSENT_ORDER_SQL = `(
+  o.status IN ('pending', 'processing')
+  AND o.payment_status IN ('paid', 'partially_refunded')
+  AND o.fulfillment_sync_status <> 'pushed'
+  AND o.shipstation_shipment_id IS NULL
+)`;
+
+/**
+ * List a store's unsent orders before asking ShipStation for counts. One sent while it answers may be
+ * missing from the answer, so it goes on counting as unsent until the next sync.
+ *
+ * @param storeId - Store UUID.
+ * @returns Order ids.
+ */
+async function readUnsentOrders(storeId: string): Promise<string[]> {
+  const { rows } = await db.query<{ id: string }>(
+    `SELECT o.id FROM orders o WHERE o.store_id = $1 AND ${UNSENT_ORDER_SQL}`,
+    [storeId]
+  );
+  return rows.map((row) => row.id);
+}
 
 /**
  * Sync one page of `GET /v2/inventory` into `inventory` and `products.stock_quantity`.
@@ -349,10 +372,7 @@ export async function syncInventoryPage(
   network: SyncNetworkOptions = {},
   cursor?: string
 ): Promise<PageSyncResult> {
-  // By the database's clock, because it is compared with when an order was sent. As text: a Date would lose
-  // its time zone on the way back.
-  const asked = await db.query<{ at: string }>('SELECT LOCALTIMESTAMP::text AS at');
-
+  const [before, unsentOrders] = await Promise.all([readOnHand(storeId), readUnsentOrders(storeId)]);
   const response = await shipStationFetch<ListLinks & { inventory?: ShipStationInventoryLevel[] }>(
     `/v2/inventory?${cursorQuery(cursor)}`,
     { credential, operation: `list inventory page ${page}`, ...network }
@@ -380,10 +400,6 @@ export async function syncInventoryPage(
         ORDER BY id FOR UPDATE`,
       [storeId, levels.flatMap((level) => level.sku ?? [])]
     );
-    const open = await client.query<{ variant_id: string; units: number }>(
-      UNITS_SHIPSTATION_MISSES, [storeId, asked.rows[0].at]
-    );
-    const unitsMissed = new Map(open.rows.map((row) => [row.variant_id, row.units]));
 
     for (const level of levels) {
       if (!level.sku) {
@@ -467,11 +483,18 @@ export async function syncInventoryPage(
        * one location is a known approximation and is stated in the movement's own note rather than
        * left for someone to infer.
        */
-      const current = await client.query<{ on_hand: number }>(
-        `SELECT COALESCE(SUM(on_hand), 0)::int AS on_hand
-           FROM inventory_levels
-          WHERE store_id = $1 AND variant_id = $2`,
-        [storeId, variantId]
+      const current = await client.query<{ on_hand: number; unsent: number }>(
+        `SELECT (SELECT COALESCE(SUM(on_hand), 0) FROM inventory_levels
+                  WHERE store_id = $1 AND variant_id = $2)::int AS on_hand,
+                (SELECT COALESCE(-SUM(t.delta), 0)
+                   FROM orders o
+                   JOIN order_items i ON i.order_id = o.id
+                   JOIN inventory_transactions t
+                     ON t.reference_type = 'order_item' AND t.reference_id = i.id AND t.reason = 'sale'
+                  WHERE o.store_id = $1 AND t.store_id = $1 AND t.variant_id = $2
+                    AND (${UNSENT_ORDER_SQL}
+                         OR (o.id = ANY($3::uuid[]) AND o.status <> 'cancelled')))::int AS unsent`,
+        [storeId, variantId, unsentOrders]
       );
 
       /* The default location's row is what the correction is posted against, so it is the row that
@@ -484,8 +507,12 @@ export async function syncInventoryPage(
       );
 
       const reportedOnHand = level.on_hand ?? level.available ?? 0;
-      const missed = unitsMissed.get(variantId) ?? 0;
-      const drift = reportedOnHand - missed - (current.rows[0]?.on_hand ?? 0);
+      const drift = reportedOnHand - (current.rows[0]?.on_hand ?? 0);
+
+      // Something sold or arrived while ShipStation was answering, so its figures are already old. Posting
+      // the difference would put sold units back on the shelf, and its allocation belongs with its count.
+      // Leave both alone; the next sync compares again.
+      if ((before.get(variantId) ?? 0) !== (current.rows[0]?.on_hand ?? 0)) continue;
 
       if (drift !== 0) {
         await client.query(
@@ -498,8 +525,7 @@ export async function syncInventoryPage(
             locationId,
             `ShipStation reported ${reportedOnHand} on hand across the account; our balance across `
               + `all locations was ${current.rows[0]?.on_hand ?? 0}. Difference applied here, `
-              + `because ShipStation does not say which location its units are in.`
-              + (missed > 0 ? ` ${missed} on open orders added by hand, which it is not told about, were taken off.` : ''),
+              + `because ShipStation does not say which location its units are in.`,
             variantId
           ]
         );
@@ -508,6 +534,9 @@ export async function syncInventoryPage(
       /*
        * Allocation is a fact about ShipStation's open orders, not a movement of stock, so it is
        * assigned rather than posted.
+       *
+       * Units in orders it has not been sent are added: its count still has them, and nothing else says
+       * they are spoken for. Once the order is sent, they arrive in its own allocation instead.
        *
        * It is account-wide, like the on-hand figure, so it is cleared from every other location
        * before being set here. Without that, moving stock to a second location left a stale
@@ -523,7 +552,7 @@ export async function syncInventoryPage(
          VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (store_id, variant_id, location_id)
          DO UPDATE SET committed = EXCLUDED.committed, updated_at = NOW()`,
-        [storeId, productId, variantId, locationId, Math.max(0, level.allocated ?? 0)]
+        [storeId, productId, variantId, locationId, Math.max(0, level.allocated ?? 0) + (current.rows[0]?.unsent ?? 0)]
       );
     }
 

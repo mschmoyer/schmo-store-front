@@ -117,37 +117,32 @@ const send = (id: string, fake = fakeShipStation()) =>
     await sync(sku, 5);
     await sync(sku, 5);
     expect(await sellable(id)).toBe(2);
-    expect(await ledger(id)).toEqual(['sale -2', 'sale -1']);
+    // They are still on the shelf, so they are on hand and set aside.
+    expect(await onHand(id)).toBe(5);
+    expect(await ledger(id)).toEqual(['sale -2', 'sale -1', 'sync_correction 3']);
 
-    // Four more arrive in ShipStation. Only those are added, and the history says why it is not nine.
+    // Four more arrive in ShipStation.
     await sync(sku, 9);
     expect(await sellable(id)).toBe(6);
-    const { rows } = await db.query(
-      `SELECT note FROM inventory_transactions WHERE product_id = $1 AND reason = 'sync_correction'`, [id]);
-    expect(rows).toEqual([{ note: expect.stringMatching(/reported 9 .* 3 on open orders added by hand/) }]);
   });
 
-  it('takes nothing off for another item, another store or an order paid through checkout', async () => {
-    const [mine, untouched, paid] = [await mug(), await mug(), await mug()];
+  it('sets nothing aside for another item or another store', async () => {
+    const [mine, untouched] = [await mug(), await mug()];
     const theirs = await mug(otherStoreId, mine.sku);
     await sell(mine.sku, 3);
-    const checkout = await sell(paid.sku, 3);
-    await db.query(`UPDATE orders SET source = 'checkout' WHERE id = $1`, [checkout]);
     await sync(mine.sku, 5);
     await sync(untouched.sku, 5);
     await sync(theirs.sku, 5, { store: otherStoreId });
-    await sync(paid.sku, 5);
-    expect([await onHand(mine.id), await onHand(untouched.id), await onHand(theirs.id), await onHand(paid.id)]).toEqual([2, 5, 5, 5]);
+    expect([await sellable(mine.id), await sellable(untouched.id), await sellable(theirs.id, otherStoreId)]).toEqual([2, 5, 5]);
   });
 
   it('shows none left, rather than failing the page, when ShipStation counts fewer than were sold', async () => {
     const { id, sku } = await mug();
     const orderId = await sell(sku, 3);
     await sync(sku, 1);
-    expect(await onHand(id)).toBe(-2);
     expect(await sellable(id)).toBe(0);
     await cancelManualOrder(at(), orderId);
-    expect(await onHand(id)).toBe(1);
+    expect(await sellable(id)).toBe(1);
   });
 
   it('believes ShipStation again once the order is finished, so the merchant has to lower its count', async () => {
@@ -158,7 +153,7 @@ const send = (id: string, fake = fakeShipStation()) =>
     await sync(sku, 2);
     await finish(orderId);
     await sync(sku, 2);
-    expect(await onHand(id)).toBe(2);
+    expect(await sellable(id)).toBe(2);
     expect(await stockToLowerInShipStation(storeId, orderId)).toEqual([]);
   });
 
@@ -232,29 +227,45 @@ const send = (id: string, fake = fakeShipStation()) =>
       ...Array.from({ length: 6 }, () => sync(skus, 100)),
     ]);
     // Three orders of two and four of five are open, whatever order that happened in.
-    expect(await Promise.all(pair.map((item) => onHand(item.id)))).toEqual([74, 74]);
+    expect(await Promise.all(pair.map((item) => sellable(item.id)))).toEqual([74, 74]);
+    await sync(skus, 100);
+    expect(await Promise.all(pair.map((item) => sellable(item.id)))).toEqual([74, 74]);
+    expect(await Promise.all(pair.map((item) => onHand(item.id)))).toEqual([100, 100]);
   });
 
   describe('cancelling', () => {
-    it('returns the units when ShipStation never had the order, even after a sync corrected the stock', async () => {
+    it('adds the units back when no sync has counted them since', async () => {
       const { id, sku } = await mug();
+      await sync(sku, 9);
       const orderId = await sell(sku, 3);
-      await sync(sku, 9);
-      expect(await onHand(id)).toBe(6);
-      expect(await cancelManualOrder(at(), orderId)).toMatchObject({ inShipStation: 'no', stockNotes: [] });
-      expect(await onHand(id)).toBe(9);
-      await sync(sku, 9);
-      expect(await onHand(id)).toBe(9);
+      await cancelManualOrder(at(), orderId);
+      expect([await onHand(id), await sellable(id)]).toEqual([9, 9]);
     });
 
-    it('returns them when the only correction came before the order was sent', async () => {
+    it('frees them, rather than adding them twice, once a sync has counted them', async () => {
+      const { id, sku } = await mug();
+      const [orderId] = [await sell(sku, 3), await sell(sku, 1)];
+      await sync(sku, 9);
+      expect([await onHand(id), await sellable(id)]).toEqual([9, 5]);
+      expect(await cancelManualOrder(at(), orderId)).toMatchObject({ inShipStation: 'no', stockNotes: [] });
+      expect([await onHand(id), await sellable(id)]).toEqual([9, 8]);
+      await cancelManualOrder(at(), orderId);
+      await sync(sku, 9);
+      expect([await onHand(id), await sellable(id)]).toEqual([9, 8]);
+    });
+
+    it('leaves them set aside when the order was sent after that, until it is cancelled in ShipStation', async () => {
       const { id, sku } = await mug();
       const orderId = await sell(sku, 3, true);
       await sync(sku, 9);
       await release(orderId);
       await send(orderId);
-      expect(await cancelManualOrder(at(), orderId)).toMatchObject({ inShipStation: 'yes', stockNotes: [] });
-      expect(await onHand(id)).toBe(9);
+      expect(await cancelManualOrder(at(), orderId)).toMatchObject({
+        inShipStation: 'yes', stockNotes: [expect.stringContaining('was left alone')],
+      });
+      expect([await onHand(id), await sellable(id)]).toEqual([9, 6]);
+      await sync(sku, 9);
+      expect([await onHand(id), await sellable(id)]).toEqual([9, 9]);
     });
 
     it('leaves them alone when a sync has counted them since ShipStation got the order', async () => {

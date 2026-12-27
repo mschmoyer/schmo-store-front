@@ -8,7 +8,10 @@
  * against a real database.
  */
 jest.mock('../../../../../lib/auth/session', () => ({ requireAuth: jest.fn() }));
-jest.mock('../../../../../lib/database/connection', () => ({ db: { query: jest.fn() } }));
+jest.mock('../../../../../lib/database/connection', () => {
+  const query = jest.fn();
+  return { db: { query, transaction: (work: (client: object) => unknown) => work({ query }) } };
+});
 
 import { randomBytes } from 'crypto';
 import { NextRequest } from 'next/server';
@@ -41,7 +44,7 @@ async function post(...files: [string, Buffer][]) {
 
 describe('POST /api/admin/media', () => {
   beforeEach(() => {
-    query.mockReset().mockResolvedValue({ rows: [{ id: 'm1', created: true }] });
+    query.mockReset().mockResolvedValue({ rows: [{ id: 'm1', created: true, used: '0', known: false }] });
     (requireAuth as unknown as ReturnType<typeof jest.fn>).mockResolvedValue({ storeId: 's1', userId: 'u1' });
   });
 
@@ -60,7 +63,7 @@ describe('POST /api/admin/media', () => {
     expect(png.length).toBeGreaterThan(MAX_STORED_BYTES);
     const { status } = await post(['direct.png', png]);
     expect(status).toBe(201);
-    const [, , type, size, width, height, , bytes] = query.mock.calls[0][1];
+    const [, , type, size, width, height, , bytes] = query.mock.calls.at(-1)![1];
     expect(type).toBe('image/webp');
     expect(size).toBe(bytes.length);
     expect(size).toBeLessThanOrEqual(MAX_STORED_BYTES);
@@ -81,7 +84,12 @@ describe('POST /api/admin/media', () => {
   }, 60_000);
 
   it('refuses an oversized animation by name and still stores the other file', async () => {
-    const gif = Buffer.concat([Buffer.from('GIF89a\x08\x00\x08\x00', 'latin1'), Buffer.alloc(MAX_STORED_BYTES)]);
+    const block = Buffer.concat([Buffer.from([255]), Buffer.alloc(255)]);
+    const gif = Buffer.concat([
+      Buffer.from('GIF89a\x08\x00\x08\x00\x00\x00\x00\x21\xf9', 'latin1'),
+      ...Array.from({ length: Math.ceil(MAX_STORED_BYTES / 256) }, () => block),
+      Buffer.from([0, 0x3b])
+    ]);
     const still = await sharp({ create: { width: 8, height: 8, channels: 3, background: 'red' } }).png().toBuffer();
     const { status, body } = await post(['spin.gif', gif], ['ok.png', still]);
     expect(status).toBe(201);

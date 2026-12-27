@@ -343,6 +343,9 @@ Two callers, one set of writers:
 If you add an operation, add it to `SyncOperation`, `SYNC_OPERATIONS`, `PAGED_OPERATIONS` if it
 pages, a writer in `sync.ts`, the `runSyncPage` switch, and `scripts/shipstation-probe.mjs`.
 
+A stock correction is skipped for a variant whose count changed while ShipStation was being asked: its answer is
+older than the sale. The next sync compares again.
+
 ## Order push
 
 Nothing here buys a label. The parcel weight is the sum of the products' weights; when any is unknown
@@ -357,7 +360,7 @@ short or its variant was deleted or given another SKU. Both `enqueueOrderPush` a
 
 `orders.fulfillment_sync_status` moves `pending → queued → pushed | failed` (plus
 `not_applicable`, and `on_hold`, which is not a failure and is never retried automatically). Idempotent by construction: a non-null `orders.shipstation_shipment_id` short-
-circuits the push, an advisory lock stops two running at once, and each attempt looks the order up
+circuits the push, an advisory lock held until the outcome is recorded stops two running at once, and each attempt looks the order up
 before creating it. The create is never retried blind. A body-level rejection is not retryable — the
 payload is wrong and retrying will not fix it.
 
@@ -372,12 +375,12 @@ orders go by SKU, not by ShipStation's id, so a record that disagrees with us (a
 a second record with the same SKU, an id and SKU naming different variants) is left alone and returned in
 `warnings`, one per item, which the Sync buttons show.
 
-**The inventory sync takes off units ShipStation cannot know about**: those on open manual orders it was never
-sent (`UNITS_SHIPSTATION_MISSES` in `sync.ts`). Without that, each sync put them back on sale. In doubt it counts
-them, since the next sync mends too little stock and nothing mends an oversale. Its status list must match the
-index in migration 055. Once a pickup is marked done, only the merchant can lower ShipStation's count, and the
-dialog says so. A page locks all its products first, in checkout's order; one by one, a sync and an order could
-deadlock.
+**The inventory sync sets aside units ShipStation cannot know about**: those on paid, open orders it has not
+been sent, added by hand or not (`UNSENT_ORDER_SQL` in `sync.ts`). They stay in `on_hand`, as on its shelf, and
+are added to `committed`. Never take them off `on_hand` as well. So cancelling an order after a sync frees
+`committed` rather than adding stock (`returnStock` in `billing/manual-orders/cancel.ts`). Once a pickup is
+marked done, only the merchant can lower ShipStation's count, and the dialog says so. A page locks all its
+products first, in checkout's order; one by one, a sync and an order could deadlock.
 
 **What a sync found wrong is kept in `store_integrations.sku_warnings`**, and only a product list read to its
 end replaces it: half a list makes sound links look broken. A queued run collects `[id, sku]` pairs in

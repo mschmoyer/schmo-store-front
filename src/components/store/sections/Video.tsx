@@ -1,4 +1,4 @@
-import { getImageProps } from 'next/image';
+import { getImageProps } from '@/components/ui/Image';
 
 import { imageSrc, pick, str } from '@/app/store/_lib/settings';
 import { parseVideoLink } from '@/lib/storefront-theme/video';
@@ -35,7 +35,6 @@ export function Video({ section, ctx }: SectionProps) {
         alt: '',
         width: 960,
         height: 540,
-        unoptimized: poster.startsWith('/') && poster.includes('?'),
       }).props.src
     : '';
 

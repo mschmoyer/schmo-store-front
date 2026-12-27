@@ -1,7 +1,8 @@
 import { ImageResponse } from 'next/og';
 import { NextRequest, NextResponse } from 'next/server';
 
-import { isIconSize } from '@/lib/storefront-theme/identity';
+import { limitByIp } from '@/lib/auth/public-limit';
+import { ICON_DRAWS, isIconSize } from '@/lib/storefront-theme/identity';
 
 const HEX = /^[0-9a-f]{6}$/;
 
@@ -13,6 +14,9 @@ const BAG = 'M6 8h12l1 12H5L6 8Zm3 0V7a3 3 0 0 1 6 0v1';
  *
  * Everything it draws is in the URL, so it reads no store, and a shop that changes its colour asks
  * for a different address. That is what makes the year-long cache safe.
+ *
+ * Drawing is limited per address, because every colour is a new picture. `s-maxage` has the host's
+ * cache answer repeats, which then do not count.
  *
  * @param request - Carries `size`, `letter`, `ground` and `ink`
  * @returns A square PNG, or 400 for anything `shopIcons` would not ask for
@@ -27,6 +31,9 @@ export async function GET(request: NextRequest): Promise<Response> {
   if (!isIconSize(size) || !/^[A-Z0-9]?$/.test(letter) || !HEX.test(ground) || !HEX.test(ink)) {
     return new NextResponse('Bad request', { status: 400 });
   }
+
+  const limited = await limitByIp(request, 'icon', ICON_DRAWS);
+  if (limited) return limited;
 
   return new ImageResponse(
     (
@@ -53,6 +60,6 @@ export async function GET(request: NextRequest): Promise<Response> {
         )}
       </div>
     ),
-    { width: size, height: size, headers: { 'Cache-Control': 'public, max-age=31536000, immutable' } },
+    { width: size, height: size, headers: { 'Cache-Control': 'public, max-age=31536000, s-maxage=31536000, immutable' } },
   );
 }

@@ -21,6 +21,7 @@
  * to "synced what it could, and reported it" rather than an invocation killed mid-write.
  */
 
+import { publicMessage } from '@/lib/api/AdminApiError';
 import type { ShipStationCredential } from './credential';
 import { getIntegration, recordSyncStatus } from './credentials';
 import { describeConflicts, judgeConflicts, type CatalogueRecord, type SkuConflict } from './skuConflicts';
@@ -179,10 +180,10 @@ async function runOperation(
     const warnings = judged.map((warning) => warning.message);
     return { operation, processed, added, updated, pages, durationMs, truncated, warnings };
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unknown error';
+    const message = publicMessage(error, 'Something went wrong on our end. Try again in a few minutes.');
     const durationMs = Date.now() - startedAt;
 
-    console.error(`[manual-sync] ${operation} failed for store ${storeId}: ${message}`);
+    console.error(`[manual-sync] ${operation} failed for store ${storeId}:`, error);
 
     await writeSyncLog(storeId, {
       operation,

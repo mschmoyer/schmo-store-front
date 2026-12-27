@@ -22,6 +22,7 @@ import { createPage, updatePage } from '@/lib/storefront-theme/pages.db';
 import type { Section } from '@/lib/storefront-theme/types';
 import { ownMediaIds } from '../references';
 import { mediaUrl, storeMedia } from '../store';
+import { uniqueGif } from '@/lib/media/test-support/gif';
 
 const id = randomUUID();
 
@@ -89,7 +90,7 @@ const section = (image: string): Section =>
        VALUES ($1::uuid, $2, 'Refs', 'refs-' || $1::text, TRUE)`,
       [storeId, ownerId]
     );
-    const bytes = new TextEncoder().encode(`GIF89a\x01\x00\x01\x00${randomUUID()}`);
+    const bytes = uniqueGif();
     live = (await storeMedia(storeId, new File([bytes], 'a.gif'), ownerId)).media.url as string;
   });
 

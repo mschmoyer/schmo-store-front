@@ -16,7 +16,11 @@ const MAX_OPTIONS_SHOWN = 200;
 const MIN_OPTIONS_EACH = 10;
 const MAX_NEW_OPTIONS_SHOWN = 50;
 
-const stock = z.number().int().nullable().describe('Units on hand, or null when it is not counted');
+const stock = z
+  .number()
+  .int()
+  .nullable()
+  .describe('Units on hand, as the admin shows, or null when it is not counted. Some may be sold already and waiting to go out');
 
 const searchProducts = defineTool({
   name: 'search_products',

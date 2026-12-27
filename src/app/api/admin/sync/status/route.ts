@@ -4,6 +4,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { adminErrorResponse } from '@/lib/api/adminError';
 import { requireAuth } from '@/lib/auth/session';
 import BackgroundSyncService from '@/lib/services/backgroundSyncService';
 import { db } from '@/lib/database/connection';
@@ -78,13 +79,7 @@ export async function GET(request: NextRequest) {
     });
     
   } catch (error) {
-    console.error('Failed to get sync status:', error);
-    return NextResponse.json({
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to get sync status'
-    }, { 
-      status: 500 
-    });
+    return adminErrorResponse(error, 'sync.status');
   }
 }
 
@@ -226,12 +221,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ success: true, message: 'Manual sync completed', results });
   } catch (error) {
-    console.error('Manual sync failed:', error);
-    return NextResponse.json({
-      success: false,
-      error: error instanceof Error ? error.message : 'Manual sync failed'
-    }, { 
-      status: 500 
-    });
+    return adminErrorResponse(error, 'sync.start');
   }
 }

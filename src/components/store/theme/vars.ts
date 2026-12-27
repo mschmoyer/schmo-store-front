@@ -1,4 +1,4 @@
-import { getImageProps } from 'next/image';
+import { getImageProps } from '@/components/ui/Image';
 
 import {
   CONTRAST_TEXT,
@@ -254,21 +254,19 @@ export const FOCUS_POSITION: Record<PageBackgroundFocus, string> = {
 /**
  * Build a CSS `url()` for an image at roughly the width it will be drawn.
  *
- * Goes through the image optimizer, so a phone is not sent the 2400px original. SVGs and local
- * paths with a query string are used as they are, because the optimizer refuses both.
+ * An upload goes through the image optimizer, so a phone is not sent the 2400px original. SVGs, local
+ * paths with a query string and other hosts' images are used as they are.
  *
  * @param src - A URL already accepted by `pageBackgroundSrc`
  * @param width - Pixels needed across
  * @returns A quoted `url()`, safe inside a `<style>` element
  */
 export function cssImage(src: string, width: number): string {
-  const direct = src.startsWith('/') && src.includes('?');
   const { srcSet, src: original } = getImageProps({
     src,
     alt: '',
     width,
     height: width,
-    unoptimized: direct || undefined,
   }).props;
   const url = srcSet ? srcSet.split(' ')[0] : original;
   return `url("${url.replace(/["\\<>\s]/g, encodeURIComponent)}")`;

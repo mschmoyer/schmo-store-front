@@ -14,6 +14,7 @@
  * ever called (P1-5). Reusing it, rather than building a second mechanism, is the whole point.
  */
 
+import { publicMessage } from '@/lib/api/AdminApiError';
 import { db, type Queryable } from '@/lib/database/connection';
 import { jobQueueService } from '@/lib/services/jobQueueService';
 import { getIntegration, recordSyncStatus } from './credentials';
@@ -369,8 +370,8 @@ export async function processSyncPageJob(
     await maybeMarkStoreSyncComplete(storeId);
     return true;
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unknown sync error';
-    console.error(`ShipStation ${operation} page ${page} failed for store ${storeId}:`, message);
+    const message = publicMessage(error, 'Something went wrong on our end. It will be tried again.');
+    console.error(`ShipStation ${operation} page ${page} failed for store ${storeId}:`, error);
 
     await finishRun(runId, 'failed', message);
     await recordSyncStatus(storeId, 'failed', message);

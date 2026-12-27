@@ -268,11 +268,7 @@ export default function PurchaseOrderDetailPage({ params }: { params: Promise<{ 
         body: JSON.stringify(formData)
       });
       
-      if (!response.ok) {
-        throw new Error('Failed to update purchase order');
-      }
-      
-      const result = await response.json();
+      const result = await response.json().catch(() => ({ success: false }));
       
       if (!result.success) {
         throw new Error(result.error || 'Failed to update purchase order');
@@ -291,7 +287,7 @@ export default function PurchaseOrderDetailPage({ params }: { params: Promise<{ 
       console.error('Error updating purchase order:', err);
       notifications.show({
         title: 'Error',
-        message: 'Failed to update purchase order',
+        message: err instanceof Error ? err.message : 'Failed to update purchase order',
         color: 'red'
       });
     } finally {
@@ -315,11 +311,7 @@ export default function PurchaseOrderDetailPage({ params }: { params: Promise<{ 
         body: JSON.stringify({ status })
       });
       
-      if (!response.ok) {
-        throw new Error('Failed to update status');
-      }
-      
-      const result = await response.json();
+      const result = await response.json().catch(() => ({ success: false }));
       
       if (!result.success) {
         throw new Error(result.error || 'Failed to update status');
@@ -337,7 +329,7 @@ export default function PurchaseOrderDetailPage({ params }: { params: Promise<{ 
       console.error('Error updating status:', err);
       notifications.show({
         title: 'Error',
-        message: 'Failed to update status',
+        message: err instanceof Error ? err.message : 'Failed to update status',
         color: 'red'
       });
     }

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import Image from 'next/image';
+import Image from '@/components/ui/Image';
 import Link from 'next/link';
 import { Burger, Group, Text } from '@mantine/core';
 import styles from './PlatformChrome.module.css';

@@ -57,7 +57,10 @@ interface PopularPostResult {
 // runs the same way on the server and in the browser -- which is the point,
 // since every write path that stores blog HTML is server-side.
 
-// Blog utility functions
+/** A post anyone may read: published, and past its date. */
+export const LIVE_POST_SQL = `(status = 'published' AND (published_at IS NULL OR published_at <= NOW()))`;
+
+// Blog utility functions. Content is sanitised on the way out as well as in: older rows were stored as sent.
 export const blogUtils = {
   // Get all blog posts with filtering and pagination
   async getBlogPosts(
@@ -65,8 +68,9 @@ export const blogUtils = {
     filters: BlogFilters = {}, 
     pagination: Partial<PaginationData> = {}
   ): Promise<{ posts: BlogPost[]; total: number; page: number; limit: number; totalPages: number }> {
-    const page = pagination.page || 1;
-    const limit = pagination.limit || 10;
+    // From the query string of a public route, so NaN, negatives and "everything" all arrive here.
+    const page = Math.max(1, Math.trunc(Number(pagination.page)) || 1);
+    const limit = Math.min(100, Math.max(1, Math.trunc(Number(pagination.limit)) || 10));
     const offset = (page - 1) * limit;
 
     // Build WHERE conditions
@@ -79,6 +83,8 @@ export const blogUtils = {
       params.push(filters.status);
       paramIndex++;
     }
+
+    if (filters.liveOnly) conditions.push(LIVE_POST_SQL);
 
     if (filters.category) {
       conditions.push(`category = $${paramIndex}`);
@@ -128,6 +134,7 @@ export const blogUtils = {
       const blogRow = row as unknown as BlogPostRow;
       return {
         ...blogRow,
+        content: sanitizeRichText(blogRow.content),
         categories: blogRow.categories ? [blogRow.categories] : [],
         tags: blogRow.tags || [],
         reading_time: this.calculateReadingTime(blogRow.content)
@@ -162,6 +169,7 @@ export const blogUtils = {
     const row = result.rows[0] as unknown as BlogPostRow;
     return {
       ...row,
+      content: sanitizeRichText(row.content),
       categories: row.categories ? [row.categories] : [],
       tags: row.tags || [],
       reading_time: this.calculateReadingTime(row.content)
@@ -169,14 +177,14 @@ export const blogUtils = {
   },
 
   // Get a single blog post by ID
-  async getBlogPostById(storeId: string, id: string): Promise<BlogPost | null> {
+  async getBlogPostById(storeId: string, id: string, { liveOnly = false } = {}): Promise<BlogPost | null> {
     const query = `
       SELECT 
         id, title, slug, content, excerpt, featured_image_url as featured_image,
         meta_title, meta_description, status, published_at, scheduled_for,
         created_at, updated_at, tags, category as categories, view_count
       FROM blog_posts 
-      WHERE store_id = $1 AND id = $2
+      WHERE store_id = $1 AND id = $2 ${liveOnly ? `AND ${LIVE_POST_SQL}` : ''}
     `;
     
     const result = await db.query(query, [storeId, id]);
@@ -185,6 +193,7 @@ export const blogUtils = {
     const row = result.rows[0] as unknown as BlogPostRow;
     return {
       ...row,
+      content: sanitizeRichText(row.content),
       categories: row.categories ? [row.categories] : [],
       tags: row.tags || [],
       reading_time: this.calculateReadingTime(row.content)
@@ -239,6 +248,7 @@ export const blogUtils = {
     
     return {
       ...row,
+      content: sanitizeRichText(row.content),
       categories: row.categories ? [row.categories] : [],
       tags: row.tags || [],
       reading_time: this.calculateReadingTime(row.content)
@@ -344,6 +354,7 @@ export const blogUtils = {
     const row = result.rows[0] as unknown as BlogPostRow;
     return {
       ...row,
+      content: sanitizeRichText(row.content),
       categories: row.categories ? [row.categories] : [],
       tags: row.tags || [],
       reading_time: this.calculateReadingTime(row.content)

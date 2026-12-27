@@ -42,9 +42,8 @@ export function safeReturnPath(value: unknown, fallback: string): string {
   try {
     const base = 'https://internal.invalid';
     const url = new URL(value, base);
-    const path = `${url.pathname}${url.search}`;
-    // Asked again of the result: `/.//evil` is on this site until its dots are gone, and then it is `//evil`.
-    return url.origin === base && new URL(path, base).origin === base ? path : fallback;
+    // `/.//evil` is this origin until its dots are resolved, which leaves `//evil`: another site.
+    return url.origin === base && !url.pathname.startsWith('//') ? `${url.pathname}${url.search}` : fallback;
   } catch {
     return fallback;
   }

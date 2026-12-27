@@ -7,6 +7,7 @@
  * sync route answers the same way.
  */
 
+import { publicMessage } from '@/lib/api/AdminApiError';
 import { NextResponse } from 'next/server';
 import { ShipStationKeyError } from '@/lib/shipstation/crypto';
 import {
@@ -50,10 +51,12 @@ export function syncErrorResponse(error: unknown, context: string): NextResponse
     return NextResponse.json({ success: false, error: error.message }, { status: 503 });
   }
 
-  const message = error instanceof Error ? error.message : 'Unknown error';
-  console.error(`[${context}] ${message}`);
+  console.error(`[${context}]`, error);
 
-  return NextResponse.json({ success: false, error: message }, { status: 500 });
+  return NextResponse.json(
+    { success: false, error: publicMessage(error, 'The sync could not finish. Try again in a few minutes.') },
+    { status: 500 }
+  );
 }
 
 /**

@@ -415,6 +415,9 @@ export async function createPaidOrder(input: CreatePaidOrderInput): Promise<Crea
 /**
  * Record a refund against an order.
  *
+ * Stripe reports a running total and does not promise order of delivery, so a report smaller than what is
+ * already recorded is an old one: it changes no figures.
+ *
  * @param chargeId - The Stripe charge that was refunded.
  * @param paymentIntentId - The related payment intent, used as a fallback lookup key.
  * @param amountRefundedCents - Cumulative refunded amount reported by Stripe.
@@ -429,10 +432,11 @@ export async function recordRefund(
 ): Promise<string | null> {
   const result = await db.query<{ id: string }>(
     `UPDATE orders
-        SET refunded_amount = $3,
+        SET refunded_amount = GREATEST(refunded_amount, $3::numeric),
             stripe_charge_id = COALESCE(stripe_charge_id, $1),
-            payment_status = CASE WHEN $4 THEN 'refunded' ELSE 'partially_refunded' END,
-            status = CASE WHEN $4 THEN 'cancelled' ELSE status END,
+            payment_status = CASE WHEN $4::boolean OR payment_status = 'refunded' THEN 'refunded'
+                                  ELSE 'partially_refunded' END,
+            status = CASE WHEN $4::boolean THEN 'cancelled' ELSE status END,
             refunded_at = CURRENT_TIMESTAMP,
             updated_at = CURRENT_TIMESTAMP
       WHERE ($1::varchar IS NOT NULL AND stripe_charge_id = $1)

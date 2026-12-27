@@ -76,7 +76,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       {
         success: false,
         error: 'Could not open the billing portal',
-        message: error instanceof Error ? error.message : 'Unknown error',
       },
       { status: 500 }
     );

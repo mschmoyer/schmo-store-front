@@ -7,7 +7,7 @@ import type { StockToLower } from './labels';
 /**
  * List the items whose count only the merchant can lower, in ShipStation itself.
  *
- * While the order is open the inventory sync takes these units off. Once it is finished there is no telling
+ * While the order is open the inventory sync sets these units aside. Once it is finished there is no telling
  * whether the merchant has lowered the count yet, so the sync goes back to believing ShipStation.
  *
  * @param storeId - The tenant.

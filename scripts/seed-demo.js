@@ -60,7 +60,7 @@ const seedHost = (() => {
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: seedHost && !LOCAL_HOSTS.has(seedHost) ? { rejectUnauthorized: false } : false,
+  ssl: seedHost && !LOCAL_HOSTS.has(seedHost) ? { rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false' } : false,
 });
 
 // ---------------------------------------------------------------------------

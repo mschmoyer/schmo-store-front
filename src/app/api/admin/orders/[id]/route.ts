@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { adminErrorResponse } from '@/lib/api/adminError';
 import { requireAuth } from '@/lib/auth/session';
 import { readOrder } from '@/lib/services/orderDetail';
 
@@ -50,22 +51,6 @@ export async function GET(
       },
     });
   } catch (error) {
-    console.error('Admin order detail GET error:', error);
-
-    if (error instanceof Error && error.message === 'Authentication required') {
-      return NextResponse.json(
-        { success: false, error: 'Authentication required' },
-        { status: 401 }
-      );
-    }
-
-    return NextResponse.json(
-      {
-        success: false,
-        error: 'Internal server error',
-        message: error instanceof Error ? error.message : 'Unknown error',
-      },
-      { status: 500 }
-    );
+    return adminErrorResponse(error, 'orders.id.get');
   }
 }

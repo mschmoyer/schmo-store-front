@@ -26,7 +26,7 @@ import type { PoolClient } from 'pg';
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { requireAuth } from '@/lib/auth/session';
-import { adminErrorResponse, AdminApiError } from '@/lib/api/adminError';
+import { adminErrorResponse, AdminApiError, publicMessage } from '@/lib/api/adminError';
 import { mapColumns, parseCell, parseCsv, reconcilePrices, weightToGrams } from '@/lib/catalog/csv';
 import { groupRows } from '@/lib/catalog/csv-grouping';
 import { applyVariantGroup, sameStoredValue, SYNCED_FIELDS } from '@/lib/catalog/csv-import-variants';
@@ -555,8 +555,8 @@ async function readUpload(request: NextRequest): Promise<string> {
 /**
  * Say why a row or a product failed.
  *
- * One bad row does not fail the file. The message is this platform's own where there is one, and
- * the database's first line otherwise.
+ * One bad row does not fail the file. Only this platform's own messages are repeated; the database's
+ * go to the log.
  *
  * @param error - What was thrown.
  * @returns A sentence for the merchant.
@@ -564,7 +564,8 @@ async function readUpload(request: NextRequest): Promise<string> {
 function failureMessage(error: unknown): string {
   if (!(error instanceof Error)) return 'Could not import this row';
   if (/duplicate key|exclusion constraint/i.test(error.message)) return 'A different product already uses that SKU or handle';
-  return error.message.split('\n')[0].slice(0, 500);
+  console.error('[api:products.import] row failed:', error);
+  return publicMessage(error, 'This row could not be saved. Check its values and try again').split('\n')[0].slice(0, 500);
 }
 
 /**

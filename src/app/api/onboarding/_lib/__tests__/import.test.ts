@@ -35,7 +35,7 @@ import type { ImportProgress } from '@/components/onboarding/lib/types';
  * @returns The stub plus the rows it saw
  */
 function recordingWriter() {
-  const written: Array<{ sku: string; stock: number }> = [];
+  const written: Array<{ sku: string; stock: number | null }> = [];
   const writeProduct: ProductWriter = async (product, _storeId, stock) => {
     if (!product.sku) return false;
     written.push({ sku: product.sku, stock });

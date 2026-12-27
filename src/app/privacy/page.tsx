@@ -186,6 +186,11 @@ export default function PrivacyPage() {
             web address, and may set its own cookies.
           </li>
           <li>
+            <strong>The host of a linked picture or video.</strong> A store can show pictures and
+            video files kept on another website, such as its own. The shopper’s browser loads those
+            from there, so that website receives their IP address and browser details.
+          </li>
+          <li>
             <strong>Vercel</strong> hosts the site and <strong>Neon</strong> hosts the database, so
             the information on this page passes through or is stored with them.
           </li>

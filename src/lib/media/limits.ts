@@ -18,10 +18,13 @@ export const MAX_REQUEST_BYTES = 4_000_000;
 export const MULTIPART_OVERHEAD_BYTES = 2_000;
 
 /**
- * The most one stored image may weigh, with no exceptions. A file already this small is stored exactly
- * as uploaded. A larger still image is compressed until it fits, and an animation is refused.
+ * The most one stored image may weigh, with no exceptions. A file already this small keeps its picture
+ * exactly as uploaded. A larger still image is compressed until it fits, and an animation is refused.
  */
 export const MAX_STORED_BYTES = 1_000_000;
+
+/** The most one store's images may weigh together. They live in the database, which is paid for by size. */
+export const MAX_LIBRARY_BYTES = 500_000_000;
 
 /** The largest file the browser will open to shrink. Decoding far bigger ones can crash a tab. */
 export const MAX_SOURCE_BYTES = 25_000_000;

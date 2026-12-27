@@ -36,6 +36,24 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 /**
+ * Which operator secret a request carries, if any.
+ *
+ * @param request - The inbound request.
+ * @returns The variable it matched, or null, including when neither is configured.
+ */
+export function operatorCredential(request: Request): 'CRON_SECRET' | 'SYNC_AUTH_TOKEN' | null {
+  const header = request.headers.get('authorization') ?? '';
+  const presented = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!presented) return null;
+
+  const cronSecret = process.env.CRON_SECRET?.trim();
+  const legacyToken = process.env.SYNC_AUTH_TOKEN?.trim();
+  if (cronSecret && safeEqual(presented, cronSecret)) return 'CRON_SECRET';
+  if (legacyToken && safeEqual(presented, legacyToken)) return 'SYNC_AUTH_TOKEN';
+  return null;
+}
+
+/**
  * Verify that a request came from Vercel Cron (or an operator holding the
  * secret).
  *
@@ -68,17 +86,8 @@ export function verifyCronRequest(request: Request): CronAuthResult {
     };
   }
 
-  const header = request.headers.get('authorization') ?? '';
-  const presented = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-
-  if (presented) {
-    if (cronSecret && safeEqual(presented, cronSecret)) {
-      return { authorized: true, via: 'CRON_SECRET' };
-    }
-    if (legacyToken && safeEqual(presented, legacyToken)) {
-      return { authorized: true, via: 'SYNC_AUTH_TOKEN' };
-    }
-  }
+  const via = operatorCredential(request);
+  if (via) return { authorized: true, via };
 
   console.warn('[cron] rejected unauthenticated request');
   return {

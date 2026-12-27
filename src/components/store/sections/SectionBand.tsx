@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import Image from 'next/image';
+import Image from '@/components/ui/Image';
 
 import { bool, imageSrc, num, pick, str } from '@/app/store/_lib/settings';
 import {
@@ -135,7 +135,6 @@ export function Sticker({
       width={480}
       height={480}
       sizes={size}
-      unoptimized={src.startsWith('/') && src.includes('?')}
       className={cx(styles.sticker, left ? styles.stickerLeft : styles.stickerRight)}
       style={{ '--_size': size, '--_measure': measure } as CSSProperties}
     />
@@ -285,7 +284,6 @@ export function SectionBand({
             alt=""
             fill
             sizes="100vw"
-            unoptimized={image.src.startsWith('/') && image.src.includes('?')}
           />
           <span className={styles.veil} />
         </span>

@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import Image from 'next/image';
+import Image from '@/components/ui/Image';
 import Link from 'next/link';
 import StepIndicator from './StepIndicator';
 import type { OnboardingProgress, StepId } from '@/components/onboarding/lib/steps';

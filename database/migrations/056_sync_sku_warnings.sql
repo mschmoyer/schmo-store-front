@@ -1,4 +1,4 @@
--- 054 — keep what a ShipStation sync found wrong with SKUs
+-- 056 — keep what a ShipStation sync found wrong with SKUs
 --
 -- The Sync button showed it once and a background sync only logged it, so nothing could answer "which SKUs
 -- need attention?" afterwards.

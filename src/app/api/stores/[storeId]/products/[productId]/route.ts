@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { limitByIp } from '@/lib/auth/public-limit';
 import { db } from '@/lib/database/connection';
 import { isPublicStore } from '@/lib/database/public-store';
 import { readStorefrontVariants } from '@/lib/catalog/variants.db';
@@ -136,7 +137,9 @@ export async function GET(
     
     // Track product view analytics
     try {
-      await db.query(`
+      // Past the limit the page still loads; only the count stops, so a script cannot invent popularity.
+      const counted = (await limitByIp(request, 'product-view', 300)) === null;
+      if (counted) await db.query(`
         INSERT INTO page_analytics (
           id, store_id, page_path, page_title, event_type, product_id, created_at
         ) VALUES (

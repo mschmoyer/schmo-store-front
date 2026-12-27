@@ -32,7 +32,6 @@ jest.mock('../../../../lib/database/connection', () => ({
 
 import { NextRequest } from 'next/server';
 import { db } from '@/lib/database/connection';
-import { resetRateLimits } from '@/lib/ai/rate-limit';
 import {
   GET,
   PLATFORM_COUPON_COOKIE,
@@ -63,13 +62,6 @@ function lookupReturning(result: PlatformCoupon | null): PlatformCouponLookup {
 }
 
 const NOW = new Date('2026-08-27T00:00:00Z');
-
-// The rate limiter (`src/lib/ai/rate-limit.ts`) keeps its counts in a module-level `Map` that
-// outlives any one `it()`. Resetting before every test keeps this file's tests independent of each
-// other and of run order, rather than relying on distinct IPs alone.
-beforeEach(() => {
-  resetRateLimits();
-});
 
 describe('decideJoin: the decision table', () => {
   it('valid: sets the cookie and redirects with the confirmation query param', async () => {
@@ -217,7 +209,13 @@ describe('GET /join/[code]: rate limiting by IP (staff review finding 4)', () =>
     // A database that would say "yes, valid" every time — so the only thing that can turn a
     // request into the failure redirect is the rate limiter itself, never the (stubbed) database
     // disagreeing.
-    (db.query as unknown as ReturnType<typeof jest.fn>).mockResolvedValue({ rows: [VALID_ROW] });
+    // The limiter counts in the same database, so the stub counts for it.
+    const counts = new Map<string, number>();
+    (db.query as unknown as ReturnType<typeof jest.fn>).mockImplementation(async (sql: string, [key]: string[]) => {
+      if (!sql.includes('rate_limits')) return { rows: [VALID_ROW] };
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      return { rows: [{ count: counts.get(key), retry_after: 300 }] };
+    });
   });
 
   it('lets an under-limit caller through to the real decision', async () => {

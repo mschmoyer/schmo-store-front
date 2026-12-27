@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import Image from 'next/image';
+import Image from '@/components/ui/Image';
 import Link from 'next/link';
 import { IconArrowRight } from '@tabler/icons-react';
 
@@ -59,7 +59,6 @@ export function Columns({ section, ctx }: SectionProps) {
                     alt={alt}
                     fill
                     sizes={`(max-width: 639px) 100vw, (max-width: 899px) 50vw, ${Math.round(100 / columns)}vw`}
-                    unoptimized={image.startsWith('/') && image.includes('?')}
                   />
                 ) : (
                   <Placeholder label="Add a picture" />

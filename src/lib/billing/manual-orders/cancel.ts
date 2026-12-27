@@ -41,15 +41,18 @@ interface SoldLine extends Record<string, unknown> {
   location_id: string | null;
   units: number | null;
   exists: boolean;
+  /** Whether a sync has set this item's stock since the sale. */
   recounted: boolean;
+  /** Whether ShipStation has the order. */
+  sent: boolean;
 }
 
 /**
  * Put back what the order took.
  *
- * Once ShipStation had the order, a sync set the stock to what is on the shelf, and these units never left it,
- * so adding them again would count them twice. Until then every sync took them off (see `syncInventoryPage`),
- * so they are still to come back.
+ * A sync since the sale has already counted these units, because they never left the shelf, and set them aside
+ * for the order instead (see `syncInventoryPage`). Adding them again would count them twice, so they are only
+ * freed. Once ShipStation has the order it is the one setting them aside, until the merchant cancels it there.
  *
  * The older `inventory` table is left alone: nothing reads it, and the next sync overwrites it.
  *
@@ -74,9 +77,8 @@ async function returnStock(client: PoolClient, storeId: string, orderId: string,
                      WHERE v.id = t.variant_id AND v.product_id = t.product_id AND v.store_id = t.store_id) AS exists,
             EXISTS (SELECT 1 FROM inventory_transactions later
                      WHERE later.store_id = t.store_id AND later.variant_id = t.variant_id
-                       AND later.reason = 'sync_correction'
-                       AND o.shipstation_shipment_id IS NOT NULL
-                       AND later.created_at > o.fulfillment_pushed_at) AS recounted
+                       AND later.reason = 'sync_correction' AND later.sequence > t.sequence) AS recounted,
+            o.shipstation_shipment_id IS NOT NULL AS sent
        FROM order_items oi
        JOIN orders o ON o.id = oi.order_id AND o.store_id = oi.store_id
        LEFT JOIN inventory_transactions t
@@ -90,13 +92,18 @@ async function returnStock(client: PoolClient, storeId: string, orderId: string,
   const notes: string[] = [];
   for (const line of rows) {
     const label = lineLabel({ name: line.name, variantTitle: line.variant_title });
-    if (line.recounted) {
-      notes.push(`${label}: a ShipStation sync has already set its stock since, so it was left alone.`);
-      continue;
-    }
-    if (line.units !== null && !line.exists) {
+    if (line.units === null) continue;
+    if (!line.exists) {
       notes.push(`${label} has been deleted, so its stock could not be put back.`);
-    } else if (line.units !== null) {
+    } else if (line.recounted && line.sent) {
+      notes.push(`${label}: a ShipStation sync has already set its stock since, so it was left alone.`);
+    } else if (line.recounted) {
+      await client.query(
+        `UPDATE inventory_levels SET committed = GREATEST(committed - $3, 0), updated_at = NOW()
+          WHERE store_id = $1 AND variant_id = $2 AND committed > 0`,
+        [storeId, line.variant_id, line.units]
+      );
+    } else {
       await client.query(
         `SELECT post_inventory_movement($1, $2, $3, 'return_to_stock'::inventory_reason, $4, 'order_item', $5, $6, $7, NULL, $8)`,
         [storeId, line.product_id, line.units, line.location_id, line.id, userId, 'Order cancelled', line.variant_id]

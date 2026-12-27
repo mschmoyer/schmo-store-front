@@ -19,6 +19,7 @@
  *   invocation that can outlive a serverless limit.
  */
 
+import { publicMessage } from '@/lib/api/AdminApiError';
 import { db } from '@/lib/database/connection';
 import { getActiveShipStationStores } from '@/lib/shipstation/credentials';
 import { enqueueStoreSync } from '@/lib/shipstation/syncOrchestrator';
@@ -127,8 +128,8 @@ export class BackgroundSyncService {
         operations: [...operations]
       };
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error';
-      console.error(`Failed to schedule ShipStation sync for store ${store.id}:`, message);
+      const message = publicMessage(error, 'The sync could not be scheduled.');
+      console.error(`Failed to schedule ShipStation sync for store ${store.id}:`, error);
 
       return {
         storeId: store.id,

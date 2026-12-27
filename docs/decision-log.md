@@ -1,8 +1,8 @@
 # Decision Log
 
-## 2026-12-25
+## 2026-12-27
 
-### Run your store from Claude or ChatGPT (3.31.0)
+### Run your store from Claude or ChatGPT (3.32.0)
 
 **Problem**: merchants want to check orders and sales, run a sync, and add products or orders from the assistant they
 already use. The admin also had no way to add or cancel an order by hand.
@@ -16,7 +16,8 @@ already use. The admin also had no way to add or cancel an order by hand.
 - [x] SKU problems found by a sync are kept. A queued sync used to find them and drop them
 - [x] A sync started just after a failed page no longer sticks on "running"
 - [x] Two orders placed at the same instant can no longer take the same number
-- [x] A sync no longer puts back stock sold on an open order that ShipStation was never sent
+- [x] Cancelling an order after a sync no longer counts its units twice. The sync has them set aside (3.31.0), so they
+      are freed rather than added
 - [x] A sync and a checkout for the same products could deadlock, and one failed. The sync now locks in checkout's order
 - [x] A crafted `/admin/security?next=` link could put another site behind **Continue**. Found by the sign-in review;
       it was there before this
@@ -44,11 +45,66 @@ can be spent once, so a retry finds the first order instead of making a second.
 double order. They did find a request that froze the server, and stock from hand-added orders coming back at the
 next sync. Both are fixed, with tests.
 
+**One way to keep unsent orders off the shelf.** This and the security audit each fixed that, differently. The audit's
+covers every order and leaves "on hand" matching the shelf, so it stayed. Both together would have counted
+hand-added orders twice.
+
 **A pickup still needs the merchant.** ShipStation is never told, so its count stays high after the order is done.
 We say which items to lower and by how much, before they mark it done. Lowering it through the API would be better.
 
 **The assistant's visitor report will not match Analytics** until the admin's is fixed. A right number beside a wrong
 one beats two wrong ones.
+
+## 2026-12-26
+
+### The rest of the security audit (3.31.0)
+
+- [x] `/_next/image` fetches nothing from other hosts. It would fetch any https address for anyone. Every image now
+      goes through `components/ui/Image.tsx`, which sends other hosts' pictures straight to the browser
+- [x] Uploads lose their location and other camera notes at any size, without re-encoding (`lib/media/metadata.ts`)
+- [x] A store's image library stops at 500 MB
+- [x] Drawing icons, counting product views and recording clicks are limited per address, in Postgres. The limiter
+      stores a hash of the address
+- [x] A late `account.updated` no longer overwrites newer Stripe status, and pressing Connect twice makes one account
+- [x] The stock sync keeps units off the shelf while their order has not reached ShipStation
+- [x] `me+1@` and `m.e@gmail.com` are the same coupon customer as `me@` (migration 053). One address can tie up two uses
+      of a limited coupon, for 45 minutes rather than 70
+- [x] `/api/health` gives the public a status only; the rest needs `CRON_SECRET`
+
+**Outside images are not resized.** Our own resizer limited to addresses a store uses would keep pages lighter, but
+it is more code and compute. Merchants' hosts are usually CDNs already.
+
+**Photographs already uploaded keep their location.** Cleaning them was offered and declined.
+
+### Security audit (3.30.1)
+
+Each item was a failing test or a working attack first, unless marked *(read)*.
+
+- [x] A coupon's limits hold when shoppers pay at once, and the limit per customer is enforced at all. A checkout
+      claims its use with its stock (migration 052). A coupon that no longer applies stops the checkout with a 409
+      rather than charging full price without saying so
+- [x] Script in a product description or post ran as the merchant in the Markdown preview. Both editors now go
+      through `components/ui/MarkdownEditor.tsx`
+- [x] The public blog API returned stored scripts, and posts dated in the future
+- [x] `?next=/.//elsewhere` was accepted as a page of ours
+- [x] Editing or deleting a purchase order while goods were being received erased the receipt and kept the stock
+- [x] A partial refund reported late replaced a full one
+- [x] Four presses at sign-up made up to four stores
+- [x] The sign-up import could be run again over an open shop, over edits and stock. It also used the customs value
+      as the price
+- [x] ShipStation: one order could be sent twice; the stock sync put back units sold while it was asking; saving a
+      setting restored a key replaced meanwhile; two webhook secrets could be issued, one never stored
+- [x] Every AI feature shares one limit per store, counted in Postgres. HS codes are done 50 products at a time
+- [x] Errors no longer quote Postgres. `error-messages.test.ts` guards the routes
+- [x] Coupon values are checked: no negative amounts, nothing over 100%
+- [x] 22 advisories, all in development tools. `npm audit` reports none
+- [x] *(read)* Three scripts now check the database's certificate, and the ShipStation client calls only ShipStation
+- [ ] Owner: check that existing coupons mean their limit per customer. The form's default of 1 did nothing before
+
+**Refused, not discounted anyway.** Honouring a used-up coupon would be kinder to one shopper, but it is what let
+eight have a coupon meant for one.
+
+## 2026-12-25
 
 ### Four faults found while testing the last 20 commits (3.29.1)
 

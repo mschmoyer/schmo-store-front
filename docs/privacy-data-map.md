@@ -8,7 +8,7 @@ Owner decisions live in `src/components/marketing/data/legal.ts`.
 | Account details, password hash | `api/onboarding/account`, `users` |
 | Google profile, no tokens kept; sign-in and security records | **PR 18 only**: `lib/auth/auth.ts`, `lib/auth/events.ts`, migration 044 |
 | ShipStation key or sign-in tokens; deleted on disconnect. No password reaches us | `lib/shipstation/credentials.ts` (`deleteIntegration`) |
-| Shopper details saved before payment | `api/checkout/session` → `checkout_sessions` |
+| Shopper details saved before payment | `api/checkout/session` → `checkout_sessions`, and the email in `coupon_reservations` when a code is used |
 | Full card number never reaches us | Stripe-hosted Checkout, `api/checkout/session`, `api/billing/checkout` |
 | Stripe's payment records are kept whole | `lib/billing/webhook-events.ts` (`webhook_events.payload`) |
 | Order sent to ShipStation | `lib/shipstation/orderPush.ts` |
@@ -19,8 +19,9 @@ Owner decisions live in `src/components/marketing/data/legal.ts`.
 | What an assistant is sent, and that shoppers' details need `customers:read` | `lib/mcp/tools/**` (`customerName` in `orders.ts`), `lib/mcp/server.ts` |
 | A connection ends after 90 days or on disconnect. Its row is deleted 90 days later, and each call after 90 | `lib/auth/oauth/tokens.ts` (`CONNECTION_DAYS`), `lib/mcp/connections.ts`, `lib/auth/purge.ts`, run by `api/cron/coupon-sweep` |
 | Orders a merchant adds by hand | `lib/billing/manual-orders/**`. A priced preview also holds the shopper's details, in `manual_order_quotes`. One that was never added is deleted by the first daily run a day after it lapses (`deleteLapsedQuotes`) |
-| YouTube or Vimeo only after play is pressed. A linked video file or image loads from its own host | `store/sections/VideoFacade.tsx`, `lib/storefront-theme/video.ts`, `next.config.ts` CSP |
+| YouTube or Vimeo only after play is pressed. A linked video file or image loads from its own host | `components/ui/Image.tsx`, `store/sections/VideoFacade.tsx`, `lib/storefront-theme/video.ts`, `next.config.ts` CSP |
 | Not in the policy: importing a web page contacts that site from our server, and its images load in the merchant's browser without a referrer. Nothing about the merchant is sent | `lib/net/public-fetch.ts`, `components/admin/catalog/from-page/PageImages.tsx` |
+| Where and when a photograph was taken is removed on upload. Photographs uploaded before 3.31.0 keep it | `lib/media/metadata.ts` |
 | Application servers in the US | `vercel.json` (`iad1`) |
 
 ## Gaps between the code and any policy

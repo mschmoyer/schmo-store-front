@@ -16,6 +16,7 @@
  * duplicated, so saving a key twice does not get two deliveries per event.
  */
 
+import { publicMessage } from '@/lib/api/AdminApiError';
 import type { NextRequest } from 'next/server';
 import { db } from '@/lib/database/connection';
 import { shipStationFetch, type ShipStationFetchOptions } from './client';
@@ -139,7 +140,8 @@ export async function registerStoreWebhook(
     if (firstId) await persistRegistration(storeId, firstId);
     return { ok: true, webhookId: firstId, webhookUrl: url, reused: created === 0 };
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : 'Webhook registration failed' };
+    console.error(`ShipStation webhook registration failed for store ${storeId}:`, error);
+    return { ok: false, error: publicMessage(error, 'Webhook registration failed') };
   }
 }
 

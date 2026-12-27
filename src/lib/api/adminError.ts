@@ -41,7 +41,7 @@ const PG_MESSAGES: Record<string, { status: number; message: string }> = {
  * code can throw one without dragging `next/server` along. Re-exported here for callers that need
  * both it and the response builder.
  */
-export { AdminApiError } from './AdminApiError';
+export { AdminApiError, publicMessage } from './AdminApiError';
 
 import { AdminApiError } from './AdminApiError';
 

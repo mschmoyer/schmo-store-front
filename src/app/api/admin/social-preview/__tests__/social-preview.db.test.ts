@@ -10,6 +10,7 @@ jest.mock('../../../../../lib/social-preview/render', () => ({ renderStoreCard: 
 
 import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { uniqueGif } from '@/lib/media/test-support/gif';
 
 import { SESSION_TTL_SECONDS, setSessionCookie } from '@/lib/auth/session-cookie';
 import { db } from '@/lib/database/connection';
@@ -71,7 +72,7 @@ async function addProduct(
 
 /** Store a distinct 1x1 image. */
 async function upload(shop: Shop): Promise<string> {
-  const bytes = new TextEncoder().encode(`GIF89a\x01\x00\x01\x00${randomUUID()}`);
+  const bytes = uniqueGif();
   const { media } = await storeMedia(shop.storeId, new File([bytes], 'a.gif'), shop.userId);
   return media.id as string;
 }

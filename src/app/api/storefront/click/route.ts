@@ -41,7 +41,7 @@
  * traffic or bend their conversion funnel by posting `add_to_cart` and `checkout_start`. A
  * two-window in-process rate limit runs *before* the store lookup, so an abusive client costs no
  * database work. Its limits — and the fact that it is per-instance rather than global — are
- * documented on `createClickRateLimiter`.
+ * documented on `createClickRateLimiter`. A daily limit counted in Postgres backs it up.
  *
  * The interesting logic — validation, IP hashing, bot and device classification — lives in
  * `src/lib/analytics/storefront-clicks.ts` behind injected boundaries, so it is unit-tested for
@@ -54,8 +54,10 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 
+import { consumeRateLimit } from '@/lib/auth/rate-limit';
 import { db } from '@/lib/database/connection';
 import {
+  RATE_LIMIT_PER_DAY,
   clientIpFromHeaders,
   hasPrivacySignal,
   recordStorefrontClick,
@@ -153,7 +155,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         country: request.headers.get('x-vercel-ip-country'),
         privacySignal: hasPrivacySignal(request.headers),
       },
-      { resolveStoreId, insertEvent },
+      {
+        resolveStoreId,
+        insertEvent,
+        withinDailyLimit: async (key) => (await consumeRateLimit(`click:${key}`, RATE_LIMIT_PER_DAY, 86_400)).ok,
+      },
     );
 
     /*

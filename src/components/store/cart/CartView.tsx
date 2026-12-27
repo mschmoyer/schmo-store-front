@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import Image from 'next/image';
+import Image from '@/components/ui/Image';
 import Link from 'next/link';
 import { IconInfoCircle, IconMinus, IconPlus } from '@tabler/icons-react';
 

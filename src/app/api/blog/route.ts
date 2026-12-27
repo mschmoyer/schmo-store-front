@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
     
     // Extract filter parameters
     const filters: BlogFilters = {
-      status: 'published', // Only return published posts for public API
+      liveOnly: true,
       category: searchParams.get('category') || undefined,
       tag: searchParams.get('tag') || undefined,
       search: searchParams.get('search') || undefined,

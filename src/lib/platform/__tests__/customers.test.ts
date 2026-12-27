@@ -372,8 +372,10 @@ describe('listCustomers', () => {
   });
 
   it('agrees with itself: summing every page reproduces `totals`', async () => {
-    const base = normalizeCustomerListParams({ pageSize: '2', sort: 'gmv', dir: 'desc' });
+    // Only this file's two stores: other suites add and remove stores while this one is paging.
+    const base = normalizeCustomerListParams({ q: 'zz-platform-', pageSize: '1', sort: 'gmv', dir: 'desc' });
     const first = await listCustomers(base);
+    expect(first.pagination.totalPages).toBeGreaterThan(1);
 
     let seen = 0;
     let orders = 0;

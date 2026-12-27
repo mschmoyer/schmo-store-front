@@ -21,7 +21,7 @@
  */
 
 import * as React from 'react';
-import Image from 'next/image';
+import Image from '@/components/ui/Image';
 import {
   IconAlertTriangle,
   IconArrowLeft,
@@ -439,7 +439,8 @@ export function CheckoutView({
             quantity: line.quantity,
           })),
           previousHoldId: readHold(storeId),
-          couponCode: appliedCode,
+          // A code the page already said does not apply is not part of what they agreed to pay.
+          couponCode: quote?.couponRejected ? null : appliedCode,
           shippingMethod,
           customer: {
             firstName: form.firstName.trim(),
@@ -471,6 +472,11 @@ export function CheckoutView({
 
       if (json.fieldErrors) setFormErrors(json.fieldErrors as FormErrors);
       if (json.code === 'CART_CHANGED') await refreshQuote();
+      if (json.code === 'COUPON_UNAVAILABLE') {
+        removeCoupon();
+        setSubmitError(`${json.error} We took it off, so check the new total before you pay.`);
+        return;
+      }
 
       setSubmitError(json.message ?? json.error ?? 'We could not start checkout.');
     } catch {
