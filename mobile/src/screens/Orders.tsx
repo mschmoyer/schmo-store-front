@@ -50,7 +50,7 @@ export function Orders({ store, refresh, onSwitch, onView, onOpen, filter, onFil
   return (
     <>
       <TopBar name={store.name} logoUrl={store.logoUrl} onSwitch={onSwitch} onView={onView}>
-        <Search label="Name, order or tracking number" onSearch={setSearch} />
+        <Search label="Name, order or tracking #" onSearch={setSearch} />
         <Chips options={FILTERS} value={filter} onPick={onFilter} />
       </TopBar>
       <Scroll onRefresh={pull} onEnd={list.more} className="pad" key={`${filter}:${search}`}>

@@ -2,9 +2,9 @@
   "appId": "com.rebelshops.admin",
   "appName": "RebelShops",
   "webDir": "dist",
-  "ios": { "contentInset": "never", "backgroundColor": "#111214" },
+  "ios": { "contentInset": "never", "backgroundColor": "#081923" },
   "plugins": {
-    "SplashScreen": { "launchAutoHide": false, "backgroundColor": "#111214" },
+    "SplashScreen": { "launchAutoHide": false, "backgroundColor": "#081923" },
     "PushNotifications": { "presentationOptions": ["banner", "list", "sound"] }
   }
 }

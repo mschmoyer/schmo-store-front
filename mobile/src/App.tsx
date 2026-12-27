@@ -24,7 +24,7 @@ import { type OrderFilter, Orders } from './screens/Orders';
 import { Product } from './screens/Product';
 import { Products } from './screens/Products';
 import { StoreTab } from './screens/Store';
-import { Logo, Sheet, type Tab, TabBar, TopBar } from './ui';
+import { Brand, Logo, Sheet, type Tab, TabBar, TopBar } from './ui';
 
 /** What every tab is given. */
 export interface TabProps {
@@ -75,8 +75,6 @@ function Shop({ store, stores, startAt, refresh, permission, onAllow, onPick, on
     setPage({ kind: 'order', id: startAt });
     onOpened();
   }, [startAt, onOpened]);
-
-  useEffect(() => statusBar(page && !switching ? 'light' : 'dark'), [page, switching]);
 
   useEffect(() => {
     if (!message) return undefined;
@@ -247,12 +245,9 @@ export function App(): ReactElement {
   setStore(store?.id ?? null);
 
   const showsShop = store !== undefined && (permission !== 'ask' || asked);
-  const onDark = !ready || phase === 'signed-out' || (store !== undefined && !showsShop);
-  useEffect(() => {
-    if (!showsShop) statusBar(onDark ? 'dark' : 'light');
-  }, [showsShop, onDark]);
+  useEffect(() => statusBar('dark'), []);
 
-  if (!ready) return <div className="app" style={{ background: 'var(--ink)' }} role="status" aria-label="Starting" />;
+  if (!ready) return <div className="app starting" role="status" aria-label="Starting"><Brand /></div>;
   if (phase === 'signed-out') {
     return (
       <div className="app">

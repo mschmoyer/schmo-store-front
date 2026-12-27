@@ -61,10 +61,10 @@ export function Home({ home, header, onOrder, onProduct, onOrders, onProducts }:
       <Scroll onRefresh={home.reload} className="pad">
         <Loaded from={home}>
           {(data) => (
-            <div className="stack">
+            <div className="stack overview">
               {data.store.toShip === 0 ? (
                 <section className="empty">
-                  <IconCircleCheck size={56} stroke={1.5} color="var(--good-solid)" aria-hidden="true" />
+                  <IconCircleCheck size={56} stroke={1.5} color="var(--good)" aria-hidden="true" />
                   <h2>{data.lastShippedAt ? 'Everything’s shipped' : 'Ready for your first order'}</h2>
                   <p>{data.lastShippedAt ? `Your last order went out ${ago(data.lastShippedAt)}.` : 'Share your store to get it in front of people.'}</p>
                   <button type="button" className="btn outline" onClick={() => share(data.store.name, data.store.url)}>
@@ -73,7 +73,7 @@ export function Home({ home, header, onOrder, onProduct, onOrders, onProducts }:
                   </button>
                 </section>
               ) : (
-                <section>
+                <section className="panel">
                   <div className="section-head">
                     <h2>{count(data.store.toShip, 'order')} to ship</h2>
                     <button type="button" className="link" onClick={() => onOrders('unshipped')}>See all</button>
@@ -100,7 +100,7 @@ export function Home({ home, header, onOrder, onProduct, onOrders, onProducts }:
                 </section>
               )}
               {data.runningLow.length > 0 ? (
-                <section>
+                <section className="panel">
                   <div className="section-head">
                     <h2>
                       {[data.outCount ? `${data.outCount} sold out` : '', data.lowCount ? `${data.lowCount} low` : ''].filter(Boolean).join(', ')}

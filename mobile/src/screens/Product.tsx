@@ -64,8 +64,8 @@ function AdjustStock({ product, variant, synced, onClose, onSaved }: {
       <p className="plain" style={{ fontSize: 15 }}>{product.name}{variant.title ? `, ${variant.title}` : ''}</p>
       <div className="stepper">
         <button type="button" aria-label="One fewer" disabled={next <= 0} onClick={() => set(next - 1)}><IconMinus size={28} /></button>
-        <div style={{ textAlign: 'center' }}>
-          <input className="num" inputMode="numeric" aria-label="In stock" value={text}
+        <div className="quantity">
+          <input className="num" style={{ fontSize: text.length > 3 ? 38 : undefined }} inputMode="numeric" aria-label="In stock" value={text}
             onFocus={(event) => event.target.select()}
             onChange={(event) => setText(event.target.value.replace(/\D/g, '').slice(0, 6))} />
           <div className={`state ${change > 0 ? 'good' : change < 0 ? 'bad' : 'plain'}`} style={{ fontSize: 15 }} aria-live="polite">
@@ -133,15 +133,15 @@ export function Product({ id, store, refresh, synced, onBack, onChanged, say }: 
       <Scroll onRefresh={product.reload}>
         <div className="hero">
           <Thumb src={data?.imageUrl ?? null} alt={data?.name ?? ''} />
-          <button type="button" className="icon-btn float" style={{ left: 14 }} onClick={onBack} aria-label="Back"><IconChevronLeft size={25} /></button>
+          <button type="button" className="icon-btn float" onClick={onBack} aria-label="Back"><IconChevronLeft size={25} /></button>
           {data?.isActive ? (
-            <button type="button" className="float strong" style={{ right: 14, padding: '0 16px', display: 'flex', gap: 8, alignItems: 'center', fontSize: 15 }}
+            <button type="button" className="float strong"
               onClick={() => openPage(`${store.url}/product/${data.slug || data.id}`)}>
               <IconEye size={19} aria-hidden="true" />View in store
             </button>
           ) : null}
         </div>
-        <div style={{ padding: '20px 20px 28px' }}>
+        <div className="product-info">
           <Loaded from={product} rows={4}>
             {(p) => (
               <div className="stack">
@@ -168,7 +168,7 @@ export function Product({ id, store, refresh, synced, onBack, onChanged, say }: 
                           aria-label={`${variant.title ?? variant.sku ?? 'Option'}, ${variant.stock} ${word}. Adjust stock`}>
                           <span className="grow"><span className="strong truncate">{variant.title ?? variant.sku}</span><span className="small dim">Low at {variant.lowAt}</span></span>
                           <span className={`end ${tone}`} style={{ gap: 0 }}><span className="display num" style={{ fontSize: 20 }}>{variant.stock}</span><span className="state">{word}</span></span>
-                          <IconChevronRight size={18} color="#8a8e96" aria-hidden="true" />
+                          <IconChevronRight size={18} className="dim" aria-hidden="true" />
                         </button>
                       );
                     })}

@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
@@ -10,6 +11,10 @@ export default defineConfig({
   // Capacitor serves the bundle from its own origin's root.
   base: './',
   build: { target: 'safari15', outDir: 'dist', emptyOutDir: true },
-  server: { port: 5199, strictPort: true, proxy },
+  server: {
+    port: 5199, strictPort: true, proxy,
+    // The app and the system sign-in sheet share the generated brand assets.
+    fs: { allow: ['.', fileURLToPath(new URL('../public/brand', import.meta.url))] },
+  },
   preview: { port: 5199, strictPort: true, proxy },
 });

@@ -51,6 +51,7 @@ server other than rebelshops.com, set `VITE_API_ORIGIN` to its https address fir
 
 Run `node mobile/tools/ios-artwork.cjs` from the repository root after changing the brand. It uses the root
 dependencies to draw the three icon appearances and the launch artwork in `mobile/ios/App/App/Assets.xcassets`.
+It also writes `public/brand/app-{field,lockup}.svg` for the bundled screens and the mobile sign-in sheet.
 Commit the generated files. Both iOS and Capacitor use `LaunchScreen.storyboard`. Check iPhone portrait and
 iPad portrait, landscape and narrow windows.
 

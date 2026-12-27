@@ -10,14 +10,19 @@ import {
 import { mediaUrl } from '../lib/api';
 import { buzz } from '../lib/native';
 import type { Resource } from '../lib/useResource';
+import lockup from '../../../public/brand/app-lockup.svg';
+
+export function Brand(): ReactElement {
+  return <img className="brand" width={192} height={150} src={lockup} alt="RebelShops" />;
+}
 
 /** The R from `public/brand/mark.svg`. */
 export function Mark({ size, className, viewBox = '0 0 86 100' }: { size?: number; className?: string; viewBox?: string }): ReactElement {
   return (
-    <svg className={className} width={size} height={size} viewBox={viewBox} fill="none" stroke="#fff" strokeWidth="19.4" aria-hidden="true">
+    <svg className={className} width={size} height={size} viewBox={viewBox} fill="none" stroke="currentColor" strokeWidth="19.4" aria-hidden="true">
       <path d="M9.7 0V100" />
       <path d="M9.7 9.7H62.3L75.3 22.7V38.3L62.3 51.3H9.7" />
-      <path d="M24 61H50L86 100H60Z" fill="#fff" stroke="none" />
+      <path d="M24 61H50L86 100H60Z" fill="currentColor" stroke="none" />
     </svg>
   );
 }

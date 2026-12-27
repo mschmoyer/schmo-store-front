@@ -19,7 +19,7 @@ function Link({ icon: Icon, label, hint, warn, onClick }: {
     <button type="button" className="row" onClick={onClick} style={{ gap: 14 }}>
       <Icon size={23} />
       <span className="grow"><span className="strong">{label}</span>{hint ? <span className={`small ${warn ? 'warn' : 'dim'}`}>{hint}</span> : null}</span>
-      <IconChevronRight size={18} color="#8a8e96" aria-hidden="true" />
+      <IconChevronRight size={18} className="dim" aria-hidden="true" />
     </button>
   );
 }

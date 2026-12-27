@@ -105,8 +105,15 @@ function launch() {
     glyph(WORD, 1, 384, 394, '#fffaf1'),
     '<path d="M190 574L350 572V576ZM578 574L418 572V576ZM384 560L398 574L384 588L370 574Z" fill="#e5c292"/>',
   ].join('\n');
-  writeFileSync(join(catalog, 'Splash.imageset', 'RebelShops.svg'), svg(192, 150, '768 600', art));
-  writeFileSync(join(catalog, 'LaunchField.imageset', 'LaunchField.svg'), svg(512, 512, '1024 1024', field(ink, true)));
+  const lockup = svg(192, 150, '768 600', art);
+  writeFileSync(join(catalog, 'Splash.imageset', 'RebelShops.svg'), lockup);
+  const background = svg(512, 512, '1024 1024', field(ink, true));
+  writeFileSync(join(catalog, 'LaunchField.imageset', 'LaunchField.svg'), background);
+
+  // Shared by the bundled screens and the web sign-in sheet (deployed without mobile/).
+  const brand = join(__dirname, '../../public/brand');
+  writeFileSync(join(brand, 'app-lockup.svg'), lockup);
+  writeFileSync(join(brand, 'app-field.svg'), background.replace('<svg ', '<svg preserveAspectRatio="none" '));
 }
 
 launch();

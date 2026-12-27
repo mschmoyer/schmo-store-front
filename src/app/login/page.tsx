@@ -39,6 +39,7 @@ interface LoginPageProps {
 export default async function LoginPage({ searchParams }: LoginPageProps): Promise<React.ReactElement> {
   const params = await searchParams;
   const next = safeReturnPath(params.next, '/admin');
+  const fromApp = next.startsWith('/api/auth/mobile/authorize?');
   const error = typeof params.error === 'string' ? (ERRORS[params.error] ?? DEFAULT_ERROR) : null;
 
   // Not when `next` was given: a caller sending someone here from a page they already had open means
@@ -47,14 +48,14 @@ export default async function LoginPage({ searchParams }: LoginPageProps): Promi
   if (session) redirect(session.storeId ? '/admin' : '/create-store');
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-mobile-auth={fromApp || undefined}>
       <header className={styles.masthead}>
         <Link href="/" className={styles.brand} aria-label="RebelShops home">
           <Image
-            src="/brand/logo-horizontal.svg"
+            src={fromApp ? '/brand/app-lockup.svg' : '/brand/logo-horizontal.svg'}
             alt="RebelShops"
-            width={134}
-            height={22}
+            width={fromApp ? 192 : 134}
+            height={fromApp ? 150 : 22}
             priority
             className={styles.brandMark}
           />
@@ -63,7 +64,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps): Promi
 
       <main className={styles.main}>
         <div className={styles.card}>
-          <span className={styles.eyebrow}>Welcome back</span>
+          {!fromApp ? <span className={styles.eyebrow}>Welcome back</span> : null}
           <h1 className={styles.title}>Sign in</h1>
           <p className={styles.subtitle}>
             Use the Google account for the email on your store. We don’t use passwords.

@@ -118,7 +118,7 @@ export function Order({ id, store, refresh, synced, onBack, onChanged }: {
                         {o.shipped_at ? <div className="small plain">Shipped {when(o.shipped_at)}</div> : null}
                       </div>
                     </div>
-                    <div className="mono selectable" style={{ fontSize: 16, color: 'var(--ink)', overflowWrap: 'anywhere' }}>{o.tracking_number}</div>
+                    <div className="mono selectable" style={{ fontSize: 16, overflowWrap: 'anywhere' }}>{o.tracking_number}</div>
                     <div className={o.tracking_url ? 'pair' : ''}>
                       <button type="button" className="btn outline short"
                         onClick={() => void copy(o.tracking_number ?? '').then(() => { buzz.tap(); setCopied(true); setTimeout(() => setCopied(false), 2000); })}>
