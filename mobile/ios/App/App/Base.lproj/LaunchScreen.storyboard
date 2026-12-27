@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="17132" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="01J-lp-oVM">
+    <device id="retina4_7" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <deployment identifier="iOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="17105"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <scenes>
+        <!--View Controller-->
+        <scene sceneID="EHf-IW-A2E">
+            <objects>
+                <viewController id="01J-lp-oVM" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="snD-IY-ifK">
+                        <rect key="frame" x="0.0" y="0.0" width="375" height="667"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleToFill" image="LaunchField" translatesAutoresizingMaskIntoConstraints="NO" id="bgF-70-rsA">
+                                <rect key="frame" x="0.0" y="0.0" width="375" height="667"/>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="Splash" translatesAutoresizingMaskIntoConstraints="NO" id="mRk-25-rsA">
+                                <rect key="frame" x="97.5" y="263.1875" width="180" height="140.625"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" relation="lessThanOrEqual" constant="256" id="cap-01-rsA"/>
+                                    <constraint firstAttribute="width" secondItem="mRk-25-rsA" secondAttribute="height" multiplier="32:25" id="rat-02-rsA"/>
+                                </constraints>
+                            </imageView>
+                        </subviews>
+                        <color key="backgroundColor" red="0.0666666667" green="0.0705882353" blue="0.0784313725" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                        <constraints>
+                            <constraint firstItem="bgF-70-rsA" firstAttribute="top" secondItem="snD-IY-ifK" secondAttribute="top" id="bgT-71-rsA"/>
+                            <constraint firstItem="bgF-70-rsA" firstAttribute="bottom" secondItem="snD-IY-ifK" secondAttribute="bottom" id="bgB-72-rsA"/>
+                            <constraint firstItem="bgF-70-rsA" firstAttribute="leading" secondItem="snD-IY-ifK" secondAttribute="leading" id="bgL-73-rsA"/>
+                            <constraint firstItem="bgF-70-rsA" firstAttribute="trailing" secondItem="snD-IY-ifK" secondAttribute="trailing" id="bgR-74-rsA"/>
+                            <constraint firstItem="mRk-25-rsA" firstAttribute="centerX" secondItem="snD-IY-ifK" secondAttribute="centerX" id="ctr-03-rsA"/>
+                            <constraint firstItem="mRk-25-rsA" firstAttribute="centerY" secondItem="snD-IY-ifK" secondAttribute="centerY" id="ctr-04-rsA"/>
+                            <constraint firstItem="mRk-25-rsA" firstAttribute="width" secondItem="snD-IY-ifK" secondAttribute="width" multiplier="0.48" priority="999" id="wid-05-rsA"/>
+                            <constraint firstItem="mRk-25-rsA" firstAttribute="height" relation="lessThanOrEqual" secondItem="snD-IY-ifK" secondAttribute="height" multiplier="0.5" id="hgt-06-rsA"/>
+                        </constraints>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="iYj-Kq-Ea1" userLabel="First Responder" sceneMemberID="firstResponder"/>
+            </objects>
+            <point key="canvasLocation" x="53" y="375"/>
+        </scene>
+    </scenes>
+    <resources>
+        <image name="LaunchField" width="512" height="512"/>
+        <image name="Splash" width="192" height="150"/>
+    </resources>
+</document>

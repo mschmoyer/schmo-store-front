@@ -136,6 +136,9 @@ export const ORDER_LIST_SELECT = `
     ${ORDER_HELD_SQL} AS is_held,
     o.fulfillment_hold_reason,
     (CURRENT_DATE - o.created_at::date) AS age_days,
+    (SELECT pic.product_image_url FROM order_items pic
+      WHERE pic.order_id = o.id AND pic.store_id = o.store_id AND pic.product_image_url IS NOT NULL
+      ORDER BY pic.created_at, pic.id LIMIT 1) AS image_url,
     COALESCE(SUM(oi.quantity), 0)       AS item_count
   FROM orders o
   LEFT JOIN order_items oi ON oi.order_id = o.id
@@ -166,6 +169,7 @@ export interface OrderListRow {
   is_held: boolean;
   fulfillment_hold_reason: string | null;
   age_days: string | number;
+  image_url: string | null;
   item_count: string | number;
 }
 
@@ -189,6 +193,8 @@ export interface AdminOrderListItem {
   shippedAt: string | null;
   ageDays: number;
   itemCount: number;
+  /** Picture of the first line that has one, as it was when ordered. */
+  imageUrl: string | null;
   /** Unshipped and past {@link AGEING_THRESHOLD_DAYS}. Drives the row warning. */
   isAgeing: boolean;
   /** Paid and unshipped, but ShipStation does not have it. See {@link NOT_IN_SHIPSTATION_SQL}. */
@@ -226,6 +232,7 @@ export function mapOrderListRow(row: OrderListRow): AdminOrderListItem {
     shippedAt: row.shipped_at ? new Date(row.shipped_at).toISOString() : null,
     ageDays,
     itemCount: Number(row.item_count) || 0,
+    imageUrl: row.image_url,
     isAgeing: unshipped && ageDays > AGEING_THRESHOLD_DAYS,
     notInShipStation: row.not_in_shipstation === true,
     holdReason: row.is_held === true ? row.fulfillment_hold_reason : null,

@@ -7,6 +7,7 @@ import { DevLogin, GoogleButton } from '@/components/auth';
 import { getGoogleCredentials, isDevLoginEnabled } from '@/lib/auth/env';
 import { safeReturnPath } from '@/lib/auth/request-origin';
 import { getSessionFromHeaders } from '@/lib/auth/session';
+import appSkin from '@/components/auth/AppSignIn.module.css';
 import styles from './Login.module.css';
 
 export const metadata: Metadata = { title: 'Sign in' };
@@ -39,6 +40,8 @@ interface LoginPageProps {
 export default async function LoginPage({ searchParams }: LoginPageProps): Promise<React.ReactElement> {
   const params = await searchParams;
   const next = safeReturnPath(params.next, '/admin');
+  const fromApp = next.startsWith('/api/auth/mobile/authorize?');
+  const cls = (name: string): string => (fromApp ? `${styles[name]} ${appSkin[name]}` : styles[name]);
   const error = typeof params.error === 'string' ? (ERRORS[params.error] ?? DEFAULT_ERROR) : null;
 
   // Not when `next` was given: a caller sending someone here from a page they already had open means
@@ -47,23 +50,23 @@ export default async function LoginPage({ searchParams }: LoginPageProps): Promi
   if (session) redirect(session.storeId ? '/admin' : '/create-store');
 
   return (
-    <div className={styles.page}>
-      <header className={styles.masthead}>
+    <div className={cls('page')} data-mobile-auth={fromApp || undefined}>
+      <header className={cls('masthead')}>
         <Link href="/" className={styles.brand} aria-label="RebelShops home">
           <Image
-            src="/brand/logo-horizontal.svg"
+            src={fromApp ? '/brand/app-lockup.svg' : '/brand/logo-horizontal.svg'}
             alt="RebelShops"
-            width={134}
-            height={22}
+            width={fromApp ? 192 : 134}
+            height={fromApp ? 150 : 22}
             priority
-            className={styles.brandMark}
+            className={cls('brandMark')}
           />
         </Link>
       </header>
 
-      <main className={styles.main}>
-        <div className={styles.card}>
-          <span className={styles.eyebrow}>Welcome back</span>
+      <main className={cls('main')}>
+        <div className={cls('card')}>
+          {!fromApp ? <span className={styles.eyebrow}>Welcome back</span> : null}
           <h1 className={styles.title}>Sign in</h1>
           <p className={styles.subtitle}>
             Use the Google account for the email on your store. We don’t use passwords.
@@ -85,7 +88,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps): Promi
 
           {isDevLoginEnabled() ? <DevLogin next={next} /> : null}
 
-          <p className={styles.footer}>
+          <p className={cls('footer')}>
             No store yet? <Link href="/create-store">Start for $1</Link>
           </p>
         </div>

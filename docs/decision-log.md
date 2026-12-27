@@ -1,5 +1,25 @@
 # Decision Log
 
+## 2026-12-27
+
+### An iPhone app for merchants (3.33.0)
+
+- [x] `mobile/`: today's sales, orders, stock, store switching and alerts, on Capacitor with its screens bundled
+- [x] Sign-in is the website's own, in the system sheet, ending in a one-time code (migration 057)
+- [x] An alert when an order is paid, and when a paid order cannot reach ShipStation. Sent from `job_queue`, so a
+      failed one is retried and a repeated webhook does not buzz twice
+- [x] `/api/cron/sync` is scheduled again, daily, and runs what it enqueues. Since October a store nobody visited was
+      never synced
+- [ ] APNs key in Vercel, App ID with push, first TestFlight build
+- [ ] Before a public App Store release: a second sign-in option beside Google (guideline 4.8), and account deletion
+      (guideline 5.1.1)
+- [ ] Orders from other channels in ShipStation are not imported, so they do not alert
+
+**Alerts never name the shopper.** They show on a locked phone and pass through Apple.
+
+**The app's session lasts 90 days, not seven.** Alerts stop when it ends, and a phone has its own lock. Whatever
+needs a second step on the website still needs one, so the app does none of it.
+
 ## 2026-12-26
 
 ### The rest of the security audit (3.31.0)

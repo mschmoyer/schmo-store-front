@@ -144,7 +144,7 @@ Catalogue in ──────────────────────�
           → sync.runSyncPage(operation, page) → shipStationFetch → one transaction
           → on success, enqueues the next page; on the last page, closes the run
   Vercel Cron (daily 08:20 UTC) → /api/jobs/process → processJobs() unscoped — safety net
-  Operator POST /api/cron/sync → runFullSync() — every store; NOT scheduled any more
+  Vercel Cron (daily 08:05 UTC) → /api/cron/sync → runFullSync() — every store, then drains the queue for 4 min
   Admin "Sync" button → POST /api/admin/sync/* → manualSync.runManualSync()
       → the same sync.runSyncPage writers, looped inside the request, bounded
       → this path does NOT use the queue, so it does not wait for any drain
@@ -173,7 +173,7 @@ Production Postgres is Neon, which scales to zero after ~5 idle minutes. Until 2
 nobody was looking at. Now work is driven by events:
 
 - **A storefront view** refreshes that store, after the response, at most once per
-  `STORE_REFRESH_INTERVAL_MINUTES`. A store nobody visits is not synced — by design.
+  `STORE_REFRESH_INTERVAL_MINUTES`. A store nobody visits waits for the daily `/api/cron/sync`.
 - **A request that enqueues store-scoped work** drains that store's queue after responding, via
   `scheduleStoreDrain` in `src/lib/services/afterResponse.ts`. **If you add a route that enqueues
   a job, add the drain**, or the job waits for the next visit or the daily cron.
@@ -250,7 +250,7 @@ cannot catch.
 | POST | `/api/admin/sync/{products,inventory,warehouses,inventory-warehouses,inventory-locations,shipments}` | merchant session | One operation. All six are `createSyncRoute(...)` — a name and an operation, nothing else. `shipments` is the only one that writes to `orders`; the admin orders list's Refresh button posts it. |
 | POST | `/api/admin/orders/[id]/push` | merchant session | Send one paid order now; returns ShipStation's own reason on failure. |
 | GET/POST | `/api/admin/sync/status` | merchant session | `sync_logs` history and aggregate statistics. |
-| GET/POST | `/api/cron/sync` | `Authorization: Bearer $CRON_SECRET` (or `SYNC_AUTH_TOKEN`) | **Schedules**, does not execute. Enqueues one job per store per operation. **No longer on a cron** — operator trigger only; per-store sync now comes from storefront visits. |
+| GET/POST | `/api/cron/sync` | `Authorization: Bearer $CRON_SECRET` (or `SYNC_AUTH_TOKEN`) | Daily. Enqueues one job per store per operation, then runs the queue for up to 240 s. Between runs, per-store sync comes from storefront visits. |
 | GET/POST | `/api/jobs/process` | `Authorization: Bearer $CRON_SECRET` | Drains `job_queue`, unscoped. 25 jobs/batch, 50 s work budget. **Daily** safety-net cron (08:20 UTC); store-scoped drains happen in `after()` on the requests that enqueue. |
 | — | `/store/[storeSlug]` (layout) | none (public storefront) | Not an API route, but it is the main sync trigger: `after()` → `refreshStoreIfStale(store.id)`. |
 | GET/POST | `/api/admin/integrations/monitoring` | merchant session | Health, metrics, queue stats, retry hatch. |
@@ -329,7 +329,7 @@ run that dies at page 37 resumes at 38.
 
 Two callers, one set of writers:
 
-- **Queued** — `refreshStoreIfStale` (or an operator's `/api/cron/sync`) enqueues; the store's
+- **Queued** — `refreshStoreIfStale` (or the daily `/api/cron/sync`) enqueues; the store's
   `after()` drain, or the daily `/api/jobs/process`, runs one page per job.
 - **Manual** — `/api/admin/sync/*` loops the same `runSyncPage` inline, capped at `PAGE_CAP` (50)
   pages per operation and `DEFAULT_BUDGET_MS` (240 s, inside the 300 s `maxDuration` from

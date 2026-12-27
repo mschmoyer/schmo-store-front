@@ -4,7 +4,7 @@
  * Manual trigger for the ShipStation background sync.
  *
  * In production this job runs on Vercel Cron (see the `crons` block in
- * vercel.json, which hits `/api/cron/sync` hourly). This script exists so an
+ * vercel.json, which hits `/api/cron/sync` daily). This script exists so an
  * operator can run the same job on demand. It contains no sync logic of its
  * own — the implementation lives in `src/app/api/cron/_lib/sync-job.ts`.
  *
