@@ -252,6 +252,7 @@ Declared in `vercel.json`:
 | `/api/jobs/process`             | `20 8 * * *` (daily 08:20) | Safety-net drain of `job_queue`, unscoped: NULL-`store_id` jobs, elapsed retries, stores nobody visited |
 | `/api/cron/inventory-snapshot`  | `25 8 * * *` (daily 08:25) | Today's inventory snapshot for every active store that does not have one yet |
 | `/api/cron/coupon-sweep`        | `30 8 * * *` (daily 08:30) | Releases signup-coupon reservations nobody converted |
+| `/api/cron/sync`                | `5 8 * * *` (daily 08:05)  | Syncs every connected store with ShipStation, visited or not |
 | `/api/cron/media-sweep`         | `35 8 * * *` (daily 08:35) | Marks uploaded images nothing uses, and deletes those still unused 7 days later |
 
 **Why everything is daily and clustered.** Production Postgres is Neon, which
@@ -262,16 +263,17 @@ freshness is driven by traffic instead: a storefront view runs
 drain that store's queue, enqueue a ShipStation sync if the last one is over an
 hour old, snapshot inventory if today's is missing), and any request that
 enqueues store-scoped work (Stripe webhook, free checkout, ShipStation webhook)
-drains that store's queue after responding. The three crons sit within ten
-minutes of each other so the database wakes once a day for them.
+drains that store's queue after responding. The crons sit within half an
+hour of each other so the database wakes once a day for them.
 
-`/api/cron/sync` is **no longer scheduled**. The route remains for operators
-(see 6.3); jobs it enqueues are drained by the next visit to each store, the
-daily drain, or a manual `POST /api/jobs/process`.
+`/api/cron/sync` was unscheduled then, and came back **once a day** on
+2026-12-27: a store nobody visits otherwise never learns its stock, and the
+iPhone app shows it. It runs what it enqueues, for up to four minutes. What is
+left goes to the next visit to each store or the daily drain.
 
 > **Plan limits.** Hobby allows daily-granularity crons only, and fires each
 > one at an arbitrary minute within its hour — the ten-minute clustering above
-> only holds on Pro. All three schedules are daily, so they are valid on Hobby.
+> only holds on Pro. All schedules are daily, so they are valid on Hobby.
 
 Cron jobs only run on the **production** deployment. They are not triggered on
 previews.
@@ -286,7 +288,7 @@ invocation. The routes verify it with a constant-time comparison and:
   they never default open.
 
 `SYNC_AUTH_TOKEN` is an older name for the same thing, still accepted. No bearer token signs in as a
-user: sessions are cookie-only.
+user. The iPhone app's sessions are bearer tokens too, signed and stored like the website's (docs/authentication.md).
 
 ### 6.3 Triggering by hand
 
@@ -298,7 +300,7 @@ CRON_SECRET=... NEXT_PUBLIC_BASE_URL=https://rebelshops.com npm run snapshot:inv
 # Backfill one date
 npm run snapshot:inventory -- 2026-08-01
 
-# Or straight over HTTP — sync only *enqueues*; drain to actually run it
+# Or straight over HTTP. Sync runs what it can in four minutes; drain to run the rest
 curl -sS -X POST https://rebelshops.com/api/cron/sync \
   -H "Authorization: Bearer $CRON_SECRET"
 curl -sS -X POST https://rebelshops.com/api/jobs/process \

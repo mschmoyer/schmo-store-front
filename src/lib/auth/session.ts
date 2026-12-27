@@ -6,12 +6,13 @@
  * creating a store is visible on the very next call. The seven-day JWT this replaced knew about none
  * of them: a token survived both logout and account deactivation.
  *
- * Only the cookie is accepted. There is deliberately no bearer-token path.
+ * Browsers send a cookie. The phone app sends a bearer token, and may name which of its owner's stores
+ * it means.
  */
 
 import { db } from '@/lib/database/connection';
 import { isSameOriginRequest } from './request-origin';
-import { readSessionToken } from './session-cookie';
+import { readSessionToken, usesBearerToken } from './session-cookie';
 
 /** The signed-in user, their store, and what this particular session has proved. */
 export interface UserSession {
@@ -46,6 +47,9 @@ interface SessionRow extends Record<string, unknown> {
   store_name: string | null;
 }
 
+/** Header the phone app names a store with. */
+export const STORE_HEADER = 'x-store-id';
+
 /**
  * Resolve a session from headers alone. For server components, which only ever read.
  *
@@ -59,6 +63,10 @@ export async function getSessionFromHeaders(headers: Headers): Promise<UserSessi
   const token = readSessionToken(headers);
   if (!token) return null;
 
+  // A named store this user does not own resolves to no store. Falling back to their oldest would
+  // apply an edit meant for one shop to another.
+  const named = usesBearerToken(headers) ? headers.get(STORE_HEADER) : null;
+
   const result = await db.query<SessionRow>(
     `SELECT se.id AS session_id, se.created_at AS signed_in_at, se.mfa_verified_at,
             u.id AS user_id, u.email, u.first_name, u.last_name, u.is_admin,
@@ -67,10 +75,11 @@ export async function getSessionFromHeaders(headers: Headers): Promise<UserSessi
        JOIN users u ON u.id = se.user_id AND u.is_active = TRUE
        LEFT JOIN LATERAL (
          SELECT id, store_slug, store_name FROM stores
-          WHERE owner_id = u.id ORDER BY created_at, id LIMIT 1
+          WHERE owner_id = u.id AND ($2::text IS NULL OR id::text = $2)
+          ORDER BY created_at, id LIMIT 1
        ) s ON TRUE
       WHERE se.token = $1 AND se.expires_at > now()`,
-    [token]
+    [token, named]
   );
   const row = result.rows[0];
   if (!row) return null;
@@ -97,7 +106,8 @@ export async function getSessionFromHeaders(headers: Headers): Promise<UserSessi
  * @returns The session, or `null` when signed out or when this is a cross-site write.
  */
 export async function getSessionFromRequest(request: Request): Promise<UserSession | null> {
-  if (!isSameOriginRequest(request)) return null;
+  // A browser never attaches a bearer token on its own, so there is no cross-site write to refuse.
+  if (!usesBearerToken(request.headers) && !isSameOriginRequest(request)) return null;
   return getSessionFromHeaders(request.headers);
 }
 

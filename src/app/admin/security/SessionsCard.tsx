@@ -57,6 +57,7 @@ function describeBrowser(userAgent: string | null): string {
   if (!userAgent) return 'Unknown browser';
   // Order matters: Edge also claims to be Chrome, and Chrome claims to be Safari.
   const browser = [
+    ['RebelShops app', 'RebelShops app'],
     ['Edg/', 'Edge'],
     ['Firefox/', 'Firefox'],
     ['Chrome/', 'Chrome'],

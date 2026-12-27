@@ -46,6 +46,23 @@ jobs:
       # enforces them; do not remove it when that flag comes off.
       - run: npx tsc --noEmit
 
+  mobile:
+    name: iPhone app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      # Type-checks first. The Swift is compiled in ios.yml, only when it changes.
+      - run: npm run build
+
   test:
     name: Unit tests
     runs-on: ubuntu-latest

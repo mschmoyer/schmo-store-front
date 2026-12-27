@@ -61,6 +61,7 @@ function payloadObject(
 
 /** Every kind of work the queue knows how to run. */
 export type JobType =
+  | 'merchant_alert'
   | 'order_notification'
   | 'inventory_update'
   | 'shipment_processing'
@@ -452,6 +453,9 @@ export class JobQueueService {
         case 'order_notification':
           result = await this.processOrderNotificationJob(job.payload);
           break;
+        case 'merchant_alert':
+          result = await this.processMerchantAlertJob(job.payload);
+          break;
         case 'inventory_update':
           result = await this.processInventoryUpdateJob(job.payload);
           break;
@@ -535,7 +539,29 @@ export class JobQueueService {
       throw new Error('Missing required fields: order_id, store_id');
     }
 
-    return processOrderPushJob({ order_id: orderId, store_id: storeId });
+    const done = await processOrderPushJob({ order_id: orderId, store_id: storeId });
+    const { alertIfNotSent } = await import('@/lib/push/order-alerts');
+    await alertIfNotSent(orderId, storeId);
+    return done;
+  }
+
+  /**
+   * Send an order alert to the store owner's phone.
+   *
+   * @param payload - Job payload.
+   * @returns Success status.
+   */
+  private async processMerchantAlertJob(payload: Record<string, unknown>): Promise<boolean> {
+    const { processOrderAlertJob } = await import('@/lib/push/order-alerts');
+    const orderId = payloadString(payload, 'order_id');
+    const storeId = payloadString(payload, 'store_id');
+    const kind = payloadString(payload, 'kind');
+
+    if (!orderId || !storeId || (kind !== 'new_order' && kind !== 'not_sent')) {
+      throw new Error('Missing or unknown fields: order_id, store_id, kind');
+    }
+
+    return processOrderAlertJob({ order_id: orderId, store_id: storeId, kind });
   }
 
   /**

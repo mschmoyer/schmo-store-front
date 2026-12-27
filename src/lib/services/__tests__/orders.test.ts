@@ -49,6 +49,7 @@ function orderRow(overrides: Partial<OrderListRow> = {}): OrderListRow {
     carrier: null,
     created_at: '2026-05-31T12:59:17.000Z',
     shipped_at: null,
+    image_url: null,
     age_days: 73,
     item_count: 1,
     ...overrides,

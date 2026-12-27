@@ -16,6 +16,12 @@ export const COOKIE_PREFIX = 'rebelshops';
 /** Seven days, absolute. Sessions are not extended by use. */
 export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 
+/**
+ * Ninety days, absolute, for the phone app. Longer than the web's because the phone's own lock guards
+ * it, and an app that signed itself out weekly would stop delivering order alerts without a word.
+ */
+export const MOBILE_SESSION_TTL_SECONDS = 90 * 24 * 60 * 60;
+
 /** The pre-Google JWT cookie and every path it was ever set on. Never read; only cleared. */
 const LEGACY_COOKIE = { name: 'session', paths: ['/', '/api/auth'] } as const;
 
@@ -59,6 +65,49 @@ function readCookie(cookieHeader: string, name: string): string | null {
 }
 
 /**
+ * Split `<token>.<signature>` and check the signature.
+ *
+ * @param value - The presented credential.
+ * @param prefix - What was signed in front of the token.
+ * @returns The raw token, or `null`.
+ */
+function verifySigned(value: string | null, prefix = ''): string | null {
+  const dot = value?.lastIndexOf('.') ?? -1;
+  if (!value || dot <= 0) return null;
+
+  const token = value.slice(0, dot);
+  const presented = Buffer.from(value.slice(dot + 1));
+  const expected = Buffer.from(signToken(prefix + token));
+  return presented.length === expected.length && timingSafeEqual(presented, expected) ? token : null;
+}
+
+/** Signed in front of an app token, so a cookie's value is not also a bearer token, nor the reverse. */
+const BEARER_PREFIX = 'mobile:';
+
+/**
+ * Whether a request identifies itself with an `Authorization: Bearer` header.
+ *
+ * Its cookies are then ignored, even when the token is bad. Otherwise a worthless header would be
+ * enough to skip the cross-site check that protects them.
+ *
+ * @param headers - Request headers.
+ * @returns `true` when a bearer header is present, valid or not.
+ */
+export function usesBearerToken(headers: Headers): boolean {
+  return /^bearer /i.test(headers.get('authorization') ?? '');
+}
+
+/**
+ * Build the credential the phone app sends.
+ *
+ * @param token - The raw token stored in `auth_sessions.token`.
+ * @returns The value for `Authorization: Bearer`.
+ */
+export function signBearerToken(token: string): string {
+  return `${token}.${signToken(BEARER_PREFIX + token)}`;
+}
+
+/**
  * Extract the session token from request headers, checking its signature.
  *
  * @param headers - Request headers.
@@ -66,15 +115,11 @@ function readCookie(cookieHeader: string, name: string): string | null {
  *   session still exists; only the database knows that.
  */
 export function readSessionToken(headers: Headers): string | null {
+  if (usesBearerToken(headers)) {
+    return verifySigned(headers.get('authorization')!.slice('bearer '.length).trim(), BEARER_PREFIX);
+  }
   const cookieHeader = headers.get('cookie');
-  const value = cookieHeader ? readCookie(cookieHeader, sessionCookieName()) : null;
-  const dot = value?.lastIndexOf('.') ?? -1;
-  if (!value || dot <= 0) return null;
-
-  const token = value.slice(0, dot);
-  const presented = Buffer.from(value.slice(dot + 1));
-  const expected = Buffer.from(signToken(token));
-  return presented.length === expected.length && timingSafeEqual(presented, expected) ? token : null;
+  return verifySigned(cookieHeader ? readCookie(cookieHeader, sessionCookieName()) : null);
 }
 
 /**

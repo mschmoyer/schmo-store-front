@@ -13,6 +13,7 @@ Owner decisions live in `src/components/marketing/data/legal.ts`.
 | Stripe's payment records are kept whole | `lib/billing/webhook-events.ts` (`webhook_events.payload`) |
 | Order sent to ShipStation | `lib/shipstation/orderPush.ts` |
 | Order and security emails sent through Resend | `lib/email/**`, `lib/auth/events.ts` |
+| Order alerts through Apple: store name, total and items, never the shopper. Phone address deleted with the session | `lib/push/**`, `push_devices` (migration 057) |
 | Store visits and visit IDs, hashed IP, DNT and GPC honoured | `lib/analytics/storefront-clicks.ts`, `hooks/useStorefrontClickTracking.ts` |
 | AI tools send store and product text, no orders | `api/admin/ai/**`, `lib/prompts/**` |
 | YouTube or Vimeo only after play is pressed. A linked video file or image loads from its own host | `components/ui/Image.tsx`, `store/sections/VideoFacade.tsx`, `lib/storefront-theme/video.ts`, `next.config.ts` CSP |

@@ -21,6 +21,7 @@ environment variables. A missing `store_id` predicate is a cross-tenant data lea
 | `src/components/` | React components, grouped by area with `index.ts` exports |
 | `src/lib/` | Domain logic: `shipstation/`, `stripe/`, `billing/`, `catalog/`, `services/`, `auth/`, `database/` |
 | `database/migrations/` | Numbered SQL migrations, applied by `database/migrate.js` |
+| `mobile/` | The iPhone app: its own package, not part of the Next.js build. Read `docs/mobile-app.md` first |
 | `scripts/` | `dev-local.js`, `seed-demo.js`, `shipstation-probe.mjs`, background sync |
 | `tests/e2e/` | Playwright specs; unit tests live in `__tests__/` beside their source |
 | `docs/` | Reference documentation (see index below) |
@@ -51,6 +52,7 @@ Other reference docs:
 | `docs/design-system.md` | UI primitives and tokens |
 | `docs/storefront-theme-spec.md` | Theme engine and presets |
 | `docs/brand.md`, `docs/marketing-copy.md` | Voice and approved copy |
+| `docs/mobile-app.md` | The iPhone app: sign-in, order alerts, building and releasing it |
 | `docs/privacy-data-map.md` | What `/privacy` claims and the code behind it. Update both when a data flow changes |
 | `docs/demo-data.md` | What `seed-demo.js` creates |
 | `docs/link-previews.md` | The picture and words shown when a store, product or post link is shared |

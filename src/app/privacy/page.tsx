@@ -59,6 +59,11 @@ export default function PrivacyPage() {
             authenticator app or backup codes, we store what we need to check them.
           </li>
           <li>
+            <strong>The iPhone app.</strong> If you turn on order alerts, the address Apple gives
+            your phone for receiving them, and which alerts you want. We delete the address when you
+            sign out.
+          </li>
+          <li>
             <strong>ShipStation data.</strong> Your API key or, if you sign in to ShipStation instead,
             the access it gives us. Also the products, stock levels, warehouse details and shipment
             updates we read with it. We never see your ShipStation password.
@@ -147,6 +152,11 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Google</strong> handles sign-in for merchants who use it.
+          </li>
+          <li>
+            <strong>Apple</strong> delivers order alerts to merchants who turn them on in the iPhone
+            app. It receives the store’s name and, unless the merchant turns that off, the order’s
+            total and items. We don’t send it the shopper’s name or address.
           </li>
           <li>
             <strong>OpenAI</strong> receives what a merchant types into our AI tools, with store and

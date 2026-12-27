@@ -25,6 +25,8 @@ const eslintConfig = [
       // Shipped static assets, not authored source.
       "public/**",
       "next-env.d.ts",
+      // Its own package, checked by its own build (see the `mobile` job in CI).
+      "mobile/**",
     ],
   },
 

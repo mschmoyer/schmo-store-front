@@ -24,6 +24,7 @@ import { sameSku } from '@/lib/catalog/variants';
 import { centsToDecimalString } from './money';
 import { findHoldForSession, findShortages, lineLabel, lockProducts, releaseHold } from './reservations';
 import { enqueueOrderEmail } from '@/lib/email/order-emails';
+import { enqueueOrderAlert } from '@/lib/push/order-alerts';
 import { withLiveThumbnails } from '@/lib/media/references';
 import { enqueueOrderPush } from '@/lib/shipstation/orderPush';
 import type {
@@ -375,6 +376,7 @@ export async function createPaidOrder(input: CreatePaidOrderInput): Promise<Crea
       notification_type: 'confirmation',
       tracking_number: null,
     });
+    await enqueueOrderAlert({ order_id: created.orderId, store_id: input.storeId, kind: 'new_order' });
   }
 
   return created;

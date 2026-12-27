@@ -8,6 +8,9 @@ Working on this repo with an AI agent? Start at [`CLAUDE.md`](CLAUDE.md); the tw
 their own instruction files at [`src/lib/shipstation/CLAUDE.md`](src/lib/shipstation/CLAUDE.md) and
 [`src/lib/stripe/CLAUDE.md`](src/lib/stripe/CLAUDE.md).
 
+Merchants can run their stores from the iPhone app in [`mobile/`](mobile/): orders, stock, new-order alerts
+and switching between stores. See [`docs/mobile-app.md`](docs/mobile-app.md).
+
 ## Tech Stack
 
 ### Frontend
@@ -466,7 +469,7 @@ Agent instructions live beside the code they govern: `CLAUDE.md` at the root,
 
 ### Integration and scheduled
 - `/api/shipstation/webhook/[storeToken]` - Per-store ShipStation webhook receiver
-- `/api/cron/sync` - Operator trigger (no longer scheduled): enqueues a ShipStation sync per store
+- `/api/cron/sync` - Vercel Cron (daily): syncs every connected store with ShipStation
 - `/api/cron/inventory-snapshot` - Vercel Cron (daily safety net): inventory snapshot
 - `/api/cron/coupon-sweep` - Vercel Cron: releases signup-coupon reservations nobody converted
 - `/api/cron/media-sweep` - Vercel Cron: deletes uploaded images unused for 7 days
@@ -517,7 +520,7 @@ The application uses PostgreSQL with a comprehensive schema including:
 - `npm run test:e2e:ui` - Run Playwright with interactive UI
 
 ### Background Services
-- `npm run sync:background` - Trigger `/api/cron/sync` by hand (enqueues a ShipStation sync per store; no longer on a cron)
+- `npm run sync:background` - Trigger `/api/cron/sync` by hand (syncs every connected store with ShipStation)
 
 ### Integration Checks
 - `npm run shipstation:probe` - Probe every ShipStation V2 endpoint the app depends on

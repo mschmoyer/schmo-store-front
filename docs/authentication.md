@@ -32,6 +32,7 @@ development sign-in does not exist in a build. Test signed-in changes locally.
 | Google OAuth (Better Auth) | `src/lib/auth/auth.ts`. Only its Google callback is routed; every other endpoint it has is unreachable. |
 | Sessions | `auth_sessions`, read on every request by `src/lib/auth/session.ts`. Seven days, absolute. Deleting the row signs the device out at once. |
 | Cookie | `__Secure-rebelshops.session_token`: HttpOnly, SameSite=Lax, signed. No token is ever visible to a script. |
+| iPhone app | `src/lib/auth/mobile.ts`. The same login page, in the system's sign-in sheet. It ends in a one-time code (PKCE), swapped for a bearer token of its own: 90 days, listed and revocable at `/admin/security`, kept in the phone's Keychain. The app names a store with `X-Store-Id`, honoured only on a bearer request and only for a store the user owns. |
 | Cross-site protection | `getSessionFromRequest` treats a write from another origin as signed out, so every route that authenticates is covered. |
 | Second step | `src/lib/auth/mfa/`. Passkeys, TOTP (AES-encrypted, each code usable once), hashed backup codes. |
 | Audit trail | `auth_events`, kept a year, shown at `/admin/security`. |

@@ -26,8 +26,8 @@ import {
  * Query parameters
  * ----------------
  * - `status`     one of {@link ORDER_STATUSES}, or `unshipped` for the
- *                pending+processing bucket that actually needs action, `held` for paid orders
- *                waiting to be released, or `not_in_shipstation` (held orders are not in it).
+ *                pending+processing bucket that actually needs action, `fulfilled` for shipped+completed, `held` for
+ *                paid orders waiting to be released, or `not_in_shipstation` (held orders are not in it).
  * - `ageing`     `true` to restrict to unshipped orders older than
  *                {@link AGEING_THRESHOLD_DAYS}.
  * - `products`   `active` to leave out orders whose products are all inactive.
@@ -66,6 +66,8 @@ export async function GET(request: NextRequest) {
       conditions.push(`o.status = ANY($${i}::text[])`);
       params.push(`{${ORDER_UNSHIPPED_STATUSES.join(',')}}`);
       i++;
+    } else if (status === 'fulfilled') {
+      conditions.push(`o.status IN ('shipped', 'completed')`);
     } else if (status === 'not_in_shipstation') {
       conditions.push(NOT_IN_SHIPSTATION_SQL);
     } else if (status === 'held') {
