@@ -11,11 +11,26 @@
         <scene sceneID="EHf-IW-A2E">
             <objects>
                 <viewController id="01J-lp-oVM" sceneMemberID="viewController">
-                    <imageView key="view" userInteractionEnabled="NO" contentMode="scaleAspectFill" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="Splash" id="snD-IY-ifK">
+                    <view key="view" contentMode="scaleToFill" id="snD-IY-ifK">
                         <rect key="frame" x="0.0" y="0.0" width="375" height="667"/>
-                        <autoresizingMask key="autoresizingMask"/>
-                        <color key="backgroundColor" red="0.067" green="0.071" blue="0.078" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
-                    </imageView>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="Splash" translatesAutoresizingMaskIntoConstraints="NO" id="mRk-25-rsA">
+                                <rect key="frame" x="97.5" y="277.25" width="180" height="112.5"/>
+                                <constraints>
+                                    <constraint firstAttribute="width" relation="lessThanOrEqual" constant="256" id="cap-01-rsA"/>
+                                    <constraint firstAttribute="width" secondItem="mRk-25-rsA" secondAttribute="height" multiplier="8:5" id="rat-02-rsA"/>
+                                </constraints>
+                            </imageView>
+                        </subviews>
+                        <color key="backgroundColor" red="0.0666666667" green="0.0705882353" blue="0.0784313725" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                        <constraints>
+                            <constraint firstItem="mRk-25-rsA" firstAttribute="centerX" secondItem="snD-IY-ifK" secondAttribute="centerX" id="ctr-03-rsA"/>
+                            <constraint firstItem="mRk-25-rsA" firstAttribute="centerY" secondItem="snD-IY-ifK" secondAttribute="centerY" id="ctr-04-rsA"/>
+                            <constraint firstItem="mRk-25-rsA" firstAttribute="width" secondItem="snD-IY-ifK" secondAttribute="width" multiplier="0.48" priority="999" id="wid-05-rsA"/>
+                            <constraint firstItem="mRk-25-rsA" firstAttribute="height" relation="lessThanOrEqual" secondItem="snD-IY-ifK" secondAttribute="height" multiplier="0.5" id="hgt-06-rsA"/>
+                        </constraints>
+                    </view>
                 </viewController>
                 <placeholder placeholderIdentifier="IBFirstResponder" id="iYj-Kq-Ea1" userLabel="First Responder" sceneMemberID="firstResponder"/>
             </objects>
@@ -23,6 +38,6 @@
         </scene>
     </scenes>
     <resources>
-        <image name="Splash" width="1366" height="1366"/>
+        <image name="Splash" width="192" height="120"/>
     </resources>
 </document>

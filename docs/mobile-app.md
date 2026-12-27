@@ -1,4 +1,4 @@
-# The iPhone app
+# The iPhone and iPad app
 
 `mobile/` is the merchant's app: today's sales, orders to ship, stock, new-order alerts, and switching between
 stores. It is its own npm package (Vite, React, Capacitor 8), left out of the Next.js build, lint, typecheck and
@@ -31,7 +31,7 @@ With `npm run dev` running at the repository root:
 cd mobile && npm install && npm run dev
 ```
 
-Open http://localhost:5199. The sign-in sheet exists only on a phone, so put a session token in
+Open http://localhost:5199. The sign-in sheet exists only in the iOS app, so put a session token in
 `localStorage['rebelshops.dev-token']`. To get one, sign in at
 `/api/auth/mobile/authorize?challenge=<S256 challenge>` and post the code and verifier to `/api/auth/mobile/token`.
 Alerts, haptics and the Keychain do nothing in a browser.
@@ -46,6 +46,13 @@ cd mobile && npm install && npm run ios:open
 
 Run that again after any change: it rebuilds the screens, copies them into the Xcode project and opens it. For a
 server other than rebelshops.com, set `VITE_API_ORIGIN` to its https address first.
+
+## App icon and launch screen
+
+Run `node mobile/tools/ios-artwork.cjs` from the repository root after changing the brand. It uses the root
+dependencies to draw the three icon appearances and the launch artwork in `mobile/ios/App/App/Assets.xcassets`.
+Commit the generated files. Both iOS and Capacitor use `LaunchScreen.storyboard`. Check iPhone portrait and
+iPad portrait, landscape and narrow windows.
 
 ## Once, before the first upload
 

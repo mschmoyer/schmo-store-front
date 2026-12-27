@@ -8,7 +8,7 @@ Working on this repo with an AI agent? Start at [`CLAUDE.md`](CLAUDE.md); the tw
 their own instruction files at [`src/lib/shipstation/CLAUDE.md`](src/lib/shipstation/CLAUDE.md) and
 [`src/lib/stripe/CLAUDE.md`](src/lib/stripe/CLAUDE.md).
 
-Merchants can run their stores from the iPhone app in [`mobile/`](mobile/): orders, stock, new-order alerts
+Merchants can run their stores from the iPhone and iPad app in [`mobile/`](mobile/): orders, stock, new-order alerts
 and switching between stores. See [`docs/mobile-app.md`](docs/mobile-app.md).
 
 ## Tech Stack
